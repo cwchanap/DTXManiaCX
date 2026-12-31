@@ -144,7 +144,7 @@ public sealed class SongDeletionTests : IDisposable
         Assert.False(File.Exists(P("Both", "a.dtx")));
         Assert.True(File.Exists(P("Both", "b.dtx")));
         Assert.True(File.Exists(P("Both", "shared.wav")));
-        Assert.True(Directory.Exists(Dir("Both")));
+        Assert.True(Directory.Exists(P("Both")));
     }
 
     [Fact]
@@ -166,7 +166,7 @@ public sealed class SongDeletionTests : IDisposable
         Assert.Equal(SongDeletionOutcome.Deleted, result.Outcome);
         Assert.False(File.Exists(P("Mix", "a.dtx")));
         Assert.True(File.Exists(P("Mix", "Sub", "b.dtx")));
-        Assert.True(Directory.Exists(Dir("Mix")));
+        Assert.True(Directory.Exists(P("Mix")));
     }
 
     [Fact]
@@ -211,7 +211,7 @@ public sealed class SongDeletionTests : IDisposable
         Assert.False(File.Exists(P("Box", "a.dtx")));
         Assert.True(File.Exists(P("Box", "box.def")));
         Assert.True(File.Exists(P("Box", "b.dtx")));
-        Assert.True(Directory.Exists(Dir("Box")));
+        Assert.True(Directory.Exists(P("Box")));
     }
 
     [Fact]
@@ -232,7 +232,7 @@ public sealed class SongDeletionTests : IDisposable
         Assert.Equal(SongDeletionOutcome.Deleted, result.Outcome);
         Assert.False(File.Exists(P("DTXFiles.Favorites", "a.dtx")));
         Assert.True(File.Exists(P("DTXFiles.Favorites", "b.dtx")));
-        Assert.True(Directory.Exists(Dir("DTXFiles.Favorites")));
+        Assert.True(Directory.Exists(P("DTXFiles.Favorites")));
     }
 
     // ---------- Only the charts, for charts the library does not know ----------
@@ -255,7 +255,7 @@ public sealed class SongDeletionTests : IDisposable
         Assert.Equal(SongDeletionOutcome.Deleted, result.Outcome);
         Assert.False(File.Exists(P("Song", "song.dtx")));
         Assert.True(File.Exists(P("Song", "new.dtx")));
-        Assert.True(Directory.Exists(Dir("Song")));
+        Assert.True(Directory.Exists(P("Song")));
     }
 
     [Fact]
@@ -303,6 +303,46 @@ public sealed class SongDeletionTests : IDisposable
         Assert.True(File.Exists(P("Pack", "Song2", "chart2.dtx")));
     }
 
+    [Fact]
+    public async Task SetDefBesideTheCharts_ShouldGoAfterTheOtherFiles()
+    {
+        Dir("Song");
+        Write(P("Song", "set.def"), "#TITLE: The Song\n#L1FILE a.dtx\n");
+        WriteDtx(P("Song", "a.dtx"));
+        Write(P("Song", "zzz.wav"));
+
+        var song = Song(P("Song", "a.dtx"));
+        var plan = Deletion().CreatePlan(song);
+
+        Assert.NotNull(plan);
+        Assert.True(plan!.DeletesWholeFolder);
+        Assert.Equal(3, plan.FileCount);
+        // Other files first, then the set.def beside the charts, then the
+        // chart files (spec section 2's order) — the set.def is not an
+        // ordinary file sorted between them.
+        Assert.Equal(new[]
+        {
+            P("Song", "zzz.wav"),
+            P("Song", "set.def"),
+            P("Song", "a.dtx"),
+        }, plan.Files);
+
+        var audio = P("Song", "zzz.wav");
+        var result = await Deletion(deleteFile: path =>
+        {
+            if (path == audio)
+                throw new IOException("The audio is still being read.");
+            File.Delete(path);
+        }).ExecuteAsync(song, plan);
+
+        Assert.Equal(SongDeletionOutcome.Failed, result.Outcome);
+        Assert.Equal(audio, result.FileName);
+        Assert.True(File.Exists(audio));
+        Assert.True(File.Exists(P("Song", "set.def")));
+        Assert.True(File.Exists(P("Song", "a.dtx")));
+        Assert.True(Directory.Exists(P("Song")));
+    }
+
     // ---------- A stray set.def above the song ----------
 
     [Fact]
@@ -331,7 +371,7 @@ public sealed class SongDeletionTests : IDisposable
         Assert.Equal(SongDeletionOutcome.Deleted, result.Outcome);
         Assert.False(File.Exists(P("Pack", "Song", "song.dtx")));
         Assert.True(File.Exists(P("Pack", "Song", "audio.wav")));
-        Assert.True(Directory.Exists(Dir("Pack", "Song")));
+        Assert.True(Directory.Exists(P("Pack", "Song")));
         Assert.True(File.Exists(P("Pack", "set.def")));
         Assert.True(File.Exists(P("Pack", "readme.txt")));
     }
@@ -363,7 +403,7 @@ public sealed class SongDeletionTests : IDisposable
         Assert.False(File.Exists(P("Pack", "Song", "song.dtx")));
         Assert.False(File.Exists(P("Pack", "Song", "hard.dtx")));
         Assert.True(File.Exists(P("Pack", "Song", "audio.wav")));
-        Assert.True(Directory.Exists(Dir("Pack", "Song")));
+        Assert.True(Directory.Exists(P("Pack", "Song")));
         Assert.True(File.Exists(P("Pack", "set.def")));
     }
 
@@ -387,7 +427,7 @@ public sealed class SongDeletionTests : IDisposable
         var result = await Deletion().ExecuteAsync(song, confirmed);
 
         Assert.Equal(SongDeletionOutcome.FilesChanged, result.Outcome);
-        Assert.True(Directory.Exists(Dir("Song")));
+        Assert.True(Directory.Exists(P("Song")));
         Assert.True(File.Exists(P("Song", "song.dtx")));
         Assert.True(File.Exists(P("Song", "audio.wav")));
         Assert.True(File.Exists(P("Song", "late.dtx")));
@@ -429,34 +469,182 @@ public sealed class SongDeletionTests : IDisposable
         }
     }
 
+    [Fact]
+    public async Task EmptySubfolderReplacedByALinkOutsideTheRoot_ShouldChangeNothingOnDisk()
+    {
+        Dir("Song", "Sub");
+        WriteDtx(P("Song", "song.dtx"));
+        Write(P("Song", "audio.wav"));
+
+        var song = Song(P("Song", "song.dtx"));
+        var confirmed = Deletion().CreatePlan(song);
+        Assert.NotNull(confirmed);
+
+        // The empty subfolder becomes a link to a folder outside the root:
+        // same paths, same counts, same size — only what the entries were
+        // on disk tells the two plans apart.
+        var outside = Path.Combine(Path.GetDirectoryName(_root)!, "Outside" + Guid.NewGuid().ToString("N")[..8]);
+        Directory.CreateDirectory(outside);
+        Write(Path.Combine(outside, "kept.txt"));
+        var sub = P("Song", "Sub");
+        Directory.Delete(sub);
+        Directory.CreateSymbolicLink(sub, outside);
+
+        try
+        {
+            var result = await Deletion().ExecuteAsync(song, confirmed!);
+
+            Assert.Equal(SongDeletionOutcome.FilesChanged, result.Outcome);
+            Assert.True(File.Exists(P("Song", "song.dtx")));
+            Assert.True(File.Exists(P("Song", "audio.wav")));
+            Assert.True(Directory.Exists(sub));
+            Assert.True(File.Exists(Path.Combine(outside, "kept.txt")));
+        }
+        finally
+        {
+            Directory.Delete(sub);
+            Directory.Delete(outside, true);
+        }
+    }
+
+    [Fact]
+    public async Task ChartReplacedWithEqualLengthContent_ShouldChangeNothingOnDisk()
+    {
+        Dir("Song");
+        WriteDtx(P("Song", "song.dtx"));
+        Write(P("Song", "audio.wav"));
+
+        var song = Song(P("Song", "song.dtx"));
+        var confirmed = Deletion().CreatePlan(song);
+        Assert.NotNull(confirmed);
+
+        // The chart is rewritten with the same length and different
+        // content: only the file's change info tells the two plans apart.
+        File.WriteAllText(
+            P("Song", "song.dtx"),
+            "#TITLE: Song\n#ARTIST: Artist\n#DLEVEL: 50\n#00011:02020202\n");
+
+        var result = await Deletion().ExecuteAsync(song, confirmed!);
+
+        Assert.Equal(SongDeletionOutcome.FilesChanged, result.Outcome);
+        Assert.True(File.Exists(P("Song", "song.dtx")));
+        Assert.True(File.Exists(P("Song", "audio.wav")));
+    }
+
+    [Fact]
+    public async Task ParentSwappedToALinkBetweenOperations_ShouldFailWithoutTouchingTheTarget()
+    {
+        var songFolder = Dir("Song");
+        WriteDtx(P("Song", "a.dtx"));
+        Write(P("Song", "one.wav"));
+        Write(P("Song", "two.wav"));
+
+        // The folder the song's folder will be linked to, with the same
+        // file names: every deletion through the link would remove one of
+        // these files outside the root.
+        var outside = Path.Combine(Path.GetDirectoryName(_root)!, "Outside" + Guid.NewGuid().ToString("N")[..8]);
+        Directory.CreateDirectory(outside);
+        Write(Path.Combine(outside, "a.dtx"), "outside chart");
+        Write(Path.Combine(outside, "one.wav"), "outside one");
+        Write(Path.Combine(outside, "two.wav"), "outside two");
+
+        var hidden = P("SongHidden");
+        try
+        {
+            var song = Song(P("Song", "a.dtx"));
+            var plan = Deletion().CreatePlan(song);
+            Assert.NotNull(plan);
+            Assert.True(plan!.DeletesWholeFolder);
+            Assert.Equal(new[] { P("Song", "one.wav"), P("Song", "two.wav"), P("Song", "a.dtx") }, plan.Files);
+
+            var one = P("Song", "one.wav");
+            var result = await Deletion(deleteFile: path =>
+            {
+                if (path != one)
+                {
+                    File.Delete(path);
+                    return;
+                }
+                File.Delete(path);
+                // Between operations the song's folder becomes a link to
+                // the folder outside the root.
+                Directory.Move(songFolder, hidden);
+                Directory.CreateSymbolicLink(songFolder, outside);
+            }).ExecuteAsync(song, plan);
+
+            // The deletion stops before the next path, through the link.
+            Assert.Equal(SongDeletionOutcome.Failed, result.Outcome);
+            Assert.Equal(P("Song", "two.wav"), result.FileName);
+            Assert.True(File.Exists(Path.Combine(outside, "one.wav")));
+            Assert.True(File.Exists(Path.Combine(outside, "two.wav")));
+            Assert.True(File.Exists(Path.Combine(outside, "a.dtx")));
+            Assert.True(File.Exists(P("SongHidden", "two.wav")));
+            Assert.True(File.Exists(P("SongHidden", "a.dtx")));
+            Assert.True(Directory.Exists(songFolder));
+        }
+        finally
+        {
+            if (Directory.ResolveLinkTarget(songFolder, returnFinalTarget: false) != null)
+                Directory.Delete(songFolder); // the link itself
+            if (Directory.Exists(hidden))
+                Directory.Delete(hidden, true);
+            Directory.Delete(outside, true);
+        }
+    }
+
     // ---------- No plan: nothing may ever be deleted ----------
 
     [Fact]
     public void RootALinkToTheBundledFolder_ShouldGiveNoPlan()
     {
-        var bundled = Dir("BundledReal");
-        WriteDtx(P("BundledReal", "Song", "song.dtx"));
-        var link = P("RootLink");
-        Directory.CreateSymbolicLink(link, bundled);
+        // The active root itself is the link: only the bundled real-path
+        // comparison can reject the song, the ordinary below-root link
+        // check sees no link between the root and the song's folder.
+        var bundled = Path.Combine(Path.GetDirectoryName(_root)!, "Bundled" + Guid.NewGuid().ToString("N")[..8]);
+        var rootLink = Path.Combine(Path.GetDirectoryName(_root)!, "RootLink" + Guid.NewGuid().ToString("N")[..8]);
+        try
+        {
+            WriteDtx(Path.Combine(bundled, "Song", "song.dtx"));
+            Directory.CreateSymbolicLink(rootLink, bundled);
 
-        var plan = Deletion(bundled).CreatePlan(Song(P("RootLink", "Song", "song.dtx")));
+            var deletion = new SongDeletion(
+                new[] { SongPathIdentity.Normalize(rootLink) },
+                SongPathIdentity.Normalize(bundled));
+            var plan = deletion.CreatePlan(Song(Path.Combine(rootLink, "Song", "song.dtx")));
 
-        Assert.Null(plan);
-        Assert.True(File.Exists(P("BundledReal", "Song", "song.dtx")));
+            Assert.Null(plan);
+            Assert.True(File.Exists(Path.Combine(bundled, "Song", "song.dtx")));
+        }
+        finally
+        {
+            Directory.Delete(rootLink);
+            Directory.Delete(bundled, true);
+        }
     }
 
     [Fact]
     public void RootALinkToAFolderInsideTheBundledFolder_ShouldGiveNoPlan()
     {
-        Dir("BundledReal", "Inner");
-        WriteDtx(P("BundledReal", "Inner", "Song", "song.dtx"));
-        var link = P("RootLink");
-        Directory.CreateSymbolicLink(link, P("BundledReal", "Inner"));
+        var bundled = Path.Combine(Path.GetDirectoryName(_root)!, "Bundled" + Guid.NewGuid().ToString("N")[..8]);
+        var rootLink = Path.Combine(Path.GetDirectoryName(_root)!, "RootLink" + Guid.NewGuid().ToString("N")[..8]);
+        try
+        {
+            WriteDtx(Path.Combine(bundled, "Inner", "Song", "song.dtx"));
+            Directory.CreateSymbolicLink(rootLink, Path.Combine(bundled, "Inner"));
 
-        var plan = Deletion(P("BundledReal")).CreatePlan(Song(P("RootLink", "Song", "song.dtx")));
+            var deletion = new SongDeletion(
+                new[] { SongPathIdentity.Normalize(rootLink) },
+                SongPathIdentity.Normalize(bundled));
+            var plan = deletion.CreatePlan(Song(Path.Combine(rootLink, "Song", "song.dtx")));
 
-        Assert.Null(plan);
-        Assert.True(File.Exists(P("BundledReal", "Inner", "Song", "song.dtx")));
+            Assert.Null(plan);
+            Assert.True(File.Exists(Path.Combine(bundled, "Inner", "Song", "song.dtx")));
+        }
+        finally
+        {
+            Directory.Delete(rootLink);
+            Directory.Delete(bundled, true);
+        }
     }
 
     [Fact]
@@ -518,6 +706,56 @@ public sealed class SongDeletionTests : IDisposable
         Assert.True(File.Exists(P("Real", "Song", "song.dtx")));
     }
 
+    // ---------- A set.def song whose charts span folders ----------
+
+    [Fact]
+    public void ChartBehindALinkedSubfolderOutsideTheRoot_ShouldGiveNoPlan()
+    {
+        var outside = Dir("OutsidePack");
+        WriteDtx(Path.Combine(outside, "b.dtx"));
+
+        Dir("Pack");
+        Write(P("Pack", "set.def"), """
+            #TITLE: Pack Song
+            #L1FILE a.dtx
+            #L2FILE linked/b.dtx
+            """);
+        WriteDtx(P("Pack", "a.dtx"));
+        Directory.CreateSymbolicLink(P("Pack", "linked"), outside);
+
+        var song = Song(P("Pack", "a.dtx"), P("Pack", "linked", "b.dtx"));
+        var plan = Deletion().CreatePlan(song);
+
+        Assert.Null(plan);
+        Assert.True(File.Exists(P("Pack", "a.dtx")));
+        Assert.True(File.Exists(P("Pack", "set.def")));
+        Assert.True(File.Exists(Path.Combine(outside, "b.dtx")));
+    }
+
+    [Fact]
+    public void ChartBehindALinkedSubfolderIntoTheBundledFolder_ShouldGiveNoPlan()
+    {
+        Dir("BundledSongs", "TargetPack");
+        WriteDtx(P("BundledSongs", "TargetPack", "b.dtx"));
+
+        Dir("Pack");
+        Write(P("Pack", "set.def"), """
+            #TITLE: Pack Song
+            #L1FILE a.dtx
+            #L2FILE linked/b.dtx
+            """);
+        WriteDtx(P("Pack", "a.dtx"));
+        Directory.CreateSymbolicLink(P("Pack", "linked"), P("BundledSongs", "TargetPack"));
+
+        var song = Song(P("Pack", "a.dtx"), P("Pack", "linked", "b.dtx"));
+        var plan = Deletion(P("BundledSongs")).CreatePlan(song);
+
+        Assert.Null(plan);
+        Assert.True(File.Exists(P("Pack", "a.dtx")));
+        Assert.True(File.Exists(P("Pack", "set.def")));
+        Assert.True(File.Exists(P("BundledSongs", "TargetPack", "b.dtx")));
+    }
+
     [Fact]
     public void CasingFollowsThePlatformAgainstTheBundledFolder()
     {
@@ -539,6 +777,36 @@ public sealed class SongDeletionTests : IDisposable
             Assert.Null(plan);
         }
         Assert.True(File.Exists(P("bundledsongs", "Pack", "song.dtx")));
+    }
+
+    [Fact]
+    public void RootCasingDifferingFromTheLibrarysPath_FollowsThePlatform()
+    {
+        Dir("");
+        WriteDtx(P("song.dtx"));
+        Write(P("audio.wav"));
+
+        // The library's casing of the root differs from the disk's, and
+        // the song sits directly in that root.
+        var song = Song(FlipCasing(P("song.dtx")));
+        var plan = Deletion().CreatePlan(song);
+
+        if (SongPathIdentity.IsCaseSensitive)
+        {
+            // Linux: a differently-cased root is another folder: no plan.
+            Assert.Null(plan);
+        }
+        else
+        {
+            // Windows and macOS: the same folder — and the song root, the
+            // whole folder of every song in it, can never go as one.
+            Assert.NotNull(plan);
+            Assert.False(plan!.DeletesWholeFolder);
+            Assert.Equal(SongDeletionReason.FolderStays, plan.Reason);
+            Assert.Equal(1, plan.FileCount);
+        }
+        Assert.True(File.Exists(P("song.dtx")));
+        Assert.True(File.Exists(P("audio.wav")));
     }
 
     // ---------- Casing: the walk identifies paths like the platform does ----------
@@ -702,7 +970,7 @@ public sealed class SongDeletionTests : IDisposable
         Assert.True(File.Exists(P("Pack", "song.dtx")));
         Assert.True(File.Exists(P("Pack", "Sub", "hard.dtx")));
         Assert.True(File.Exists(P("Pack", "zzz.txt")));
-        Assert.True(Directory.Exists(Dir("Pack")));
+        Assert.True(Directory.Exists(P("Pack")));
     }
 
     // ---------- Files in use: retried for up to two seconds ----------
@@ -767,25 +1035,19 @@ public sealed class SongDeletionTests : IDisposable
     /// <summary>Holds one file open for a while, as a preview read would. The hold itself releases the stream.</summary>
     private sealed class BlockingRead : IDisposable
     {
-        private readonly FileStream? _stream;
+        private readonly FileStream _stream;
         private readonly Task _hold;
 
         public BlockingRead(string path, TimeSpan duration)
         {
-            try
-            {
-                _stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.None);
-            }
-            catch (IOException)
-            {
-                // POSIX ignores open handles, so the tests behind this run nowhere there.
-            }
+            // Acquisition is required: without the lock the test proves nothing.
+            _stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.None);
             // Release when the hold elapses, not at Dispose: the delete must
             // see the handle go while the retry is still running.
             _hold = Task.Run(async () =>
             {
                 await Task.Delay(duration);
-                _stream?.Dispose();
+                _stream.Dispose();
             });
         }
 
@@ -821,6 +1083,22 @@ public sealed class SongDeletionTests : IDisposable
 
     private string P(params string[] segments) =>
         Path.Combine(new[] { _root }.Concat(segments).ToArray());
+
+    /// <summary>Flips the case of the path's first letter, as a differently-cased library entry would.</summary>
+    private static string FlipCasing(string path)
+    {
+        var characters = path.ToCharArray();
+        for (var i = 0; i < characters.Length; i++)
+        {
+            if (!char.IsLetter(characters[i]))
+                continue;
+            characters[i] = char.IsUpper(characters[i])
+                ? char.ToLowerInvariant(characters[i])
+                : char.ToUpperInvariant(characters[i]);
+            return new string(characters);
+        }
+        return path;
+    }
 
     private string Dir(params string[] segments)
     {
