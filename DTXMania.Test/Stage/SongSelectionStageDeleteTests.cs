@@ -481,6 +481,15 @@ public sealed class SongSelectionStageDeleteTests : IDisposable
         InvokePrivateMethod(screen.Stage, "HarvestFinishedDelete");
     }
 
+    /// <summary>The private start gate for the selected row, without any overlay policy.</summary>
+    private static bool CanStartSelectedSong(Screen screen)
+    {
+        object[] args = { screen.Selected!, null! };
+        var result = InvokePrivateMethod(screen.Stage, "CanStartSongSelection", args);
+        Assert.NotNull(result);
+        return (bool)result;
+    }
+
     /// <summary>A library scanned over the songs root, with optional seams.</summary>
     private async Task<SongLibrary> ScannedLibraryAsync(
         string? bundledSongsRoot = null,
@@ -768,6 +777,29 @@ public sealed class SongSelectionStageDeleteTests : IDisposable
         Assert.Null(screen.DeletePrompt);
         release.TrySetResult();
         screen.WaitForDeleteTakenIn();
+    }
+
+    [Fact]
+    public async Task Dispose_WithARunningDelete_ShouldWaitForItToFinish()
+    {
+        WriteChart("SongA", "500", "Solo", "a.dtx");
+        using var library = await ScannedLibraryAsync();
+        var screen = new Screen(library);
+        var completion = new TaskCompletionSource<SongLibraryDeleteResult>(
+            TaskCreationOptions.RunContinuationsAsynchronously);
+        SetPrivateField(screen.Stage, "_runningDelete", completion.Task);
+
+        var disposal = Task.Run(() => screen.Dispose());
+        await Task.Delay(150);
+        Assert.False(disposal.IsCompleted);
+
+        completion.SetResult(new SongLibraryDeleteResult(
+            SongLibraryDeleteStatus.Executed,
+            SongDeletionOutcome.Deleted,
+            FileName: null,
+            ListRefreshed: true,
+            RefreshedPublicationVersion: null));
+        await disposal.WaitAsync(TimeSpan.FromSeconds(10));
     }
 
     [Fact]
@@ -1406,6 +1438,42 @@ public sealed class SongSelectionStageDeleteTests : IDisposable
                 .Select(chart => chart.FilePath));
     }
 
+    [Fact]
+    public async Task APartlyDeletedSong_StaysBlockedUntilTheRefreshedHierarchyIsApplied()
+    {
+        WriteChart("SongA", "500", P("Mix", "a.dtx"));
+        WriteChart("SongA", "600", P("Mix", "b.dtx"));
+        // a.dtx goes, b.dtx fails and stays: the rebuilt library still offers the song.
+        var deletion = new SongDeletion(
+            new[] { SongPathIdentity.Normalize(SongsRoot) }, null,
+            deleteFile: path =>
+            {
+                if (path.EndsWith("b.dtx", StringComparison.Ordinal))
+                    throw new InvalidOperationException("still playing");
+                File.Delete(path);
+            });
+        using var library = await ScannedLibraryAsync(createSongDeletion: _ => deletion);
+        var screen = new Screen(library);
+        screen.OpenDeletePrompt("SongA");
+        screen.ConfirmDelete();
+
+        // Complete the worker without running another frame, then harvest it before the
+        // publication drain can apply the rebuilt hierarchy.
+        Assert.True(System.Threading.SpinWait.SpinUntil(
+            () => screen.DeleteTask?.IsCompleted == true, TimeSpan.FromSeconds(10)));
+        InvokePrivateMethod(screen.Stage, "HarvestFinishedDelete");
+
+        Assert.False(CanStartSelectedSong(screen));
+
+        // The next update drains the publication and reconciles it. The surviving chart
+        // may start again then; the restriction must not wait for the whole song to vanish.
+        screen.WaitFor(() => screen.ErrorBox != null);
+        Assert.True(CanStartSelectedSong(screen));
+        Assert.Equal(
+            SongPathIdentity.Normalize(P("Mix", "b.dtx")),
+            screen.Selected!.ExistingCharts!.Single().FilePath);
+    }
+
     // ---------- The cursor ----------
 
     [Fact]
@@ -1708,7 +1776,8 @@ public sealed class SongSelectionStageDeleteTests : IDisposable
                 SongLibraryDeleteStatus.Executed,
                 SongDeletionOutcome.Deleted,
                 FileName: null,
-                ListRefreshed: true));
+                ListRefreshed: true,
+                RefreshedPublicationVersion: null));
 
         var limits = GetPrivateField<HashSet<string>>(screen.Stage, "_deleteLimits")!;
         Assert.Contains(identity, limits);
@@ -1744,7 +1813,8 @@ public sealed class SongSelectionStageDeleteTests : IDisposable
                 SongLibraryDeleteStatus.Executed,
                 SongDeletionOutcome.Deleted,
                 FileName: null,
-                ListRefreshed: true));
+                ListRefreshed: true,
+                RefreshedPublicationVersion: null));
 
         Assert.Contains(
             identity,
@@ -1776,7 +1846,8 @@ public sealed class SongSelectionStageDeleteTests : IDisposable
                 SongLibraryDeleteStatus.Executed,
                 SongDeletionOutcome.Deleted,
                 FileName: null,
-                ListRefreshed: false));
+                ListRefreshed: false,
+                RefreshedPublicationVersion: null));
 
         Assert.Empty(GetPrivateField<HashSet<string>>(screen.Stage, "_deleteLimits")!);
     }
@@ -1802,7 +1873,8 @@ public sealed class SongSelectionStageDeleteTests : IDisposable
                 SongLibraryDeleteStatus.Executed,
                 SongDeletionOutcome.Failed,
                 FileName: P("Solo", "a.dtx"),
-                ListRefreshed: true));
+                ListRefreshed: true,
+                RefreshedPublicationVersion: null));
 
         Assert.True(screen.Preview.IsWaitingForRest);
     }
@@ -1829,7 +1901,8 @@ public sealed class SongSelectionStageDeleteTests : IDisposable
                 SongLibraryDeleteStatus.Executed,
                 SongDeletionOutcome.Failed,
                 FileName: P("Solo", "a.dtx"),
-                ListRefreshed: true));
+                ListRefreshed: true,
+                RefreshedPublicationVersion: null));
 
         Assert.True(screen.Preview.HasLoadedSound);
         Assert.False(screen.Preview.IsWaitingForRest);
