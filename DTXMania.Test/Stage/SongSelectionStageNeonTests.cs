@@ -417,6 +417,47 @@ public sealed class SongSelectionStageNeonTests : IDisposable
         Assert.True(screen.Read().Search);
     }
 
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    [InlineData(true, true)]
+    public void Click_ThroughTheView_OnTheQuestionMark_ShouldHitItWhereverItMoves(bool boundE, bool boundDelete)
+    {
+        var screen = Enter();
+        if (boundE)
+            screen.Rebind(InputCommandType.Activate, Keys.E);
+        if (boundDelete)
+            screen.Rebind(InputCommandType.MoveUp, Keys.Delete);
+        if (boundE || boundDelete)
+            screen.Reenter();
+
+        bool author = !boundE;
+        bool delete = !boundDelete;
+
+        // On the key hints "?" toggles the captions, at the place after the last hint.
+        screen.Press("Key.F2");
+        screen.Click(SongSelectionNeonLayout.Help.Ring(
+            keyboardHints: true, captions: false, allSongs: true, author, delete).Center);
+        Assert.True(screen.Captions);
+        screen.Click(SongSelectionNeonLayout.Help.Ring(
+            keyboardHints: true, captions: true, allSongs: true, author, delete).Center);
+        Assert.False(screen.Captions);
+
+        // On the pads it opens the drum guide.
+        screen.Click(SongSelectionNeonLayout.Header.DrumHints.Center);
+        screen.Click(SongSelectionNeonLayout.Help.Ring(keyboardHints: false, captions: false, allSongs: true).Center);
+        Assert.True(screen.GuideOpen);
+        screen.Click(new Point(640, 360));
+
+        // Outside All Songs the row is shorter; "?" sits after its last hint just the same.
+        screen.Click(TabCentre(SongSelectionTab.RecentPlays));
+        screen.Press("Key.F2");
+        screen.Click(SongSelectionNeonLayout.Help.Ring(
+            keyboardHints: true, captions: false, allSongs: false, author, delete).Center);
+        Assert.True(screen.Captions);
+    }
+
     [Fact]
     public void NewKeys_OnAClassicSkin_ShouldDoNothing()
     {

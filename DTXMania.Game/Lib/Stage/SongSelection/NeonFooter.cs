@@ -19,6 +19,10 @@ namespace DTXMania.Game.Lib.Stage.SongSelection
         private readonly NeonLabel? _select;
         private readonly NeonLabel? _question;
 
+        /// <summary>False while the key belongs to a system command: the hint hides (DTXCX-96).</summary>
+        internal bool HasAuthorKey { get; }
+        internal bool HasDeleteKey { get; }
+
         // Arrow keys that no longer do what the art shows, with the names of the new keys.
         private readonly List<(Rectangle Keycap, NeonLabel? Name)> _reboundArrows = new();
 
@@ -44,14 +48,16 @@ namespace DTXMania.Game.Lib.Stage.SongSelection
                     _reboundArrows.Add((keycap, fonts.Label(NeonFace.Bold11, name, keycap.Width - 4)));
             }
 
-            // A system command on E wins over opening the Chart author window.
-            bool hasAuthorKey = !keys.ContainsKey(Keys.E);
+            // A system command on E or Delete wins over the Chart author window and the delete.
+            HasAuthorKey = !keys.ContainsKey(Keys.E);
+            HasDeleteKey = !keys.ContainsKey(Keys.Delete);
             foreach (bool captions in new[] { false, true })
             {
                 foreach (bool allSongs in new[] { false, true })
                 {
                     var hints = new List<(NeonKeyHint, NeonLabel?, NeonLabel?)>();
-                    foreach (var hint in SongSelectionNeonLayout.KeyFooter.Hints(captions, allSongs, hasAuthorKey))
+                    foreach (var hint in SongSelectionNeonLayout.KeyFooter.Hints(
+                        captions, allSongs, HasAuthorKey, HasDeleteKey))
                     {
                         hints.Add((
                             hint,
@@ -127,7 +133,8 @@ namespace DTXMania.Game.Lib.Stage.SongSelection
             else
                 DrawPads(canvas);
 
-            var ring = SongSelectionNeonLayout.Help.Ring(keyboardHints, captions, allSongs);
+            var ring = SongSelectionNeonLayout.Help.Ring(
+                keyboardHints, captions, allSongs, HasAuthorKey, HasDeleteKey);
             // In the keyboard view "?" toggles the captions, and stays lit while they show.
             bool lit = keyboardHints && captions;
             canvas.Image(

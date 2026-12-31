@@ -436,18 +436,48 @@ namespace DTXMania.Test.UI
         }
 
         [Theory]
-        // The "?" takes the next place in the mockup's footer flow, after the last hint.
-        [InlineData(false, true, 706)]
-        [InlineData(true, true, 844)]
-        [InlineData(false, false, 614)]
-        [InlineData(true, false, 726)]
-        public void HelpTarget_KeyboardFooter_ShouldFollowTheLastHint(bool captions, bool allSongs, int left)
+        // "?" takes the place after the last hint, so it follows every hint the row
+        // gains or loses: DEL (after E), and E or DEL hidden by a system command.
+        [InlineData(false, true, true, true, 793)]
+        [InlineData(false, true, true, false, 706)]
+        [InlineData(false, true, false, true, 706)]
+        [InlineData(false, true, false, false, 619)]
+        [InlineData(false, false, true, true, 701)]
+        [InlineData(false, false, true, false, 614)]
+        [InlineData(false, false, false, true, 614)]
+        [InlineData(false, false, false, false, 527)]
+        [InlineData(true, true, true, true, 960)]
+        [InlineData(true, true, true, false, 845)]
+        [InlineData(true, true, false, true, 845)]
+        [InlineData(true, true, false, false, 730)]
+        [InlineData(true, false, true, true, 841)]
+        [InlineData(true, false, true, false, 726)]
+        [InlineData(true, false, false, true, 726)]
+        [InlineData(true, false, false, false, 611)]
+        public void HelpTarget_KeyboardFooter_ShouldFollowTheLastHint(
+            bool captions, bool allSongs, bool hasAuthorKey, bool hasDeleteKey, int left)
         {
             var help = Assert.Single(
-                Layout.ClickTargets(keyboardHints: true, captions, allSongs, overlayOpen: false),
+                Layout.ClickTargets(keyboardHints: true, captions, allSongs, overlayOpen: false,
+                    hasAuthorKey, hasDeleteKey),
                 target => target.Kind == NeonTargetKind.Help);
 
             Assert.Equal(new Rectangle(left, 675, 30, 30), help.Bounds);
+            Assert.Equal(help.Bounds, Layout.Help.Ring(true, captions, allSongs, hasAuthorKey, hasDeleteKey));
+        }
+
+        [Theory]
+        [InlineData(false, false)]
+        [InlineData(false, true)]
+        [InlineData(true, false)]
+        [InlineData(true, true)]
+        // With labels on, All Songs has the longest row; the slanted SELECT corner of
+        // the footer art starts at x 1015 at the bottom of the screen.
+        public void HelpArt_ShouldEndBeforeTheSlantedSelectCorner(bool captions, bool allSongs)
+        {
+            var ring = Layout.Help.Ring(keyboardHints: true, captions, allSongs);
+
+            Assert.True(Layout.Help.ArtBounds(ring).Right < 1015, Layout.Help.ArtBounds(ring).ToString());
         }
 
         [Fact]
@@ -615,8 +645,11 @@ namespace DTXMania.Test.UI
         {
             var hints = Layout.KeyFooter.Hints(captions, allSongs: true);
 
-            Assert.Equal(new[] { "TAB", "B", "BKSP", "E" }, hints.Select(hint => hint.Key));
-            Assert.Equal(new[] { "TAB", "B", "E" }, Layout.KeyFooter.Hints(captions, allSongs: false).Select(hint => hint.Key));
+            Assert.Equal(new[] { "TAB", "B", "BKSP", "E", "DEL" }, hints.Select(hint => hint.Key));
+            Assert.Equal(new[] { "TAB", "B", "E", "DEL" }, Layout.KeyFooter.Hints(captions, allSongs: false).Select(hint => hint.Key));
+            // The trash icon, cell 21 of ui_icons.png (DTXCX-99).
+            Assert.Equal(NeonIcon.Trash, hints.Last().Icon);
+            Assert.Equal(21, (int)NeonIcon.Trash);
             var parts = hints.Select(hint => hint.Keycap)
                 .Append(Layout.Help.Ring(keyboardHints: true, captions, allSongs: true));
             if (captions)
@@ -624,6 +657,26 @@ namespace DTXMania.Test.UI
             else
                 parts = parts.Concat(hints.Select(hint => hint.IconBounds));
             AssertDisjointOnScreen(parts);
+        }
+
+        [Theory]
+        [InlineData(false, false)]
+        [InlineData(false, true)]
+        [InlineData(true, false)]
+        [InlineData(true, true)]
+        public void KeyFooter_HintHiddenByASystemCommand_ShouldMoveTheHintsAndQuestionMarkTogether(
+            bool captions, bool allSongs)
+        {
+            var withBoth = Layout.KeyFooter.Hints(captions, allSongs);
+            var withoutDelete = Layout.KeyFooter.Hints(captions, allSongs, hasDeleteKey: false);
+
+            // The remaining hints keep their places; the row just ends one hint earlier,
+            // and "?" sits after whichever hint is last.
+            Assert.Equal(
+                withBoth.Take(withoutDelete.Count).Select(hint => hint.Keycap),
+                withoutDelete.Select(hint => hint.Keycap));
+            Assert.True(Layout.Help.Ring(true, captions, allSongs).Left
+                > Layout.Help.Ring(true, captions, allSongs, hasDeleteKey: false).Left);
         }
 
         [Theory]

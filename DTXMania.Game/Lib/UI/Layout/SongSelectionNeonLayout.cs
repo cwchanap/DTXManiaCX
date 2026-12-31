@@ -74,7 +74,8 @@ namespace DTXMania.Game.Lib.UI.Layout
 
         /// <summary>The click targets on screen. An open overlay takes every click, so it leaves none.</summary>
         public static IReadOnlyList<NeonClickTarget> ClickTargets(
-            bool keyboardHints, bool captions, bool allSongs, bool overlayOpen)
+            bool keyboardHints, bool captions, bool allSongs, bool overlayOpen,
+            bool hasAuthorKey = true, bool hasDeleteKey = true)
         {
             var targets = new List<NeonClickTarget>();
             if (!Header.ControlsShown(overlayOpen))
@@ -86,14 +87,16 @@ namespace DTXMania.Game.Lib.UI.Layout
             targets.Add(new(NeonTargetKind.KeyboardHints, Header.KeyboardHints));
             if (allSongs)
                 targets.Add(new(NeonTargetKind.Search, ListHeader.SearchIcon));
-            targets.Add(new(NeonTargetKind.Help, Help.Ring(keyboardHints, captions, allSongs)));
+            targets.Add(new(NeonTargetKind.Help,
+                Help.Ring(keyboardHints, captions, allSongs, hasAuthorKey, hasDeleteKey)));
             return targets;
         }
 
         public static NeonClickTarget? HitTest(
-            Point point, bool keyboardHints, bool captions, bool allSongs, bool overlayOpen)
+            Point point, bool keyboardHints, bool captions, bool allSongs, bool overlayOpen,
+            bool hasAuthorKey = true, bool hasDeleteKey = true)
         {
-            foreach (var target in ClickTargets(keyboardHints, captions, allSongs, overlayOpen))
+            foreach (var target in ClickTargets(keyboardHints, captions, allSongs, overlayOpen, hasAuthorKey, hasDeleteKey))
             {
                 if (target.Bounds.Contains(point))
                     return target;
@@ -712,14 +715,19 @@ namespace DTXMania.Game.Lib.UI.Layout
         /// <summary>The "?" button, in either footer.</summary>
         public static class Help
         {
-            public static Rectangle Ring(bool keyboardHints, bool captions, bool allSongs)
+            /// <summary>
+            /// In the keyboard footer "?" takes the place after the last hint (DTXCX-96),
+            /// so it follows every hint the row gains or loses; the pad footer's is fixed.
+            /// </summary>
+            public static Rectangle Ring(
+                bool keyboardHints, bool captions, bool allSongs,
+                bool hasAuthorKey = true, bool hasDeleteKey = true)
             {
                 if (!keyboardHints)
                     return new Rectangle(963, 673, 30, 30);
 
-                // It takes the next place after the last hint.
-                int left = allSongs ? (captions ? 844 : 706) : (captions ? 726 : 614);
-                return new Rectangle(left, 675, 30, 30);
+                return new Rectangle(
+                    KeyFooter.AfterLastHint(captions, allSongs, hasAuthorKey, hasDeleteKey), 675, 30, 30);
             }
 
             public static Rectangle ArtBounds(Rectangle ring) => new(ring.X - 10, ring.Y - 10, 50, 50);
@@ -775,29 +783,45 @@ namespace DTXMania.Game.Lib.UI.Layout
 
             /// <summary>
             /// The hints after the arrow keys, whose caps are not in the art. Captions replace
-            /// the icons and spread the caps; Search is for All Songs only, and Author needs the E key.
+            /// the icons and spread the caps; Search is for All Songs only, and Author and
+            /// Delete need the E and Delete keys (DTXCX-96) — a system command on one of them
+            /// hides its hint. Each hint sits after the previous one, and the place after the
+            /// last is where "?" goes.
             /// </summary>
-            public static IReadOnlyList<NeonKeyHint> Hints(bool captions, bool allSongs, bool hasAuthorKey = true)
+            public static IReadOnlyList<NeonKeyHint> Hints(
+                bool captions, bool allSongs, bool hasAuthorKey = true, bool hasDeleteKey = true) =>
+                Flow(captions, allSongs, hasAuthorKey, hasDeleteKey).Hints;
+
+            /// <summary>The place after the last hint: where "?" goes.</summary>
+            internal static int AfterLastHint(
+                bool captions, bool allSongs, bool hasAuthorKey, bool hasDeleteKey) =>
+                Flow(captions, allSongs, hasAuthorKey, hasDeleteKey).End;
+
+            private static (List<NeonKeyHint> Hints, int End) Flow(
+                bool captions, bool allSongs, bool hasAuthorKey, bool hasDeleteKey)
             {
-                var hints = new List<NeonKeyHint>
+                var hints = new List<NeonKeyHint>();
+                int x = 339;
+
+                // A hint is its cap, then its icon or caption 8 px after it; the next hint
+                // follows the icon with the cap pitch, the caption with room to read.
+                void Add(string key, int capWidth, NeonIcon icon, string caption, int captionAdvance)
                 {
-                    new("TAB", new(339, 678, 41, 28), NeonIcon.AllSongs, new(388, 678, 24, 24),
-                        "Library", new(388, 691)),
-                    new("B", new(captions ? 470 : 440, 678, 27, 28), NeonIcon.Bookmarks, new(475, 678, 24, 24),
-                        "Bookmark", new(505, 691))
-                };
+                    int textLeft = x + capWidth + 8;
+                    hints.Add(new(key, new Rectangle(x, 678, capWidth, 28), icon,
+                        new Rectangle(textLeft, 678, 24, 24), caption, new Vector2(textLeft, 691)));
+                    x = captions ? textLeft + captionAdvance : textLeft + 24 + 28;
+                }
+
+                Add("TAB", 41, NeonIcon.AllSongs, "Library", 82);
+                Add("B", 27, NeonIcon.Bookmarks, "Bookmark", 106);
                 if (allSongs)
-                {
-                    hints.Add(new("BKSP", new(captions ? 611 : 527, 678, 32, 28), NeonIcon.Search,
-                        new(567, 678, 24, 24), "Search", new(650, 691)));
-                }
+                    Add("BKSP", 32, NeonIcon.Search, "Search", 79);
                 if (hasAuthorKey)
-                {
-                    int left = allSongs ? (captions ? 729 : 619) : (captions ? 611 : 527);
-                    hints.Add(new("E", new(left, 678, 27, 28), NeonIcon.Edit, new(left + 35, 678, 24, 24),
-                        "Author", new(left + 35, 691)));
-                }
-                return hints;
+                    Add("E", 27, NeonIcon.Edit, "Author", 80);
+                if (hasDeleteKey)
+                    Add("DEL", 27, NeonIcon.Trash, "Delete", 80);
+                return (hints, x);
             }
         }
 

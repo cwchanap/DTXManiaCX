@@ -197,10 +197,11 @@ namespace DTXMania.Game.Lib.Stage.SongSelection
             _canvas.Finish();
         }
 
-        /// <summary>The click target under a point of the 1280x720 screen, as last updated.</summary>
+        /// <summary>The click target under a point of the 1280x720 screen, as last updated.
+        /// The hidden hints (a system command on E or Delete) move "?" here too.</summary>
         public NeonClickTarget? HitTest(Point point) => SongSelectionNeonLayout.HitTest(
             point, _state.KeyboardHints, _state.Captions, _state.Tab == SongSelectionTab.AllSongs,
-            _state.OverlayOpen);
+            _state.OverlayOpen, _footer.HasAuthorKey, _footer.HasDeleteKey);
 
         public void Release()
         {
