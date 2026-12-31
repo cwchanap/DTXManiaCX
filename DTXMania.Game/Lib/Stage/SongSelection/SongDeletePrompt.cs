@@ -25,6 +25,17 @@ namespace DTXMania.Game.Lib.Stage.SongSelection
         public const string CutMark = "...";
         public const string UndoLine = "This can't be undone.";
 
+        // The error box (spec section 5, Error): the same box, one OK button, and the
+        // line about what the list now shows under every case's own text.
+        public const string ErrorTitle = "COULD NOT DELETE THE SONG";
+        public const string ErrorButtonLabel = "OK";
+        public const string ListShowsWhatIsLeft = "The list shows what is left.";
+        public const string FilesChangedText = "The song's files changed and nothing was deleted.\n" + ListShowsWhatIsLeft;
+        public const string ListNotRefreshedText = "The song was deleted, but the list could not be refreshed.\n" + ListShowsWhatIsLeft;
+
+        /// <summary>The body for a delete that failed on <paramref name="fileName"/>.</summary>
+        public static string FileErrorText(string fileName) => $"{fileName}\n{ListShowsWhatIsLeft}";
+
         private const long BytesPerMb = 1024 * 1024;
 
         /// <summary>

@@ -893,7 +893,7 @@ public class SongSelectionStageFolderTabTests
     }
 
     [Fact]
-    public void ALibraryChange_ThatRemovesTheSong_ShouldSelectTheFirstRowOfTheFolder()
+    public void ALibraryChange_ThatRemovesTheSong_ShouldHandTheCursorToItsNeighbour()
     {
         var screen = new Screen();
         screen.Load(SolarVeil(), Paper());
@@ -903,7 +903,8 @@ public class SongSelectionStageFolderTabTests
         screen.Load(Song("Solar Veil", 1, "Signal Coast", 245, 755, 815), Paper());
 
         Assert.Equal(new[] { "..", "Paper", "Random Select" }, screen.Titles);
-        Assert.Equal(NodeType.BackBox, screen.Selected!.Type);
+        // DTXCX-96 section 4: the next row that is still there, not the first one.
+        Assert.Equal("Paper", screen.Selected!.Title);
 
         screen.Send(InputCommandType.Back);
         Assert.Contains("Level 7.50 – 7.99", screen.Titles);

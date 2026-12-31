@@ -141,6 +141,34 @@ namespace DTXMania.Game.Lib.Stage
         private ChartAuthorWindow? _authorWindow;
         private NxAuthorWindow? _nxAuthorWindow;
 
+        // The delete confirmation (DTXCX-96) and the song and plan it was opened on:
+        // a visit's overlay, closed when the player leaves.
+        private ConfirmPrompt? _deletePrompt;
+        private SongListNode? _deletePromptSong;
+        private SongDeletionPlan? _deletePromptPlan;
+
+        // The delete's error box and the one waiting to be shown: stage-owned, so they
+        // survive leaving song select and show on the next visit (spec section 5).
+        private ConfirmPrompt? _deleteErrorBox;
+        private (string Title, string Message)? _pendingDeleteError;
+
+        // The running delete, owned by the stage object and not by one visit (spec
+        // section 3), with the identity and id of the song it deletes.
+        private Task<SongLibraryDeleteResult>? _runningDelete;
+        private string? _deletingSongIdentity;
+        private int? _deletingSongId;
+
+        // The delete ran but the list could not be refreshed: the song cannot start and
+        // its preview does not start until a newer library than this version is shown.
+        private readonly record struct DeleteLimit(string SongIdentity, long SnapshotVersion);
+        private DeleteLimit? _deleteLimit;
+
+        // The active tab's rows from before a refresh that may remove the selected row
+        // (the open folder's list and every list outside it), captured at reconciliation;
+        // null when the next refresh captures from the list on screen instead.
+        private sealed record CursorListsBeforeRefresh(SongSelectionTab Tab, CursorListLevel[] Levels);
+        private CursorListsBeforeRefresh? _cursorListsBeforeRefresh;
+
         // Quick Settings popup (bass drum x2, NX quick config)
         private QuickSettingsPopup? _quickSettingsPopup = null;
         private int _quickSettingsPlaySpeedAtOpen;
@@ -495,6 +523,10 @@ namespace DTXMania.Game.Lib.Stage
             _neonView = null;
 
             RemoveAuthorWindow();
+            // The delete prompt belongs to the visit; the error box and a running delete
+            // stay with the stage object and show on the next visit (spec sections 3 and 5).
+            if (_deletePrompt != null)
+                CloseDeletePrompt();
 
             // Unsubscribe from GameWindow.TextInput so the modal's adapter doesn't
             // keep firing into a deactivated stage.
@@ -1218,6 +1250,11 @@ namespace DTXMania.Game.Lib.Stage
             var navigationPaths = new NavigationPaths(
                 _allSongsBrowse.CapturePath(),
                 _builtTabs.ToDictionary(tab => tab.Key, tab => tab.Value.Browse.CapturePath()));
+            // The active tab's rows before the refresh, for the cursor's neighbour rule
+            // (spec section 4): the open folder's list and every list outside it.
+            _cursorListsBeforeRefresh = CaptureCursorLists() is { } lists
+                ? new CursorListsBeforeRefresh(_tabs.ActiveTab, lists)
+                : null;
             // Like RememberRow, the row a moving list is going to, not the one it is passing.
             bool isListMoving = _songListDisplay?.IsScrolling == true && _listedTab == _tabs.ActiveTab;
             var previousSelection = isListMoving
@@ -2063,6 +2100,14 @@ namespace DTXMania.Game.Lib.Stage
                 return false;
             }
 
+            // While its delete is owed an update look — and, when the list could not be
+            // refreshed, until a new library arrives — the song cannot start (spec §3).
+            if (BlocksDeletedSong(songNode))
+            {
+                error = "That song is being deleted.";
+                return false;
+            }
+
             // Debounce stage transitions to prevent accidental double selections.
             if (!_game.CanPerformStageTransition())
             {
@@ -2218,12 +2263,114 @@ namespace DTXMania.Game.Lib.Stage
         /// By author their folders; RecentPlays/Bookmarks show the tab owner's projected flat rows
         /// (row building and empty/error flags are the tabs owner's; assigning them to the
         /// display is the stage's).
+        /// When the refresh removes the selected row, the cursor moves to its neighbour by
+        /// the pure rule of spec section 4, and the answer becomes the tab's remembered row.
         /// </summary>
         private void RefreshSongListForActiveTab()
         {
             RememberRow();
+            // The rows from before the refresh: a reconciliation stashed them for this tab;
+            // otherwise the rows on screen — but only when they are this tab's rows, and
+            // not what a tab switch in this update is still showing of the outgoing tab.
+            var oldLists = ConsumeStashedCursorLists()
+                ?? (_listedTab == _tabs.ActiveTab ? CaptureDisplayCursorLists() : null);
+            ListActiveTab();
+            ApplyCursorRuleAfterRefresh(oldLists);
+        }
+
+        /// <summary>The stashed pre-refresh rows, when the refresh is for their tab.</summary>
+        private CursorListLevel[]? ConsumeStashedCursorLists()
+        {
+            var stash = _cursorListsBeforeRefresh;
+            _cursorListsBeforeRefresh = null;
+            return stash is { } captured && captured.Tab == _tabs.ActiveTab ? captured.Levels : null;
+        }
+
+        /// <summary>
+        /// Compares the rows from before the refresh with the rows now, and when the
+        /// remembered row is gone selects its neighbour instead, remembering it (spec
+        /// section 4). A null answer leaves the first-row fallback the list already applied.
+        /// </summary>
+        private void ApplyCursorRuleAfterRefresh(CursorListLevel[]? oldLists)
+        {
+            if (oldLists == null)
+                return;
+
+            var remembered = _rememberedRows.GetValueOrDefault(_listedTab);
+            if (remembered == null)
+                return;
+
+            var newLists = CaptureCursorLists();
+            if (newLists == null)
+                return;
+
+            var selected = SongSelectionCursorRule.SelectAfterRefresh(oldLists, newLists, remembered);
+            if (selected == remembered)
+                return;
+
+            _rememberedRows[_listedTab] = selected;
             ListActiveTab();
         }
+
+        /// <summary>
+        /// The active tab's rows for the cursor rule (spec section 4): the filtered view
+        /// while it is on screen, the Recent or Bookmarks cache on the flat tabs, and on
+        /// the folder tabs the open folder's list and every list outside it, outermost
+        /// first. Null while the tab has no rows to compare.
+        /// </summary>
+        private CursorListLevel[]? CaptureCursorLists()
+        {
+            if (VisibleFilteredView is { } filtered)
+                return new[] { new CursorListLevel { Rows = filtered.Select(result => result.Node).ToList() } };
+
+            switch (_tabs.ActiveTab)
+            {
+                case SongSelectionTab.RecentPlays:
+                    return _tabs.RecentPlayNodes == null
+                        ? null
+                        : new[] { new CursorListLevel { Rows = _tabs.RecentPlayNodes } };
+                case SongSelectionTab.Bookmarks:
+                    return _tabs.BookmarkNodes == null
+                        ? null
+                        : new[] { new CursorListLevel { Rows = _tabs.BookmarkNodes } };
+                default:
+                    return BrowseCursorLists();
+            }
+        }
+
+        /// <summary>
+        /// The active folder tab's lists, outermost first, without rebuilding: the keys
+        /// come from the browse state's capture of the open folders, so a level's key is
+        /// the identity its folder row carries on screen.
+        /// </summary>
+        private CursorListLevel[]? BrowseCursorLists()
+        {
+            var browse = _tabs.ActiveTab == SongSelectionTab.AllSongs
+                ? _allSongsBrowse
+                : _builtTabs.TryGetValue(_tabs.ActiveTab, out var tab) ? tab.Browse : null;
+            if (browse?.CurrentList == null)
+                return null;
+
+            var keys = browse.CapturePath();
+            var outerLists = browse.OuterLists.Reverse().ToList();
+            var levels = new CursorListLevel[outerLists.Count + 1];
+            for (int level = 0; level < outerLists.Count; level++)
+            {
+                levels[level] = new CursorListLevel
+                {
+                    FolderKey = level < keys.Count ? keys[level] : null,
+                    Rows = outerLists[level].Children ?? new List<SongListNode>(),
+                };
+            }
+            levels[^1] = new CursorListLevel { Rows = browse.CurrentList };
+            return levels;
+        }
+
+        /// <summary>The rows on screen, for a refresh that had no reconciliation before it.</summary>
+        private CursorListLevel[]? CaptureDisplayCursorLists() =>
+            _songListDisplay == null
+                ? null
+                : new[] { new CursorListLevel { Rows = _songListDisplay.CurrentList.ToList() } };
 
         /// <summary>Lists the rows of the active tab with its remembered one selected.</summary>
         private void ListActiveTab()
@@ -2391,15 +2538,27 @@ namespace DTXMania.Game.Lib.Stage
             UpdateNeonView(deltaTime);
 
             RepairPreparedSelectionStatePairing();
+
+            // A finished delete is taken in at the END of the update, so its limits also
+            // hold in the update in which it ends, and the error waits for a quiet screen
+            // (spec sections 3 and 5).
+            HarvestFinishedDelete();
+            ShowPendingDeleteError();
         }
 
         /// <summary>
-        /// True while Search &amp; Filter, Quick Settings, the drum guide or the Chart author
-        /// window covers the stage.
+        /// True while Search &amp; Filter, Quick Settings, the drum guide, the Chart author
+        /// window, the delete prompt or the delete error box covers the stage.
         /// </summary>
         private bool IsOverlayOpen =>
             _searchFilterModal?.IsOpen == true || _quickSettingsPopup?.IsOpen == true || _guideOpen
-            || _authorWindow != null;
+            || _authorWindow != null
+            || _deletePrompt is { IsOpen: true } || _deleteErrorBox is { IsOpen: true };
+
+        /// <summary>True while a delete is owed an update look: from confirming the
+        /// prompt until the harvest at the end of the update it ends in (spec section 3:
+        /// its limits also hold in that update).</summary>
+        private bool IsDeleteOwed => _runningDelete != null;
 
         protected override void OnDraw(double deltaTime)
         {
@@ -2573,6 +2732,20 @@ namespace DTXMania.Game.Lib.Stage
                 return;
             }
 
+            // The delete prompt and the error box take everything: keys, pads and the
+            // sampled click are answered by their own update and reach nothing behind them.
+            if (_deletePrompt is { IsOpen: true } deletePrompt)
+            {
+                HandleDeletePromptInput(deletePrompt);
+                return;
+            }
+
+            if (_deleteErrorBox is { IsOpen: true } errorBox)
+            {
+                HandleDeleteErrorBoxInput(errorBox);
+                return;
+            }
+
             // Detect Backspace edge-press to open the search/filter modal.
             // Backspace is not a default InputCommand binding because the KeyAssign
             // UI uses it as a meta cancel-capture key, so we poll raw keyboard state here.
@@ -2595,6 +2768,7 @@ namespace DTXMania.Game.Lib.Stage
             ProcessInputCommands();
             // Last, so that a move or a tab switch in the same update counts.
             DetectAuthorKey();
+            DetectDeleteKey();
         }
 
         /// <summary>The visible layout's click targets.</summary>
@@ -3543,6 +3717,10 @@ namespace DTXMania.Game.Lib.Stage
         /// </summary>
         private void LoadPreviewSound(SongListNode selectedNode)
         {
+            // While its delete runs the song's preview does not start (spec §3).
+            if (BlocksDeletedSong(selectedNode))
+                return;
+
             if (selectedNode?.DatabaseChart?.PreviewFile == null || string.IsNullOrEmpty(selectedNode.DatabaseChart.PreviewFile))
             {
                 return;
@@ -3797,16 +3975,218 @@ namespace DTXMania.Game.Lib.Stage
         /// The Back and Random rows are always there.
         /// </summary>
         private static string? FindRemainingRow(
-            string? row, List<SongListNode> oldRows, List<SongListNode> newRows)
-        {
-            int index = oldRows.FindIndex(node => GetStableSelectionIdentity(node) == row);
-            if (row == null || index < 0)
-                return row;
+            string? row, List<SongListNode> oldRows, List<SongListNode> newRows) =>
+            SongSelectionCursorRule.RemainingRow(row, oldRows, newRows);
 
-            var remaining = newRows.Select(GetStableSelectionIdentity).ToHashSet();
-            return oldRows.Skip(index).Concat(oldRows.Take(index).Reverse())
-                .Select(GetStableSelectionIdentity)
-                .FirstOrDefault(remaining.Contains);
+        #endregion
+
+        #region Delete Prompt and Delete
+
+        // 'Delete' opens the confirmation. Polled raw like E, so injected keys count. A key
+        // the player gave a system command in Config only does that; Backspace stays Search
+        // & Filter, so a Mac keyboard needs fn + Delete.
+        private void DetectDeleteKey()
+        {
+            if (_inputManager == null || IsOverlayOpen || IsDeleteOwed
+                || !_inputManager.IsKeyPressed((int)Keys.Delete)
+                || _inputManager.GetKeyMappingSnapshot().ContainsKey(Keys.Delete))
+            {
+                return;
+            }
+
+            // Never on a row the player is leaving, or while rows are waiting — a tab
+            // switch earlier in this update included.
+            if (_songListDisplay.IsScrolling || _tabs.TabListNeedsRefresh)
+                return;
+
+            var row = _songListDisplay.SelectedSong;
+            if (row == null || row.Type != NodeType.Score)
+                return;
+
+            // The library's own song for the row, as the E key finds it: a level folder's
+            // row knows only some of the charts, and a Recent or Bookmarks row can be old.
+            var song = _intake.FindLibrarySong(row);
+            if (song == null || _intake.AppliedSnapshot is not { } library)
+                return;
+
+            // Nothing opens on folders, Back, Random or a protected song: the plan is null
+            // for songs outside the active roots and for the bundled songs folder, compared
+            // by real on-disk location, and when the folder's real location cannot be read.
+            var plan = new SongDeletion(library.ActiveRoots, Library.BundledSongsRoot).CreatePlan(song);
+            if (plan == null)
+                return;
+
+            OpenDeletePrompt(song, plan);
+        }
+
+        private void OpenDeletePrompt(SongListNode song, SongDeletionPlan plan)
+        {
+            var databaseSong = song.DatabaseSong;
+            _deletePromptSong = song;
+            _deletePromptPlan = plan;
+            _deletePrompt = new ConfirmPrompt(
+                SongDeletePrompt.Title,
+                SongDeletePrompt.Message(
+                    databaseSong?.Title ?? song.Title ?? "",
+                    databaseSong?.Artist ?? "",
+                    plan,
+                    _font,
+                    null),
+                SongDeletePrompt.ConfirmLabel,
+                acceptPads: false);
+            _deletePrompt.Open();
+            PlayCursorMoveSound();
+        }
+
+        private void CloseDeletePrompt()
+        {
+            _deletePrompt = null;
+            _deletePromptSong = null;
+            _deletePromptPlan = null;
+            // What was pressed while it was open must not act on the list behind it.
+            ForgetEarlierInput();
+        }
+
+        private void HandleDeletePromptInput(ConfirmPrompt prompt)
+        {
+            var result = prompt.Update(_inputManager, _sampledMouseClick, _sampledMouseClick != null);
+            if (result == ConfirmPromptResult.None)
+                return;
+
+            var (song, plan) = (_deletePromptSong, _deletePromptPlan);
+            CloseDeletePrompt();
+            if (result == ConfirmPromptResult.Confirmed && song != null && plan != null)
+                StartDelete(song, plan);
+        }
+
+        private void HandleDeleteErrorBoxInput(ConfirmPrompt box)
+        {
+            var result = box.Update(_inputManager, _sampledMouseClick, _sampledMouseClick != null);
+            if (result == ConfirmPromptResult.None)
+                return;
+
+            _deleteErrorBox = null;
+            ForgetEarlierInput();
+        }
+
+        /// <summary>
+        /// Starts the confirmed delete: the preview stops — a playing one and one still
+        /// loading — the prepared chart is cleared, and the library runs the delete off
+        /// the update thread. The task belongs to the stage object, so leaving song select
+        /// neither stops it nor skips the refresh (spec section 3).
+        /// </summary>
+        private void StartDelete(SongListNode song, SongDeletionPlan plan)
+        {
+            ClearPreparedPreviewState();
+            _deletingSongIdentity = SongSelectionCursorRule.StableIdentity(song);
+            _deletingSongId = song.DatabaseSongId ?? song.DatabaseSong?.Id;
+            _runningDelete = Task.Run(() => Library.DeleteSongAsync(song, plan));
+        }
+
+        /// <summary>
+        /// Takes a finished delete in. Harvested at the END of OnUpdate, so the delete's
+        /// limits also hold in the update in which it ends (spec section 3).
+        /// </summary>
+        private void HarvestFinishedDelete()
+        {
+            var delete = _runningDelete;
+            if (delete == null || !delete.IsCompleted)
+                return;
+
+            var songIdentity = _deletingSongIdentity;
+            int? songId = _deletingSongId;
+            _runningDelete = null;
+            _deletingSongIdentity = null;
+            _deletingSongId = null;
+
+            SongLibraryDeleteResult result;
+            try
+            {
+                result = delete.GetAwaiter().GetResult();
+            }
+            catch (Exception ex)
+            {
+                Logger.LogWarning(ex, "Taking the song delete's result failed");
+                return;
+            }
+
+            // Status FIRST: the busy sentinel reports FilesChanged without having run.
+            if (result.Status != SongLibraryDeleteStatus.Executed)
+                return;
+
+            // Both tabs load again when a delete ends; the song's old rows leave them now,
+            // before the new rows arrive, because loading can be slow or fail. Nothing was
+            // deleted when the files changed, so nothing needs to leave.
+            if (result.Outcome is SongDeletionOutcome.Deleted or SongDeletionOutcome.Failed)
+            {
+                if (songId is > 0)
+                    _tabs.DropSongRows(songId.Value);
+                _tabs.BeginRecentPlaysLoad();
+                _tabs.RequestBookmarksRefresh();
+            }
+
+            // The first two limits end when the new library is shown; if it could not be
+            // built, they stay for that song until one is.
+            if (!result.ListRefreshed)
+            {
+                _deleteLimit = songIdentity != null
+                    ? new DeleteLimit(songIdentity, _intake.AppliedSnapshot?.Version ?? 0)
+                    : null;
+                _pendingDeleteError = (SongDeletePrompt.ErrorTitle, SongDeletePrompt.ListNotRefreshedText);
+                return;
+            }
+
+            _pendingDeleteError = result.Outcome switch
+            {
+                SongDeletionOutcome.Failed => (SongDeletePrompt.ErrorTitle, SongDeletePrompt.FileErrorText(result.FileName ?? "")),
+                SongDeletionOutcome.FilesChanged => (SongDeletePrompt.ErrorTitle, SongDeletePrompt.FilesChangedText),
+                _ => null,
+            };
+        }
+
+        /// <summary>
+        /// The delete's error waits until no other overlay is open; if the player has left
+        /// song select, it shows on the next visit. Pads can close it, because it decides
+        /// nothing, and the button sits where CANCEL is with the focus.
+        /// </summary>
+        private void ShowPendingDeleteError()
+        {
+            if (_pendingDeleteError is not { } error || IsOverlayOpen)
+                return;
+
+            _pendingDeleteError = null;
+            _deleteErrorBox = new ConfirmPrompt(
+                error.Title,
+                error.Message,
+                SongDeletePrompt.ErrorButtonLabel,
+                acceptPads: true,
+                singleButton: true);
+            _deleteErrorBox.Open();
+            // What was pressed while it waited must not act on the list behind it.
+            ForgetEarlierInput();
+        }
+
+        /// <summary>
+        /// The delete limits for one song (spec section 3): while its delete is owed an
+        /// update look, and — when the list could not be refreshed afterwards — until a
+        /// newer library than the failed delete saw is shown, the song cannot be started
+        /// (also not by Random) and its preview does not start.
+        /// </summary>
+        private bool BlocksDeletedSong(SongListNode? row)
+        {
+            if (row == null || row.Type != NodeType.Score)
+                return false;
+
+            var identity = SongSelectionCursorRule.StableIdentity(row);
+            if (identity == null)
+                return false;
+
+            if (IsDeleteOwed && StringComparer.Ordinal.Equals(identity, _deletingSongIdentity))
+                return true;
+
+            return _deleteLimit is { } limit
+                && StringComparer.Ordinal.Equals(identity, limit.SongIdentity)
+                && (_intake.AppliedSnapshot?.Version ?? long.MaxValue) <= limit.SnapshotVersion;
         }
 
         #endregion
@@ -3820,10 +4200,13 @@ namespace DTXMania.Game.Lib.Stage
             if (!e.Button.IsPressed || DTXMania.Game.Lib.Input.KeyBindings.IsKeyboardButtonId(e.Button.Id))
                 return;
             // HandleInput closes the guide later in this update. The Chart author window gets
-            // its pads there too.
+            // its pads there too, as do the delete prompt (which pads never answer) and the
+            // delete error box (which its own update closes on any pad hit).
             if (_guideOpen || _authorWindow != null)
                 return;
             if (_searchFilterModal != null && _searchFilterModal.IsOpen)
+                return;
+            if (_deletePrompt is { IsOpen: true } || _deleteErrorBox is { IsOpen: true })
                 return;
 
             HandlePadLaneHit(e.Lane);
