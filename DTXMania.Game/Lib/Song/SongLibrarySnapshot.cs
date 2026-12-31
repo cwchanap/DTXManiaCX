@@ -15,7 +15,8 @@ namespace DTXMania.Game.Lib.Song
             IReadOnlyList<SongListNode> rootSongs,
             IReadOnlyList<string> activeRoots,
             int enumeratedFileCount,
-            int discoveredScoreCount)
+            int discoveredScoreCount,
+            long hierarchyVersion = 0)
         {
             ArgumentNullException.ThrowIfNull(rootSongs);
             ArgumentNullException.ThrowIfNull(activeRoots);
@@ -25,9 +26,16 @@ namespace DTXMania.Game.Lib.Song
             ActiveRoots = Array.AsReadOnly(activeRoots.ToArray());
             EnumeratedFileCount = enumeratedFileCount;
             DiscoveredScoreCount = discoveredScoreCount;
+            HierarchyVersion = hierarchyVersion;
         }
 
         public long Version { get; }
+
+        /// <summary>
+        /// Publication generation of the hierarchy itself. Unlike <see cref="Version"/>,
+        /// this does not advance for score-only in-place publications.
+        /// </summary>
+        public long HierarchyVersion { get; }
         public IReadOnlyList<SongListNode> RootSongs { get; }
         public IReadOnlyList<string> ActiveRoots { get; }
         public int EnumeratedFileCount { get; }
@@ -38,13 +46,15 @@ namespace DTXMania.Game.Lib.Song
             out IReadOnlyList<SongListNode> rootSongs,
             out IReadOnlyList<string> activeRoots,
             out int enumeratedFileCount,
-            out int discoveredScoreCount)
+            out int discoveredScoreCount,
+            out long hierarchyVersion)
         {
             version = Version;
             rootSongs = RootSongs;
             activeRoots = ActiveRoots;
             enumeratedFileCount = EnumeratedFileCount;
             discoveredScoreCount = DiscoveredScoreCount;
+            hierarchyVersion = HierarchyVersion;
         }
     }
 

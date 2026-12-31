@@ -142,6 +142,7 @@ namespace DTXMania.Game.Lib.Song
         private readonly SongQueryService _queries;
         private string[] _currentSearchPaths = Array.Empty<string>();
         private long _publicationVersion;
+        private long _hierarchyVersion;
 
         // Supplied by the constructor; game construction passes the app logger,
         // independent tests keep the null logger by default.
@@ -182,6 +183,15 @@ namespace DTXMania.Game.Lib.Song
         /// getting a root BOX. Callers decide whether to scan it at all.
         /// </summary>
         internal string BundledSongsRoot { get; }
+
+        internal long CurrentHierarchyVersion
+        {
+            get
+            {
+                lock (_lockObject)
+                    return _hierarchyVersion;
+            }
+        }
 
         // Constructor seams (HPA-801 Decision E): immutable per instance so tests
         // inject collaborators exactly once, at construction. The parse and
@@ -787,6 +797,7 @@ namespace DTXMania.Game.Lib.Song
                 // scores" (mirroring the legacy per-chart increment).
                 DiscoveredScoreCount = batch.Candidates.Count;
                 _publicationVersion++;
+                _hierarchyVersion++;
                 snapshot = CreateSnapshotLocked();
                 disposed = _disposed;
             }
@@ -814,6 +825,7 @@ namespace DTXMania.Game.Lib.Song
                 EnumeratedFileCount = 0;
                 DiscoveredScoreCount = 0;
                 _publicationVersion++;
+                _hierarchyVersion++;
                 snapshot = CreateSnapshotLocked();
                 disposed = _disposed;
             }
@@ -832,7 +844,8 @@ namespace DTXMania.Game.Lib.Song
                 _rootSongs,
                 _currentSearchPaths,
                 EnumeratedFileCount,
-                DiscoveredScoreCount);
+                DiscoveredScoreCount,
+                _hierarchyVersion);
 
         // Subscribers run independently so that one throwing handler cannot
         // suppress later handlers, and —
@@ -963,6 +976,7 @@ namespace DTXMania.Game.Lib.Song
                 EnumeratedFileCount = activeChartCount;
                 DiscoveredScoreCount = activeChartCount;
                 _publicationVersion++;
+                _hierarchyVersion++;
                 snapshot = CreateSnapshotLocked();
                 disposed = _disposed;
             }
