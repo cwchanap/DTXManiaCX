@@ -1,0 +1,1307 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Threading.Tasks;
+using DTXMania.Game;
+using DTXMania.Game.Lib;
+using DTXMania.Game.Lib.Config;
+using DTXMania.Game.Lib.Input;
+using DTXMania.Game.Lib.Resources;
+using DTXMania.Game.Lib.Song;
+using DTXMania.Game.Lib.Song.Components;
+using DTXMania.Game.Lib.Song.Entities;
+using DTXMania.Game.Lib.Song.Filtering;
+using DTXMania.Game.Lib.Stage;
+using DTXMania.Game.Lib.Stage.Performance;
+using DTXMania.Game.Lib.Stage.SongSelection;
+using DTXMania.Game.Lib.UI;
+using DTXMania.Game.Lib.UI.Components;
+using Microsoft.Xna.Framework;
+using Microsoft.Xna.Framework.Audio;
+using Microsoft.Xna.Framework.Input;
+using Moq;
+using Xunit;
+using DTXMania.Game.Lib.Input.Midi;
+using DTXMania.Test.Helpers;
+using DTXMania.Test.TestData;
+using static DTXMania.Test.TestData.ReflectionHelpers;
+
+namespace DTXMania.Test.Stage;
+
+/// <summary>
+/// The Delete key, the confirmation prompt, the running delete and the cursor's
+/// neighbour rule in song select (DTXCX-96 spec sections 3, 4 and 5), driven over a
+/// real scanned library with real files.
+/// </summary>
+[Trait("Category", "Unit")]
+public sealed class SongSelectionStageDeleteTests : IDisposable
+{
+    private const int FloorTom = 7;
+
+    private readonly string _testRoot = Path.Combine(
+        Path.GetTempPath(), "DTXManiaCX_Tests", "SongSelectionStageDeleteTests",
+        Guid.NewGuid().ToString("N"));
+    private readonly string _dbPath;
+    private readonly List<Screen> _screens = new();
+
+    public SongSelectionStageDeleteTests()
+    {
+        Directory.CreateDirectory(_testRoot);
+        _dbPath = Path.Combine(_testRoot, "songs.db");
+    }
+
+    public void Dispose()
+    {
+        foreach (var screen in _screens)
+            screen.Dispose();
+        try
+        {
+            if (Directory.Exists(_testRoot))
+                Directory.Delete(_testRoot, true);
+        }
+        catch
+        {
+            // Best-effort cleanup for temp test assets.
+        }
+    }
+
+    private string SongsRoot => Path.Combine(_testRoot, "Songs");
+
+    private string P(params string[] segments) =>
+        Path.Combine(new[] { SongsRoot }.Concat(segments).ToArray());
+
+    private void WriteChart(string title, string level, params string[] segments) =>
+        WriteDtx(title, level, preview: null, segments);
+
+    private void WriteDtx(string title, string level, string? preview, params string[] segments)
+    {
+        var path = P(segments);
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        var lines = new List<string>
+        {
+            $"#TITLE: {title}",
+            "#ARTIST: Fixture Artist",
+            "#BPM: 120",
+            $"#DLEVEL: {level}",
+        };
+        if (preview != null)
+            lines.Add($"#PREVIEW: {preview}");
+        File.WriteAllLines(path, lines);
+    }
+
+    private void WriteBoxDef(params string[] segments)
+    {
+        var path = P(segments);
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        File.WriteAllLines(path, new[] { $"#TITLE: {Path.GetFileName(Path.GetDirectoryName(path)!)}" });
+    }
+
+    /// <summary>A delete-file seam the test gates: it enters, waits, then deletes.</summary>
+    private (Func<string[], SongDeletion> Create, TaskCompletionSource Entered, TaskCompletionSource Release)
+        GatedDeletion(params string[] gatedFileNames)
+    {
+        var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        return (
+            roots => new SongDeletion(roots, null, deleteFile: path =>
+            {
+                if (gatedFileNames.Any(name => path.EndsWith(name, StringComparison.Ordinal)))
+                {
+                    entered.TrySetResult();
+                    release.Task.Wait(TimeSpan.FromSeconds(10));
+                }
+                File.Delete(path);
+            }),
+            entered,
+            release);
+    }
+
+    /// <summary>A headless-activating stage: the real Activate without graphics work.</summary>
+    private sealed class HeadlessSongSelectionStage : SongSelectionStage
+    {
+        public HeadlessSongSelectionStage(
+            IStageGame game,
+            Func<ISound?, ISoundInstance?>? createPreviewInstance,
+            Func<SongSelectionLibraryIntake, Func<StageBackgroundWorkScope?>,
+                Microsoft.Extensions.Logging.ILogger, SongSelectionTabs> createTabs,
+            IBackgroundAssetLoader assetLoader,
+            Func<Microsoft.Xna.Framework.Input.MouseState>? mouseStateProvider)
+            : base(game, createPreviewInstance,
+                createTabs: createTabs,
+                assetLoader: assetLoader,
+                mouseStateProvider: mouseStateProvider)
+        {
+        }
+
+        protected override void InitializeGraphicsResources()
+        {
+            // Headless: skip SpriteBatch/texture creation.
+        }
+
+        protected override void InitializeStageRenderTargets()
+        {
+            // Headless: no GraphicsDevice/RenderTargetManager.
+        }
+    }
+
+    /// <summary>Gates for the Recent and Bookmarks loads the tests set per phase.</summary>
+    private sealed class ReloadGate
+    {
+        public TaskCompletionSource? Hold;
+        public bool Fail;
+    }
+
+    /// <summary>
+    /// The stage with its real UI and tabs over a real scanned library, driven by real
+    /// input, activated headlessly.
+    /// </summary>
+    private sealed class Screen : IDisposable
+    {
+        public Screen(
+            SongLibrary library,
+            ReloadGate? gate = null,
+            Func<ISound?, ISoundInstance?>? createPreviewInstance = null)
+        {
+            Library = library;
+            var keyboard = new ScriptedKeyboardStateProvider();
+            Keyboard = keyboard;
+            Input = InputManagerTestFactory.CreateIsolatedRealInputManager(
+                out var configManager, new SimulatedMidiDeviceBackend(), keyboard.GetState);
+            ConfigManager = configManager;
+            Input.PadCommandResolver = lane => DrumPadSystemKeys.GetCommand(StageType.SongSelect, lane);
+            for (int lane = 0; lane < 10; lane++)
+                Input.KeyBindings.BindButton($"MIDI.{60 + lane}", lane);
+
+            Game = new Mock<IStageGame>();
+            Game.Setup(g => g.InputManager).Returns(Input);
+            Game.Setup(g => g.ConfigManager).Returns(ConfigManager);
+            Game.Setup(g => g.SongLibrary).Returns(Library);
+            Game.Setup(g => g.ResourceManager).Returns(ResourceManager.Object);
+            Game.Setup(g => g.LoggerFactory).Returns(
+                Microsoft.Extensions.Logging.Abstractions.NullLoggerFactory.Instance);
+            Game.Setup(g => g.MapMouseToVirtual(It.IsAny<Point>())).Returns<Point>(p => p);
+            Game.Setup(g => g.CanPerformStageTransition()).Returns(true);
+            Game.Setup(g => g.GetTextInputSource()).Returns(new FakeTextInputSource());
+
+            SongSelectionTabs? tabs = null;
+            SongSelectionStage? stageLocal = null;
+            var loader = new ResourceManagerAssetLoader(() => stageLocal == null
+                ? null
+                : GetPrivateField<IResourceManager>(stageLocal, "_resourceManager"));
+            stageLocal = new HeadlessSongSelectionStage(
+                Game.Object,
+                createPreviewInstance,
+                (intake, getScope, logger) => tabs = new SongSelectionTabs(
+                    () => library, intake, getScope, logger,
+                    LoadRecentRows(gate), LoadBookmarkRows(gate),
+                    (_, _, _) => Task.CompletedTask),
+                loader,
+                () => new Microsoft.Xna.Framework.Input.MouseState());
+            Stage = stageLocal;
+            Tabs = tabs!;
+            Stage.StageManager = Stages.Object;
+            SetPrivateField(Stage, "_resourceManager", ResourceManager.Object);
+            ResourceManager.Setup(x => x.CurrentTheme).Returns(() => null!);
+
+            Stage.Activate();
+            Settle();
+        }
+
+        public Mock<IStageGame> Game { get; }
+        public Mock<IResourceManager> ResourceManager { get; } = new();
+        public SongLibrary Library { get; }
+        public InputManager Input { get; }
+        public ConfigManager ConfigManager { get; }
+        public ScriptedKeyboardStateProvider Keyboard { get; }
+        public Mock<IStageManager> Stages { get; } = new();
+        public SongSelectionStage Stage { get; }
+        public SongSelectionTabs Tabs { get; }
+        public SongListDisplay Display => GetPrivateField<SongListDisplay>(Stage, "_songListDisplay")!;
+        public SongSearchFilterModal Search => GetPrivateField<SongSearchFilterModal>(Stage, "_searchFilterModal")!;
+        public QuickSettingsPopup QuickSettings => GetPrivateField<QuickSettingsPopup>(Stage, "_quickSettingsPopup")!;
+
+        public ConfirmPrompt? DeletePrompt => GetPrivateField<ConfirmPrompt>(Stage, "_deletePrompt");
+        public ConfirmPrompt? ErrorBox => GetPrivateField<ConfirmPrompt>(Stage, "_deleteErrorBox");
+        public Task<SongLibraryDeleteResult>? DeleteTask => GetPrivateField<Task<SongLibraryDeleteResult>>(Stage, "_runningDelete");
+
+        public string?[] Titles => Display.CurrentList.Select(row => row.Title).ToArray();
+        public SongListNode? Selected => Display.SelectedSong;
+        public int Difficulty => GetPrivateField<int>(Stage, "_currentDifficulty");
+        public SongChart? ShownChart => Selected.GetCurrentDifficultyChart(Difficulty);
+        public GameTelemetrySnapshot Telemetry
+        {
+            get
+            {
+                var snapshot = new GameTelemetrySnapshot();
+                Stage.PopulateTelemetry(snapshot);
+                return snapshot;
+            }
+        }
+
+        public SongSelectionPreviewController Preview =>
+            GetPrivateField<SongSelectionPreviewController>(Stage, "_previewController")!;
+
+        /// <summary>What the delete prompt was opened with.</summary>
+        public SongDeletionPlan? DeletePlan => GetPrivateField<SongDeletionPlan>(Stage, "_deletePromptPlan");
+
+        private Func<Task<List<SongListNode>>> LoadRecentRows(ReloadGate? gate) => async () =>
+        {
+            if (gate?.Hold != null)
+                await gate.Hold.Task.WaitAsync(TimeSpan.FromSeconds(10));
+            if (gate?.Fail == true)
+                throw new InvalidOperationException("reload failed");
+            return await Library.Queries.GetRecentlyPlayedNodesAsync();
+        };
+
+        private Func<Task<List<SongListNode>>> LoadBookmarkRows(ReloadGate? gate) => async () =>
+        {
+            if (gate?.Hold != null)
+                await gate.Hold.Task.WaitAsync(TimeSpan.FromSeconds(10));
+            if (gate?.Fail == true)
+                throw new InvalidOperationException("reload failed");
+            return await Library.Queries.GetBookmarkedNodesAsync();
+        };
+
+        public void Frame()
+        {
+            Input.Update(0.016);
+            Stage.Update(0.016);
+            Display.Update(0.016);
+        }
+
+        public void Settle()
+        {
+            for (int frame = 0; frame < 100; frame++)
+                Frame();
+            Assert.True(Display.IsScrollComplete);
+        }
+
+        /// <summary>The keys that are down from this frame on.</summary>
+        public void Hold(params Keys[] keys)
+        {
+            Keyboard.SetState(new KeyboardState(keys));
+            Frame();
+        }
+
+        public void Tap(Keys key)
+        {
+            Hold(key);
+            Hold();
+        }
+
+        public void Hit(int lane)
+        {
+            Assert.True(Input.InjectMidiNote(60 + lane, 100, isPressed: true));
+            Frame();
+        }
+
+        public void Click(Point point)
+        {
+            Assert.True(Input.InjectMouseClick(point.X, point.Y));
+            Frame();
+        }
+
+        public void Go(SongSelectionTab tab)
+        {
+            InvokePrivateMethod(Stage, "SwitchToTab", tab);
+            Settle();
+        }
+
+        public void Select(string title)
+        {
+            Display.SelectedIndex = Array.IndexOf(Titles, title);
+            Assert.Equal(title, Selected!.Title);
+        }
+
+        /// <summary>Selects the Recent row whose title starts with the song title
+        /// (the tab labels rows with their play speed).</summary>
+        public void SelectRecent(string title)
+        {
+            Display.SelectedIndex = Array.FindIndex(Titles, row => row != null && row.StartsWith(title, StringComparison.Ordinal));
+            Assert.StartsWith(title, Selected!.Title);
+        }
+
+        public bool HasRow(string title) =>
+            Titles.Any(row => row != null && row.StartsWith(title, StringComparison.Ordinal));
+
+        /// <summary>Opens the first folder whose children contain the title.</summary>
+        public void OpenFolderWith(string title)
+        {
+            Display.SelectedIndex = Display.CurrentList.FindIndex(
+                node => node.Children is { } children && children.Any(song => song.Title == title));
+            Tap(Keys.Enter);
+            Settle();
+        }
+
+        /// <summary>Confirms the delete prompt with a click on the DELETE button.</summary>
+        public void ConfirmDelete()
+        {
+            Assert.NotNull(DeletePrompt);
+            Click(ConfirmPrompt.ConfirmButton.Center);
+        }
+
+        /// <summary>Opens the delete prompt on the row with the given title (a Recent
+        /// row's title carries its play speed after the song title).</summary>
+        public void OpenDeletePrompt(string title)
+        {
+            int index = Array.IndexOf(Titles, title);
+            if (index < 0)
+                index = Array.FindIndex(Titles, row => row != null && row.StartsWith(title, StringComparison.Ordinal));
+            Display.SelectedIndex = index;
+            Assert.StartsWith(title, Selected!.Title);
+            Tap(Keys.Delete);
+            Assert.NotNull(DeletePrompt);
+        }
+
+        /// <summary>Waits until the stage has taken the finished delete in.</summary>
+        public void WaitForDeleteTakenIn() => WaitFor(() => DeleteTask == null);
+
+        public void WaitFor(Func<bool> condition) => Assert.True(
+            System.Threading.SpinWait.SpinUntil(() =>
+            {
+                Frame();
+                return condition();
+            }, TimeSpan.FromSeconds(10)));
+
+        public bool StartedAnyPlay => Stages.Invocations
+            .SelectMany(call => call.Arguments)
+            .OfType<SongPlayRequest>()
+            .Any();
+
+        public string? StartedTitle => Stages.Invocations
+            .SelectMany(call => call.Arguments)
+            .OfType<SongPlayRequest>()
+            .LastOrDefault()?.Song.Title;
+
+        public void Dispose() => Input.Dispose();
+    }
+
+    /// <summary>A library scanned over the songs root, with optional seams.</summary>
+    private async Task<SongLibrary> ScannedLibraryAsync(
+        string? bundledSongsRoot = null,
+        Func<string[], SongDeletion>? createSongDeletion = null,
+        Func<string[], Task<SongDatabaseHierarchy?>>? prepareHierarchyFromDatabaseOnceAsync = null)
+    {
+        var library = new SongLibrary(
+            new SongDatabase(_dbPath),
+            bundledSongsRoot: bundledSongsRoot,
+            createSongDeletion: createSongDeletion,
+            prepareHierarchyFromDatabaseOnceAsync: prepareHierarchyFromDatabaseOnceAsync);
+        Assert.True(await library.InitializeAsync(purgeDatabaseFirst: true));
+        var scan = await library.EnumerateAndImportSongsAsync(new[] { SongsRoot });
+        Assert.Equal(SongEnumerationOutcome.ImportedAndPublished, scan.Outcome);
+        return library;
+    }
+
+    private static List<SongListNode> ScoreNodes(IReadOnlyList<SongListNode> roots)
+    {
+        var result = new List<SongListNode>();
+        void Walk(IEnumerable<SongListNode> nodes)
+        {
+            foreach (var node in nodes)
+            {
+                if (node.Type == NodeType.Score)
+                    result.Add(node);
+                if (node.Children is { Count: > 0 })
+                    Walk(node.Children);
+            }
+        }
+        Walk(roots);
+        return result;
+    }
+
+    private static int SongIdByTitle(SongLibrary library, string title)
+    {
+        using var context = library.Database.CreateContext();
+        return context.Songs.Single(song => song.Title == title).Id;
+    }
+
+    private static async Task SeedPlayAsync(SongLibrary library, string chartPath, int score)
+    {
+        var chartId = ChartIdByPath(library, chartPath);
+        await new SongScoreStore(library.Database)
+            .UpdateScoreAsync(chartId, EInstrumentPart.DRUMS, Summary(score));
+    }
+
+    private static int ChartIdByPath(SongLibrary library, string path)
+    {
+        using var context = library.Database.CreateContext();
+        var normalized = SongPathIdentity.Normalize(path);
+        return context.SongCharts.Single(chart => chart.FilePath == normalized).Id;
+    }
+
+    private static PerformanceSummary Summary(int score) => new()
+    {
+        RunId = Guid.NewGuid(),
+        PlaySpeedPercent = 100,
+        Score = score,
+        MaxCombo = 10,
+        ClearFlag = true,
+        PerfectCount = 10,
+        TotalNotes = 10,
+        PlayingSkill = 50.0,
+        GameSkill = 50.0,
+        ChartLevel = 50,
+        CompletionReason = CompletionReason.SongComplete,
+    };
+
+    /// <summary>Stubs preview sounds: any path "loads", and instances report playing.</summary>
+    private static Mock<ISoundInstance> StubPreviewSounds(Mock<IResourceManager> resourceManager)
+    {
+        var sound = new Mock<ISound>();
+        var instance = new Mock<ISoundInstance>();
+        instance.SetupGet(x => x.State).Returns(SoundState.Playing);
+        sound.Setup(x => x.CreateInstance()).Returns(instance.Object);
+        ISound? outSound = sound.Object;
+        resourceManager.Setup(x => x.TryLoadSound(It.IsAny<string>(), out outSound)).Returns(true);
+        return instance;
+    }
+
+    // ---------- Opening: the six tabs, a filtered list, level-folder counts ----------
+
+    [Fact]
+    public async Task Delete_OnASongInEveryTabAndInAFilteredList_ShouldOpenThePrompt()
+    {
+        WriteChart("SongA", "500", P("Pack", "a.dtx"));
+        WriteChart("SongA", "600", P("Pack", "b.dtx"));
+        WriteChart("SongA", "700", P("Pack", "c.dtx"));
+        WriteChart("SongB", "500", P("Pack", "d.dtx"));
+        WriteChart("SongC", "500", P("Other", "e.dtx"));
+        using var library = await ScannedLibraryAsync();
+        await SeedPlayAsync(library, P("Pack", "a.dtx"), 100000);
+        await library.Queries.SetBookmarkAsync(SongIdByTitle(library, "SongA"), true);
+        var screen = new Screen(library);
+
+        foreach (var tab in System.Enum.GetValues<SongSelectionTab>())
+        {
+            screen.Go(tab);
+            if (tab is SongSelectionTab.RecentPlays or SongSelectionTab.Bookmarks)
+                screen.WaitFor(() => screen.HasRow("SongA"));
+            else if (tab != SongSelectionTab.AllSongs)
+                screen.OpenFolderWith("SongA");
+            if (tab == SongSelectionTab.RecentPlays)
+                screen.SelectRecent("SongA");
+            else
+                screen.Select("SongA");
+            screen.Tap(Keys.Delete);
+            Assert.NotNull(screen.DeletePrompt);
+            Assert.Equal(SongDeletePrompt.Title, screen.DeletePrompt!.Title);
+            Assert.NotNull(screen.DeletePlan);
+            screen.Tap(Keys.Escape);
+            Assert.Null(screen.DeletePrompt);
+        }
+
+        // A filtered list on All Songs.
+        screen.Go(SongSelectionTab.AllSongs);
+        InvokePrivateMethod(screen.Stage, "OnFilterApplied", screen.Stage,
+            SongFilterCriteria.Default with { SearchQuery = "SongA" });
+        screen.Settle();
+        Assert.Equal(new[] { "SongA" }, screen.Titles);
+        screen.OpenDeletePrompt("SongA");
+        Assert.NotNull(screen.DeletePrompt);
+    }
+
+    [Fact]
+    public async Task Delete_FromALevelFolderShowingOneChart_ShouldCountTheWholeSong()
+    {
+        WriteChart("SongA", "500", P("Pack", "a.dtx"));
+        WriteChart("SongA", "600", P("Pack", "b.dtx"));
+        WriteChart("SongA", "700", P("Pack", "c.dtx"));
+        WriteChart("SongB", "500", P("Other", "d.dtx"));
+        using var library = await ScannedLibraryAsync();
+        var screen = new Screen(library);
+
+        screen.Go(SongSelectionTab.ByLevel);
+        screen.OpenFolderWith("SongA");
+        screen.Select("SongA");
+        // The level folder's row knows only this one chart.
+        Assert.Single(screen.Selected!.ExistingCharts!);
+
+        screen.Tap(Keys.Delete);
+
+        Assert.NotNull(screen.DeletePrompt);
+        Assert.Equal(3, screen.DeletePlan!.ChartCount);
+    }
+
+    // ---------- Nothing happens ----------
+
+    [Fact]
+    public async Task Delete_OnAFolderOnBackOrRandom_ShouldDoNothing()
+    {
+        WriteChart("SongA", "500", P("Pack", "a.dtx"));
+        WriteChart("SongB", "500", P("Pack", "b.dtx"));
+        WriteBoxDef(P("Pack", "box.def"));
+        using var library = await ScannedLibraryAsync();
+        var screen = new Screen(library);
+
+        // The folder at the top of All Songs.
+        screen.Select("Pack");
+        screen.Tap(Keys.Delete);
+        Assert.Null(screen.DeletePrompt);
+
+        // Inside the folder: the Back row, then the Random row.
+        screen.Tap(Keys.Enter);
+        screen.Settle();
+        screen.Select("..");
+        screen.Tap(Keys.Delete);
+        Assert.Null(screen.DeletePrompt);
+        screen.Select("Random Select");
+        screen.Tap(Keys.Delete);
+        Assert.Null(screen.DeletePrompt);
+
+        Assert.True(File.Exists(P("Pack", "a.dtx")));
+    }
+
+    [Fact]
+    public async Task Delete_OnAProtectedSong_ShouldDoNothing()
+    {
+        // The whole songs root acts as the bundled songs folder: nothing inside is offered.
+        WriteChart("SongA", "500", "Solo", "a.dtx");
+        using var library = await ScannedLibraryAsync(bundledSongsRoot: SongsRoot);
+        var screen = new Screen(library);
+
+        screen.Select("SongA");
+        screen.Tap(Keys.Delete);
+
+        Assert.Null(screen.DeletePrompt);
+        Assert.Null(screen.DeleteTask);
+    }
+
+    [Fact]
+    public async Task Delete_BeforeTheLibraryIsThere_ShouldDoNothing()
+    {
+        // An uninitialized library: the scan never ran, so no snapshot is applied.
+        var library = new SongLibrary(new SongDatabase(_dbPath));
+        Assert.True(await library.InitializeAsync(purgeDatabaseFirst: true));
+        var screen = new Screen(library);
+        Assert.Empty(screen.Titles);
+
+        screen.Tap(Keys.Delete);
+
+        Assert.Null(screen.DeletePrompt);
+    }
+
+    [Fact]
+    public async Task Delete_WhileTheListScrolls_ShouldDoNothing()
+    {
+        WriteChart("Alpha", "500", "Alpha", "a.dtx");
+        WriteChart("Beta", "500", "Beta", "b.dtx");
+        WriteChart("Gamma", "500", "Gamma", "c.dtx");
+        using var library = await ScannedLibraryAsync();
+        var screen = new Screen(library);
+
+        screen.Hold(Keys.Down, Keys.Delete);
+        Assert.Null(screen.DeletePrompt);
+        screen.Hold();
+        screen.Settle();
+        Assert.Equal("Beta", screen.Selected!.Title);
+        Assert.Null(screen.DeletePrompt);
+    }
+
+    [Fact]
+    public async Task Delete_InTheSameUpdateAsATabSwitch_ShouldDoNothing()
+    {
+        WriteChart("SongA", "500", "Solo", "a.dtx");
+        using var library = await ScannedLibraryAsync();
+        var screen = new Screen(library);
+
+        screen.Hold(Keys.Tab, Keys.Delete);
+        Assert.Null(screen.DeletePrompt);
+        screen.Hold();
+        screen.Settle();
+
+        // The tab switch itself went through; Delete did not open on the new tab's rows.
+        Assert.Null(screen.DeletePrompt);
+        Assert.Equal(SongSelectionTab.RecentPlays, screen.Tabs.ActiveTab);
+    }
+
+    [Theory]
+    [InlineData("search")]
+    [InlineData("quick")]
+    [InlineData("guide")]
+    public async Task Delete_UnderAnotherOverlay_ShouldDoNothing(string overlay)
+    {
+        WriteChart("SongA", "500", "Solo", "a.dtx");
+        using var library = await ScannedLibraryAsync();
+        var screen = new Screen(library);
+        screen.Select("SongA");
+        if (overlay == "search")
+            screen.Search.Open(SongFilterCriteria.Default);
+        else if (overlay == "guide")
+            SetPrivateField(screen.Stage, "_guideOpen", true);
+        else
+            screen.QuickSettings.Open(QuickSettingsPopup.CreateItems(screen.ConfigManager, () => false));
+
+        screen.Tap(Keys.Delete);
+
+        Assert.Null(screen.DeletePrompt);
+    }
+
+    [Fact]
+    public async Task Delete_WhileARemoveRuns_ShouldDoNothingOnAnyRow()
+    {
+        WriteChart("SongA", "500", "Solo", "a.dtx");
+        WriteChart("SongB", "500", "Other", "b.dtx");
+        var (create, entered, release) = GatedDeletion("a.dtx");
+        using var library = await ScannedLibraryAsync(createSongDeletion: create);
+        var screen = new Screen(library);
+        screen.OpenDeletePrompt("SongA");
+        screen.ConfirmDelete();
+        await entered.Task;
+        Assert.NotNull(screen.DeleteTask);
+
+        screen.Select("SongB");
+        screen.Tap(Keys.Delete);
+
+        Assert.Null(screen.DeletePrompt);
+        release.TrySetResult();
+        screen.WaitForDeleteTakenIn();
+    }
+
+    [Fact]
+    public async Task Delete_WithASystemCommand_ShouldOnlyDoThat()
+    {
+        WriteChart("SongA", "500", "Solo", "a.dtx");
+        WriteChart("SongB", "500", "Other", "b.dtx");
+        using var library = await ScannedLibraryAsync();
+        var screen = new Screen(library);
+        screen.Input.AddKeyMapping(Keys.Delete, InputCommandType.MoveDown);
+
+        screen.Tap(Keys.Delete);
+        screen.Settle();
+
+        Assert.Null(screen.DeletePrompt);
+        Assert.Equal("SongB", screen.Selected!.Title);
+    }
+
+    // ---------- The prompt: nothing changes behind it ----------
+
+    [Fact]
+    public async Task WhileThePromptIsOpen_KeysAndPadsShouldChangeNothingBehindIt()
+    {
+        WriteChart("SongA", "500", "Solo", "a.dtx");
+        WriteChart("SongB", "500", "Other", "b.dtx");
+        WriteChart("SongC", "500", "Third", "c.dtx");
+        using var library = await ScannedLibraryAsync();
+        var screen = new Screen(library);
+        screen.Select("SongB");
+        screen.Tap(Keys.Delete);
+        var prompt = screen.DeletePrompt;
+
+        foreach (var key in new[]
+        {
+            Keys.A, Keys.B, Keys.E, Keys.S, Keys.Tab, Keys.F2, Keys.H, Keys.OemQuestion, Keys.Back,
+        })
+        {
+            screen.Tap(key);
+        }
+        for (int lane = 0; lane < 10; lane++)
+            screen.Hit(lane);
+
+        Assert.Same(prompt, screen.DeletePrompt);
+        Assert.True(screen.DeletePrompt!.IsOpen);
+        Assert.Equal("SongB", screen.Selected!.Title);
+        Assert.Equal(SongSelectionTab.AllSongs, screen.Tabs.ActiveTab);
+        Assert.False(screen.Search.IsOpen);
+        Assert.True(File.Exists(P("Solo", "a.dtx")));
+    }
+
+    [Fact]
+    public async Task AClickOnATabWhileThePromptIsOpen_ShouldCancelItAndChangeNothingBehindIt()
+    {
+        WriteChart("SongA", "500", "Solo", "a.dtx");
+        WriteChart("SongB", "500", "Other", "b.dtx");
+        using var library = await ScannedLibraryAsync();
+        var screen = new Screen(library);
+        screen.Select("SongB");
+        screen.Tap(Keys.Delete);
+        Assert.NotNull(screen.DeletePrompt);
+
+        // A click outside the prompt's panel cancels it — and must not reach the list
+        // behind it.
+        screen.Click(new Point(640, 700));
+
+        Assert.Null(screen.DeletePrompt);
+        Assert.Equal(SongSelectionTab.AllSongs, screen.Tabs.ActiveTab);
+        Assert.Equal("SongB", screen.Selected!.Title);
+        Assert.Null(screen.DeleteTask);
+        Assert.True(File.Exists(P("Solo", "a.dtx")));
+    }
+
+    [Fact]
+    public async Task AfterThePromptCloses_EarlierInputShouldHaveNoEffect()
+    {
+        WriteChart("SongA", "500", "Solo", "a.dtx");
+        WriteChart("SongB", "500", "Other", "b.dtx");
+        WriteChart("SongC", "500", "Third", "c.dtx");
+        using var library = await ScannedLibraryAsync();
+        var screen = new Screen(library);
+        screen.Select("SongB");
+        screen.Tap(Keys.Delete);
+
+        // The arrow is held through closing; Escape itself is the Back command.
+        screen.Hold(Keys.Down);
+        screen.Hold(Keys.Down, Keys.Escape);
+        for (int frame = 0; frame < 60; frame++)
+            screen.Frame();
+
+        Assert.Null(screen.DeletePrompt);
+        Assert.Equal("SongB", screen.Selected!.Title);
+        Assert.Equal(SongSelectionTab.AllSongs, screen.Tabs.ActiveTab);
+        Assert.False(screen.Display.IsScrolling);
+        Assert.Empty(screen.Stages.Invocations);
+        screen.Hold();
+
+        // A floor tom before the prompt and one after it are no double hit.
+        SetPrivateField(screen.Stage, "_lastDoubleHitPadLane", FloorTom);
+        SetPrivateField(screen.Stage, "_lastDoubleHitPadTime", GetPrivateField<double>(screen.Stage, "_elapsedTime"));
+        screen.Tap(Keys.Delete);
+        Assert.NotNull(screen.DeletePrompt);
+        screen.Tap(Keys.Escape);
+        screen.Hit(FloorTom);
+        Assert.False(screen.Search.IsOpen);
+        Assert.Equal(SongSelectionTab.RecentPlays, screen.Tabs.ActiveTab);
+    }
+
+    [Theory]
+    [InlineData("cancelButton")]
+    [InlineData("escape")]
+    [InlineData("outside")]
+    public async Task Cancellation_ShouldDeleteNothing(string how)
+    {
+        WriteChart("SongA", "500", "Solo", "a.dtx");
+        using var library = await ScannedLibraryAsync();
+        var screen = new Screen(library);
+        screen.OpenDeletePrompt("SongA");
+
+        if (how == "cancelButton")
+            screen.Click(ConfirmPrompt.CancelButton.Center);
+        else if (how == "outside")
+            screen.Click(new Point(640, 60));
+        else
+            screen.Tap(Keys.Escape);
+
+        Assert.Null(screen.DeletePrompt);
+        Assert.Null(screen.DeleteTask);
+        Assert.True(File.Exists(P("Solo", "a.dtx")));
+    }
+
+    // ---------- Starting the delete: preview and prepared chart ----------
+
+    [Fact]
+    public async Task ConfirmingAPlayingPreview_ShouldStopIt()
+    {
+        WriteDtx("SongA", "500", preview: "preview.wav", "Solo", "a.dtx");
+        WriteChart("SongB", "500", "Other", "b.dtx");
+        using var library = await ScannedLibraryAsync();
+        var screen = new Screen(library);
+        var instance = StubPreviewSounds(screen.ResourceManager);
+        screen.Select("SongB");
+        screen.Select("SongA");
+        screen.Settle();
+        Assert.True(screen.Preview.HasLoadedSound);
+        instance.Verify(x => x.Play(), Times.Once);
+
+        screen.Tap(Keys.Delete);
+        screen.ConfirmDelete();
+
+        instance.Verify(x => x.Stop(), Times.Once);
+        Assert.False(screen.Preview.HasLoadedSound);
+        screen.WaitForDeleteTakenIn();
+    }
+
+    [Fact]
+    public async Task ConfirmingWhileAPreviewIsStillLoading_ShouldNeverStartIt()
+    {
+        WriteDtx("SongA", "500", preview: "preview.wav", "Solo", "a.dtx");
+        WriteChart("SongB", "500", "Other", "b.dtx");
+        using var library = await ScannedLibraryAsync();
+        var screen = new Screen(library);
+        var instance = StubPreviewSounds(screen.ResourceManager);
+        // Select and confirm before the rest wait elapses, so the load is still pending.
+        screen.Select("SongB");
+        screen.Select("SongA");
+        Assert.True(screen.Preview.IsWaitingForRest);
+        screen.Tap(Keys.Delete);
+        screen.ConfirmDelete();
+
+        Assert.False(screen.Preview.IsWaitingForRest);
+        for (int frame = 0; frame < 120; frame++)
+            screen.Frame();
+
+        Assert.False(screen.Preview.HasLoadedSound);
+        instance.Verify(x => x.Play(), Times.Never);
+        screen.WaitForDeleteTakenIn();
+    }
+
+    [Fact]
+    public async Task Confirming_ShouldClearThePreparedChart()
+    {
+        WriteDtx("SongA", "500", preview: "preview.wav", "Solo", "a.dtx");
+        WriteChart("SongB", "500", "Other", "b.dtx");
+        using var library = await ScannedLibraryAsync();
+        // A play gives the chart its difficulty slot, so it can be prepared.
+        await SeedPlayAsync(library, P("Solo", "a.dtx"), 50000);
+        // The prepare path checks the preview file on disk; the load itself is stubbed.
+        File.WriteAllBytes(P("Solo", "preview.wav"), Array.Empty<byte>());
+        var screen = new Screen(library);
+        StubPreviewSounds(screen.ResourceManager);
+        var (prepared, error) = InvokePrivateMethod<(bool, string?)>(
+            screen.Stage, "PrepareVideoChart", P("Solo", "a.dtx"));
+        Assert.True(prepared, error);
+        Assert.NotNull(screen.Telemetry.PreparedChartIdentity);
+
+        screen.OpenDeletePrompt("SongA");
+        screen.ConfirmDelete();
+
+        Assert.Null(screen.Telemetry.PreparedChartIdentity);
+        screen.WaitForDeleteTakenIn();
+    }
+
+    // ---------- While the delete runs ----------
+
+    [Fact]
+    public async Task DuringTheDelete_TheSongCannotStartOrPreview_AndOtherSongsStart()
+    {
+        WriteDtx("SongA", "500", preview: "preview.wav", "Solo", "a.dtx");
+        WriteChart("SongB", "500", "Other", "b.dtx");
+        var (create, entered, release) = GatedDeletion("a.dtx");
+        using var library = await ScannedLibraryAsync(createSongDeletion: create);
+        var screen = new Screen(library);
+        StubPreviewSounds(screen.ResourceManager);
+        screen.OpenDeletePrompt("SongA");
+        screen.ConfirmDelete();
+        await entered.Task;
+
+        // Enter does not start it, Random does not start it, and its preview does not load.
+        screen.Select("SongA");
+        screen.Tap(Keys.Enter);
+        Assert.False(screen.StartedAnyPlay);
+        screen.Select("Random Select"); // SongA is a candidate, SongB the other
+        screen.Settle();
+        screen.Tap(Keys.Enter);
+        Assert.NotEqual("SongA", screen.StartedTitle);
+        screen.Settle();
+        screen.Select("SongA");
+        screen.Settle();
+        Assert.False(screen.Preview.IsWaitingForRest);
+
+        // Other songs start as usual.
+        screen.Select("SongB");
+        screen.Tap(Keys.Enter);
+        Assert.True(screen.StartedAnyPlay);
+
+        release.TrySetResult();
+        screen.WaitForDeleteTakenIn();
+
+        // Whatever the reconcile's timing in the update the delete ends in, the song
+        // itself never started; its limits hold until the new library is shown.
+        Assert.NotEqual("SongA", screen.StartedTitle);
+        screen.WaitFor(() => !screen.Titles.Contains("SongA"));
+    }
+
+    [Fact]
+    public async Task LeavingSongSelectDuringTheDelete_ItFinishes_AndTheSongIsGoneOnReturn_WithAnError()
+    {
+        // The chart file goes; the empty folder delete fails: the song is gone from the
+        // list and the delete reports the folder it could not remove.
+        WriteChart("SongA", "500", "Solo", "a.dtx");
+        var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var library = await ScannedLibraryAsync(createSongDeletion: roots => new SongDeletion(
+            roots, null,
+            deleteFile: path =>
+            {
+                if (path.EndsWith("a.dtx", StringComparison.Ordinal))
+                {
+                    entered.TrySetResult();
+                    release.Task.Wait(TimeSpan.FromSeconds(10));
+                }
+                File.Delete(path);
+            },
+            deleteEmptyDirectory: _ => throw new IOException("folder in use")));
+        var screen = new Screen(library);
+        screen.OpenDeletePrompt("SongA");
+        screen.ConfirmDelete();
+        await entered.Task;
+
+        screen.Stage.Deactivate();
+        release.TrySetResult();
+        Assert.True(System.Threading.SpinWait.SpinUntil(
+            () => screen.DeleteTask?.IsCompleted == true, TimeSpan.FromSeconds(10)));
+
+        screen.Stage.Activate();
+        screen.WaitFor(() => !screen.Titles.Contains("SongA"));
+        Assert.False(File.Exists(P("Solo", "a.dtx")));
+
+        // The error shows on the next visit, once no other overlay is open.
+        screen.WaitFor(() => screen.ErrorBox != null);
+        Assert.Equal(SongDeletePrompt.ErrorTitle, screen.ErrorBox!.Title);
+        Assert.True(screen.ErrorBox.HasSingleButton);
+
+        // Any answer closes it.
+        screen.Tap(Keys.Enter);
+        Assert.Null(screen.ErrorBox);
+    }
+
+    // ---------- The list could not be refreshed ----------
+
+    [Fact]
+    public async Task TheListCouldNotBeRefreshed_TheSongCannotStartOrPreviewUntilANewLibraryArrives()
+    {
+        WriteDtx("SongA", "500", preview: "preview.wav", "Solo", "a.dtx");
+        WriteChart("SongB", "500", "Other", "b.dtx");
+        using var library = await ScannedLibraryAsync(
+            prepareHierarchyFromDatabaseOnceAsync: _ => Task.FromResult<SongDatabaseHierarchy?>(null));
+        var screen = new Screen(library);
+        StubPreviewSounds(screen.ResourceManager);
+        screen.OpenDeletePrompt("SongB");
+        screen.ConfirmDelete();
+        screen.WaitForDeleteTakenIn();
+
+        // The list was not refreshed: the song is still on it and blocked, and the
+        // error says so.
+        Assert.Contains("SongB", screen.Titles);
+        Assert.NotNull(screen.ErrorBox);
+        Assert.Equal(SongDeletePrompt.ErrorTitle, screen.ErrorBox!.Title);
+        Assert.Contains(SongDeletePrompt.ListShowsWhatIsLeft, screen.ErrorBox.Message);
+        screen.Tap(Keys.Enter); // close the error box
+        Assert.Null(screen.ErrorBox);
+
+        screen.Select("SongB");
+        screen.Tap(Keys.Enter);
+        Assert.False(screen.StartedAnyPlay);
+        screen.Settle();
+        Assert.False(screen.Preview.IsWaitingForRest);
+        screen.Select("Random Select"); // SongB is a candidate, SongA the other
+        screen.Tap(Keys.Enter);
+        Assert.NotEqual("SongB", screen.StartedTitle);
+
+        // Other songs start.
+        screen.Select("SongA");
+        screen.Tap(Keys.Enter);
+        Assert.Equal("SongA", screen.StartedTitle);
+
+        // A new library arrives (a scan from Config would): the limits end with it.
+        var scan = await library.EnumerateAndImportSongsAsync(new[] { SongsRoot });
+        Assert.Equal(SongEnumerationOutcome.ImportedAndPublished, scan.Outcome);
+        screen.WaitFor(() => !screen.Titles.Contains("SongB"));
+    }
+
+    [Fact]
+    public async Task TheErrorWaitsForAnOpenSearchAndFilterWindow()
+    {
+        WriteChart("SongA", "500", "Solo", "a.dtx");
+        var (create, entered, release) = GatedDeletion("a.dtx");
+        // The gated file's delete throws once released: the delete fails and pends an error.
+        var library = new SongLibrary(
+            new SongDatabase(_dbPath),
+            createSongDeletion: roots => new SongDeletion(roots, null, deleteFile: path =>
+            {
+                if (path.EndsWith("a.dtx", StringComparison.Ordinal))
+                {
+                    entered.TrySetResult();
+                    release.Task.Wait(TimeSpan.FromSeconds(10));
+                    throw new IOException("in use");
+                }
+                File.Delete(path);
+            }));
+        Assert.True(await library.InitializeAsync(purgeDatabaseFirst: true));
+        var scan = await library.EnumerateAndImportSongsAsync(new[] { SongsRoot });
+        Assert.Equal(SongEnumerationOutcome.ImportedAndPublished, scan.Outcome);
+        var screen = new Screen(library);
+
+        // The player confirms the delete and opens Search & Filter while it runs.
+        screen.OpenDeletePrompt("SongA");
+        screen.ConfirmDelete();
+        await entered.Task;
+        screen.Tap(Keys.Back);
+        Assert.True(screen.Search.IsOpen);
+
+        release.TrySetResult();
+        screen.WaitForDeleteTakenIn();
+        screen.WaitFor(() =>
+            GetPrivateField<(string, string)?>(screen.Stage, "_pendingDeleteError") != null);
+
+        // The error waits: the box does not show while the window is open.
+        Assert.Null(screen.ErrorBox);
+
+        screen.Tap(Keys.Escape);
+        Assert.False(screen.Search.IsOpen);
+        screen.WaitFor(() => screen.ErrorBox != null);
+        Assert.Equal(SongDeletePrompt.ErrorTitle, screen.ErrorBox!.Title);
+        screen.Tap(Keys.Enter);
+        Assert.Null(screen.ErrorBox);
+    }
+
+    // ---------- A partly deleted song on Recent and Bookmarks ----------
+
+    [Fact]
+    public async Task APartlyDeletedSong_OnRecentAndBookmarks_WithTheReloadHeldAndThenFailed()
+    {
+        WriteChart("SongA", "500", P("Mix", "a.dtx"));
+        WriteChart("SongA", "600", P("Mix", "b.dtx"));
+        WriteChart("SongB", "500", P("Mix", "c.dtx"));
+        // a.dtx goes, b.dtx fails and stays: the song is only partly deleted.
+        var deletion = new SongDeletion(
+            new[] { SongPathIdentity.Normalize(SongsRoot) }, null,
+            deleteFile: path =>
+            {
+                if (path.EndsWith("b.dtx", StringComparison.Ordinal))
+                    throw new InvalidOperationException("still playing");
+                File.Delete(path);
+            });
+        using var library = await ScannedLibraryAsync(createSongDeletion: _ => deletion);
+        await SeedPlayAsync(library, P("Mix", "a.dtx"), 100000);
+        await SeedPlayAsync(library, P("Mix", "b.dtx"), 90000);
+        await SeedPlayAsync(library, P("Mix", "c.dtx"), 80000);
+        await library.Queries.SetBookmarkAsync(SongIdByTitle(library, "SongA"), true);
+        await library.Queries.SetBookmarkAsync(SongIdByTitle(library, "SongB"), true);
+
+        var gate = new ReloadGate();
+        var screen = new Screen(library, gate);
+        screen.Go(SongSelectionTab.RecentPlays);
+        screen.WaitFor(() => screen.Tabs.RecentPlayNodes?.Count == 2);
+
+        gate.Hold = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        screen.OpenDeletePrompt("SongA");
+        screen.ConfirmDelete();
+        screen.WaitForDeleteTakenIn();
+
+        // The song's old rows leave both tabs before the new rows arrive, even though
+        // the reload is still held.
+        Assert.DoesNotContain(screen.Tabs.RecentPlayNodes!, node => node.Title!.StartsWith("SongA", StringComparison.Ordinal));
+        Assert.DoesNotContain(screen.Tabs.BookmarkNodes!, node => node.Title == "SongA");
+        Assert.Equal(1, screen.Titles.Count(row => row != null && row.StartsWith("SongB", StringComparison.Ordinal)));
+
+        // All Songs still has the rest of the song: only the chart that is left.
+        screen.Go(SongSelectionTab.AllSongs);
+        Assert.Contains("SongA", screen.Titles);
+        screen.Select("SongA");
+        Assert.Equal(1, screen.Selected!.AvailableDifficulties);
+        Assert.Equal(
+            SongPathIdentity.Normalize(P("Mix", "b.dtx")),
+            screen.Selected.ExistingCharts!.Single().FilePath);
+
+        // The held reload fails: the old rows stay gone.
+        gate.Fail = true;
+        gate.Hold.TrySetResult();
+        screen.WaitFor(() => screen.Tabs.RecentPlaysLoadFailed);
+        Assert.DoesNotContain(screen.Tabs.RecentPlayNodes!, node => node.Title!.StartsWith("SongA", StringComparison.Ordinal));
+
+        // A good reload brings what is left back, on both tabs.
+        gate.Fail = false;
+        gate.Hold = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        screen.Go(SongSelectionTab.RecentPlays);
+        gate.Hold.TrySetResult();
+        screen.WaitFor(() =>
+        {
+            var node = screen.Tabs.RecentPlayNodes?.FirstOrDefault(n => n.Title!.StartsWith("SongA", StringComparison.Ordinal));
+            if (node == null)
+                return false;
+            var charts = node.DatabaseSong!.Charts.Select(c => c.FilePath).ToArray();
+            Assert.Equal(new[] { SongPathIdentity.Normalize(P("Mix", "b.dtx")) }, charts);
+            return true;
+        });
+        screen.Go(SongSelectionTab.Bookmarks);
+        screen.WaitFor(() => screen.Tabs.BookmarkNodes!.Any(node => node.Title == "SongA"));
+        Assert.Equal(
+            new[] { SongPathIdentity.Normalize(P("Mix", "b.dtx")) },
+            screen.Tabs.BookmarkNodes!.Single(node => node.Title == "SongA").DatabaseSong!.Charts
+                .Select(chart => chart.FilePath));
+    }
+
+    // ---------- The cursor ----------
+
+    [Fact]
+    public async Task Cursor_AMiddleSong_ShouldHandTheCursorToTheNextOne()
+    {
+        WriteChart("Alpha", "500", "Alpha", "a.dtx");
+        WriteChart("Beta", "500", "Beta", "b.dtx");
+        WriteChart("Gamma", "500", "Gamma", "c.dtx");
+        using var library = await ScannedLibraryAsync();
+        var screen = new Screen(library);
+
+        screen.OpenDeletePrompt("Beta");
+        screen.ConfirmDelete();
+
+        screen.WaitFor(() => !screen.Titles.Contains("Beta"));
+        Assert.Equal(new[] { "Alpha", "Gamma", "Random Select" }, screen.Titles);
+        Assert.Equal("Gamma", screen.Selected!.Title);
+    }
+
+    [Fact]
+    public async Task Cursor_TheLastSongBeforeRandom_ShouldHandTheCursorToTheOneBefore()
+    {
+        WriteChart("Alpha", "500", "Alpha", "a.dtx");
+        WriteChart("Beta", "500", "Beta", "b.dtx");
+        WriteChart("Gamma", "500", "Gamma", "c.dtx");
+        using var library = await ScannedLibraryAsync();
+        var screen = new Screen(library);
+
+        screen.OpenDeletePrompt("Gamma");
+        screen.ConfirmDelete();
+
+        screen.WaitFor(() => !screen.Titles.Contains("Gamma"));
+        Assert.Equal(new[] { "Alpha", "Beta", "Random Select" }, screen.Titles);
+        Assert.Equal("Beta", screen.Selected!.Title);
+    }
+
+    [Fact]
+    public async Task Cursor_TheOnlySongOfALevelFolder_ShouldOpenTheListOutsideOnTheFoldersNeighbour()
+    {
+        WriteChart("SongA", "500", P("Pack", "a.dtx"));
+        WriteChart("SongB", "700", P("Other", "b.dtx"));
+        using var library = await ScannedLibraryAsync();
+        var screen = new Screen(library);
+        screen.Go(SongSelectionTab.ByLevel);
+        screen.OpenFolderWith("SongA");
+        screen.Select("SongA");
+
+        screen.Tap(Keys.Delete);
+        screen.ConfirmDelete();
+
+        // The level folder is gone; the list shows the top again and the cursor sits on
+        // the neighbour of the folder that left.
+        screen.WaitFor(() => !screen.Titles.Contains("SongA") && !screen.Titles.Contains("Level 5.00 – 5.99"));
+        Assert.Equal(new[] { "Level 7.00 – 7.49", "Random Select" }, screen.Titles);
+        Assert.Equal("Level 7.00 – 7.49", screen.Selected!.Title);
+    }
+
+    [Fact]
+    public async Task Cursor_InAnArtistFolderThatSurvives_TheCursorKeepsItsNeighbour()
+    {
+        WriteChart("SongA", "500", P("Pack", "a.dtx"));
+        WriteChart("SongB", "700", P("Other", "b.dtx"));
+        using var library = await ScannedLibraryAsync();
+        var screen = new Screen(library);
+        screen.Go(SongSelectionTab.ByArtist);
+        screen.OpenFolderWith("SongA");
+        screen.Select("SongA");
+
+        screen.Tap(Keys.Delete);
+        screen.ConfirmDelete();
+
+        // The artist folder survives with SongB in it: the cursor hands over to the
+        // next row that is still there.
+        screen.WaitFor(() => !screen.Titles.Contains("SongA"));
+        Assert.Equal(new[] { "..", "SongB", "Random Select" }, screen.Titles);
+        Assert.Equal("SongB", screen.Selected!.Title);
+    }
+
+    [Fact]
+    public async Task Cursor_TheOnlySongOfABox_ShouldOpenTheListOnTheNeighbourOfTheBox()
+    {
+        WriteChart("SongA", "500", P("Pack", "a.dtx"));
+        WriteChart("SongB", "500", P("Other", "b.dtx"));
+        WriteBoxDef(P("Pack", "box.def"));
+        WriteBoxDef(P("Other", "box.def"));
+        using var library = await ScannedLibraryAsync();
+        var screen = new Screen(library);
+        screen.OpenFolderWith("SongA"); // opens Pack
+        screen.Select("SongA");
+
+        screen.Tap(Keys.Delete);
+        screen.ConfirmDelete();
+
+        // The box kept its folder (it is a box folder), but with no songs left it is
+        // gone from the list; the cursor lands on the neighbour of the open box.
+        screen.WaitFor(() => !screen.Titles.Contains("SongA") && !screen.Titles.Contains("Pack"));
+        Assert.Equal(new[] { "Other", "Random Select" }, screen.Titles);
+        Assert.Equal("Other", screen.Selected!.Title);
+    }
+
+    [Fact]
+    public async Task Cursor_TwoNestedBoxesThatBothEndUpEmpty_ShouldLeadToTheNeighbourOfTheOuterOne()
+    {
+        WriteChart("SongZ", "500", P("Pack", "Inner", "z.dtx"));
+        WriteChart("SongW", "500", P("Lone", "w.dtx"));
+        WriteBoxDef(P("Pack", "box.def"));
+        WriteBoxDef(P("Pack", "Inner", "box.def"));
+        WriteBoxDef(P("Lone", "box.def"));
+        using var library = await ScannedLibraryAsync();
+        var screen = new Screen(library);
+        screen.OpenFolderWith("Inner"); // opens Pack
+        screen.OpenFolderWith("SongZ"); // opens Inner
+        screen.Select("SongZ");
+
+        screen.Tap(Keys.Delete);
+        screen.ConfirmDelete();
+
+        // Inner and Pack both end up empty and leave the list; the cursor moves to the
+        // neighbour of the OUTER box.
+        screen.WaitFor(() => !screen.Titles.Contains("SongZ") && !screen.Titles.Contains("Pack"));
+        Assert.Equal(new[] { "Lone", "Random Select" }, screen.Titles);
+        Assert.Equal("Lone", screen.Selected!.Title);
+    }
+
+    [Fact]
+    public async Task Cursor_InAFilteredList_ShouldHandTheCursorToItsNeighbour()
+    {
+        WriteChart("Alpha", "500", "Alpha", "a.dtx");
+        WriteChart("Beta", "500", "Beta", "b.dtx");
+        WriteChart("Gamma", "500", "Gamma", "c.dtx");
+        using var library = await ScannedLibraryAsync();
+        var screen = new Screen(library);
+        InvokePrivateMethod(screen.Stage, "OnFilterApplied", screen.Stage,
+            SongFilterCriteria.Default with { SearchQuery = "a" });
+        screen.Settle();
+        // A filtered list has no Random row.
+        Assert.Equal(new[] { "Alpha", "Beta", "Gamma" }, screen.Titles);
+
+        screen.OpenDeletePrompt("Beta");
+        screen.ConfirmDelete();
+
+        screen.WaitFor(() => !screen.Titles.Contains("Beta"));
+        Assert.Equal("Gamma", screen.Selected!.Title);
+    }
+
+    [Fact]
+    public async Task PanelsAndPreview_ShouldFollowTheNewRow()
+    {
+        WriteDtx("Alpha", "500", preview: "a.wav", "Alpha", "a.dtx");
+        WriteDtx("Beta", "500", preview: "b.wav", "Beta", "b.dtx");
+        WriteDtx("Gamma", "500", preview: "c.wav", "Gamma", "c.dtx");
+        using var library = await ScannedLibraryAsync();
+        var screen = new Screen(library);
+        StubPreviewSounds(screen.ResourceManager);
+
+        screen.OpenDeletePrompt("Beta");
+        screen.ConfirmDelete();
+
+        screen.WaitFor(() => !screen.Titles.Contains("Beta"));
+        Assert.Equal("Gamma", screen.Selected!.Title);
+        Assert.Equal("Gamma", screen.Telemetry.SelectedSongTitle);
+        // The preview followed the row the cursor moved to: its sound is what loads.
+        screen.Settle();
+        screen.ResourceManager.Verify(
+            x => x.TryLoadSound(It.Is<string>(path => path.EndsWith("c.wav", StringComparison.Ordinal)), out It.Ref<ISound?>.IsAny),
+            Times.AtLeastOnce);
+    }
+
+    [Fact]
+    public async Task ThePlayerMovesOnBeforeTheRefresh_TheNewRowStaysSelected()
+    {
+        WriteChart("Alpha", "500", "Alpha", "a.dtx");
+        WriteChart("Beta", "500", "Beta", "b.dtx");
+        WriteChart("Gamma", "500", "Gamma", "c.dtx");
+        var (create, entered, release) = GatedDeletion("b.dtx");
+        using var library = await ScannedLibraryAsync(createSongDeletion: create);
+        var screen = new Screen(library);
+        screen.OpenDeletePrompt("Beta");
+        screen.ConfirmDelete();
+        await entered.Task;
+
+        // The player moves on while the delete runs.
+        screen.Tap(Keys.Down);
+        screen.Settle();
+        Assert.Equal("Gamma", screen.Selected!.Title);
+
+        release.TrySetResult();
+        screen.WaitForDeleteTakenIn();
+        screen.WaitFor(() => !screen.Titles.Contains("Beta"));
+
+        Assert.Equal("Gamma", screen.Selected!.Title);
+    }
+}

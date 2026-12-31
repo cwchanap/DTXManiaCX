@@ -962,6 +962,38 @@ namespace DTXMania.Game.Lib.Stage.SongSelection
         }
 
         /// <summary>
+        /// Drops one song's rows from the cached Recent and Bookmarks rows: a delete
+        /// ended, and the old rows would still offer charts whose files are gone. What
+        /// is left of the song comes back with the tabs' next load, which the stage
+        /// starts alongside this call. The rows leave before the song can be played
+        /// again, not when the new rows arrive — loading can be slow or fail. Requests
+        /// a list refresh when the active tab shows the dropped rows. Update thread only.
+        /// </summary>
+        public void DropSongRows(int songId)
+        {
+            bool dropped = false;
+            if (_recentPlayNodes is { } recent
+                && recent.RemoveAll(node => SongIdOf(node) == songId) > 0)
+            {
+                dropped = true;
+            }
+            if (_bookmarkNodes is { } bookmarks
+                && bookmarks.RemoveAll(node => SongIdOf(node) == songId) > 0)
+            {
+                dropped = true;
+            }
+
+            if (dropped
+                && _activeTab is SongSelectionTab.RecentPlays or SongSelectionTab.Bookmarks)
+            {
+                RequestAsyncTabListRefresh();
+            }
+        }
+
+        private static int SongIdOf(SongListNode? node) =>
+            node?.DatabaseSongId ?? node?.DatabaseSong?.Id ?? 0;
+
+        /// <summary>
         /// Formats a detached Recent Plays node with the exact speed of the persisted
         /// play that caused it to appear in the cross-speed recent query.
         /// </summary>
