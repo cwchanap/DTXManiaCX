@@ -1144,7 +1144,7 @@ public sealed class SongSelectionStageDeleteTests : IDisposable
         var scan = await library.EnumerateAndImportSongsAsync(new[] { SongsRoot });
         Assert.Equal(SongEnumerationOutcome.ImportedAndPublished, scan.Outcome);
         screen.WaitFor(() => !screen.Titles.Contains("SongB"));
-        Assert.Empty(GetPrivateField<HashSet<string>>(screen.Stage, "_deleteLimits"));
+        Assert.Empty(GetPrivateField<Dictionary<string, long>>(screen.Stage, "_deleteLimits"));
     }
 
     [Fact]
@@ -1779,8 +1779,8 @@ public sealed class SongSelectionStageDeleteTests : IDisposable
                 ListRefreshed: true,
                 RefreshedPublicationVersion: null));
 
-        var limits = GetPrivateField<HashSet<string>>(screen.Stage, "_deleteLimits")!;
-        Assert.Contains(identity, limits);
+        var limits = GetPrivateField<Dictionary<string, long>>(screen.Stage, "_deleteLimits")!;
+        Assert.Contains(identity, limits.Keys);
 
         // A later successful reconciliation that drops the song still prunes it.
         var intake = GetPrivateField<SongSelectionLibraryIntake>(screen.Stage, "_intake")!;
@@ -1818,7 +1818,7 @@ public sealed class SongSelectionStageDeleteTests : IDisposable
 
         Assert.Contains(
             identity,
-            GetPrivateField<HashSet<string>>(screen.Stage, "_deleteLimits")!);
+            GetPrivateField<Dictionary<string, long>>(screen.Stage, "_deleteLimits")!.Keys);
     }
 
     [Fact]
@@ -1849,7 +1849,7 @@ public sealed class SongSelectionStageDeleteTests : IDisposable
                 ListRefreshed: false,
                 RefreshedPublicationVersion: null));
 
-        Assert.Empty(GetPrivateField<HashSet<string>>(screen.Stage, "_deleteLimits")!);
+        Assert.Empty(GetPrivateField<Dictionary<string, long>>(screen.Stage, "_deleteLimits")!);
     }
 
     [Fact]
@@ -1974,11 +1974,11 @@ public sealed class SongSelectionStageDeleteTests : IDisposable
         var scan = await library.EnumerateAndImportSongsAsync(new[] { SongsRoot });
         Assert.Equal(SongEnumerationOutcome.ImportedAndPublished, scan.Outcome);
         screen.WaitFor(() => !screen.Titles.Contains("SongA") && !screen.Titles.Contains("SongB"));
-        Assert.Empty(GetPrivateField<HashSet<string>>(screen.Stage, "_deleteLimits"));
+        Assert.Empty(GetPrivateField<Dictionary<string, long>>(screen.Stage, "_deleteLimits"));
     }
 
     [Fact]
-    public async Task ScoreOnlyVersionIncreaseAndReactivation_ShouldKeepTheRestrictionUntilAScanDropsTheSong()
+    public async Task ScoreOnlyVersionIncreaseAndReactivation_ShouldNotClearTheRestrictionBeforeAHierarchyRebuild()
     {
         WriteDtx("SongA", "500", preview: "preview.wav", "Solo", "a.dtx");
         WriteChart("SongB", "500", "Other", "b.dtx");
@@ -1991,9 +1991,15 @@ public sealed class SongSelectionStageDeleteTests : IDisposable
                     throw new IOException("in use");
                 File.Delete(path);
             });
+        var failRebuild = true;
+        SongLibrary? hierarchyLibrary = null;
         using var library = await ScannedLibraryAsync(
             createSongDeletion: _ => deletion,
-            prepareHierarchyFromDatabaseOnceAsync: _ => Task.FromResult<SongDatabaseHierarchy?>(null));
+            prepareHierarchyFromDatabaseOnceAsync: paths =>
+                failRebuild
+                    ? Task.FromResult<SongDatabaseHierarchy?>(null)
+                    : hierarchyLibrary!.Hierarchy.PrepareHierarchyFromDatabaseOnceAsync(paths));
+        hierarchyLibrary = library;
         var screen = new Screen(library);
         screen.OpenDeletePrompt("SongB");
         screen.ConfirmDelete();
@@ -2005,33 +2011,31 @@ public sealed class SongSelectionStageDeleteTests : IDisposable
         Assert.False(screen.StartedAnyPlay);
 
         // A score saved meanwhile raises the library's publication version without a
-        // hierarchy replacement; a hierarchy published afterwards still contains the
-        // song, so the restriction survives it (finding 6: not the version, the tree).
+        // hierarchy replacement. Reactivation applies that newer version, but it is
+        // still the pre-delete tree and must not clear the restriction.
         var chartId = ChartIdByPath(library, P("Solo", "a.dtx"));
         var save = await library.Scores.UpdateScoreAsync(chartId, EInstrumentPart.DRUMS, Summary(70000));
         Assert.True(save.IsSuccess, save.ErrorMessage);
-        await library.RefreshSongListFromDatabaseAsync();
-        screen.WaitFor(() => screen.Titles.Contains("SongB"));
-        screen.Settle();
-        screen.Select("SongB");
-        screen.Tap(Keys.Enter);
-        Assert.False(screen.StartedAnyPlay);
-        Assert.NotEmpty(GetPrivateField<HashSet<string>>(screen.Stage, "_deleteLimits"));
-
-        // Reactivation reconciles the activation snapshot: still no relief.
         screen.Stage.Deactivate();
         screen.Stage.Activate();
         screen.Settle();
         screen.Select("SongB");
         screen.Tap(Keys.Enter);
         Assert.False(screen.StartedAnyPlay);
+        Assert.NotEmpty(GetPrivateField<Dictionary<string, long>>(screen.Stage, "_deleteLimits"));
 
-        // A scan replaces the hierarchy without the song: the restriction resolves.
-        File.Delete(P("Other", "b.dtx"));
-        var scan = await library.EnumerateAndImportSongsAsync(new[] { SongsRoot });
-        Assert.Equal(SongEnumerationOutcome.ImportedAndPublished, scan.Outcome);
-        screen.WaitFor(() => !screen.Titles.Contains("SongB"));
-        Assert.Empty(GetPrivateField<HashSet<string>>(screen.Stage, "_deleteLimits"));
+        // A successful hierarchy replacement is enough even when the surviving song
+        // is still in it: the list now matches the disk, so the restriction ends.
+        failRebuild = false;
+        await library.RefreshSongListFromDatabaseAsync();
+        var refreshedVersion = library.GetLibrarySnapshot().Version;
+        var intake = GetPrivateField<SongSelectionLibraryIntake>(screen.Stage, "_intake")!;
+        screen.WaitFor(() => intake.AppliedSnapshot?.Version >= refreshedVersion);
+        screen.Settle();
+        screen.Select("SongB");
+        screen.Tap(Keys.Enter);
+        Assert.Equal("SongB", screen.StartedTitle);
+        Assert.Empty(GetPrivateField<Dictionary<string, long>>(screen.Stage, "_deleteLimits"));
     }
 
     [Fact]
@@ -2153,7 +2157,7 @@ public sealed class SongSelectionStageDeleteTests : IDisposable
         screen.WaitForDeleteTakenIn();
 
         // The delete failed and the rebuild failed: the message claims no removal
-        // (finding 10), and the song stays blocked until a library without it arrives.
+        // (finding 10), and the song stays blocked until a newer hierarchy arrives.
         Assert.NotNull(screen.ErrorBox);
         Assert.Equal(SongDeletePrompt.ErrorTitle, screen.ErrorBox!.Title);
         Assert.Equal(SongDeletePrompt.RefreshFailedText, screen.ErrorBox.Message);
@@ -2162,13 +2166,67 @@ public sealed class SongSelectionStageDeleteTests : IDisposable
         screen.Tap(Keys.Enter);
         Assert.False(screen.StartedAnyPlay);
         Assert.Contains(
-            GetPrivateField<HashSet<string>>(screen.Stage, "_deleteLimits"),
+            GetPrivateField<Dictionary<string, long>>(screen.Stage, "_deleteLimits")!.Keys,
             identity => identity.StartsWith("song:", StringComparison.Ordinal));
 
         // The other song still starts.
         screen.Select("SongA");
         screen.Tap(Keys.Enter);
         Assert.Equal("SongA", screen.StartedTitle);
+    }
+
+    [Fact]
+    public async Task FailedRefresh_WhenAHierarchyRebuildLandsWhileAway_ShouldClearTheRestriction()
+    {
+        WriteDtx("SongA", "500", preview: "preview.wav", "Solo", "a.dtx");
+        WriteChart("SongB", "500", "Other", "b.dtx");
+        var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var deletion = new SongDeletion(
+            new[] { SongPathIdentity.Normalize(SongsRoot) }, null,
+            deleteFile: path =>
+            {
+                if (path.EndsWith("b.dtx", StringComparison.Ordinal))
+                {
+                    entered.TrySetResult();
+                    release.Task.Wait(TimeSpan.FromSeconds(10));
+                    throw new IOException("in use");
+                }
+                File.Delete(path);
+            });
+        var failRebuild = true;
+        SongLibrary? hierarchyLibrary = null;
+        using var library = await ScannedLibraryAsync(
+            createSongDeletion: _ => deletion,
+            prepareHierarchyFromDatabaseOnceAsync: paths =>
+                failRebuild
+                    ? Task.FromResult<SongDatabaseHierarchy?>(null)
+                    : hierarchyLibrary!.Hierarchy.PrepareHierarchyFromDatabaseOnceAsync(paths));
+        hierarchyLibrary = library;
+        var screen = new Screen(library);
+
+        screen.OpenDeletePrompt("SongB");
+        screen.ConfirmDelete();
+        await entered.Task.WaitAsync(TimeSpan.FromSeconds(10));
+        var deleteTask = screen.DeleteTask!;
+        screen.Stage.Deactivate();
+        release.TrySetResult();
+        var result = await deleteTask.WaitAsync(TimeSpan.FromSeconds(10));
+        Assert.Equal(SongDeletionOutcome.Failed, result.Outcome);
+
+        // The player reloads from Config while song select is away. That successful
+        // hierarchy lands before the stage's first harvest back in song select.
+        failRebuild = false;
+        await library.RefreshSongListFromDatabaseAsync();
+        screen.Stage.Activate();
+        screen.Settle();
+        screen.WaitFor(() => screen.ErrorBox != null);
+        screen.Tap(Keys.Enter); // close the error box
+
+        screen.Select("SongB");
+        screen.Tap(Keys.Enter);
+        Assert.Equal("SongB", screen.StartedTitle);
+        Assert.Empty(GetPrivateField<Dictionary<string, long>>(screen.Stage, "_deleteLimits"));
     }
 
     [Fact]
@@ -2221,7 +2279,7 @@ public sealed class SongSelectionStageDeleteTests : IDisposable
         var scan = await library.EnumerateAndImportSongsAsync(new[] { SongsRoot });
         Assert.Equal(SongEnumerationOutcome.ImportedAndPublished, scan.Outcome);
         screen.WaitFor(() => !screen.Titles.Contains("SongA"));
-        Assert.Empty(GetPrivateField<HashSet<string>>(screen.Stage, "_deleteLimits"));
+        Assert.Empty(GetPrivateField<Dictionary<string, long>>(screen.Stage, "_deleteLimits"));
     }
 
     [Fact]

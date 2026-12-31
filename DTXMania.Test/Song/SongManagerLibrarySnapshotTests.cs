@@ -35,6 +35,7 @@ public sealed class SongManagerLibrarySnapshotTests : IDisposable
         var rootSongsView = _manager.RootSongs;
 
         Assert.Equal(firstSnapshot.Version, secondSnapshot.Version);
+        Assert.Equal(firstSnapshot.HierarchyVersion, secondSnapshot.HierarchyVersion);
         Assert.NotSame(firstSnapshot.RootSongs, secondSnapshot.RootSongs);
         Assert.NotSame(firstSnapshot.RootSongs, rootSongsView);
         var mutableRoots = Assert.IsAssignableFrom<IList<SongListNode>>(
@@ -44,6 +45,9 @@ public sealed class SongManagerLibrarySnapshotTests : IDisposable
 
         _manager.PublishEnumeration(CreateBatch(["/roots/two"], [CreateScoreNode("Second")]));
 
+        Assert.Equal(
+            firstSnapshot.HierarchyVersion + 1,
+            _manager.GetLibrarySnapshot().HierarchyVersion);
         Assert.Equal([firstNode], firstSnapshot.RootSongs);
         Assert.Equal([firstNode], rootSongsView);
         Assert.Equal(
@@ -65,6 +69,7 @@ public sealed class SongManagerLibrarySnapshotTests : IDisposable
 
         var after = _manager.GetLibrarySnapshot();
         Assert.Equal(before.Version + 1, after.Version);
+        Assert.Equal(before.HierarchyVersion + 1, after.HierarchyVersion);
         Assert.Empty(after.RootSongs);
         Assert.Empty(after.ActiveRoots);
         Assert.Equal(0, after.EnumeratedFileCount);
@@ -95,6 +100,7 @@ public sealed class SongManagerLibrarySnapshotTests : IDisposable
         Assert.Equal(1, eventCount);
         Assert.NotNull(published);
         Assert.Equal(current.Version, published!.Version);
+        Assert.Equal(current.HierarchyVersion, published.HierarchyVersion);
         Assert.Equal([rootNode], published.RootSongs);
         Assert.Equal(
             [
@@ -185,15 +191,17 @@ public sealed class SongManagerLibrarySnapshotTests : IDisposable
             rootSongs: new List<SongListNode> { rootNode },
             activeRoots: new List<string> { "/roots/one", "/roots/two" },
             enumeratedFileCount: 9,
-            discoveredScoreCount: 5);
+            discoveredScoreCount: 5,
+            hierarchyVersion: 7);
 
-        var (version, rootSongs, activeRoots, enumeratedFileCount, discoveredScoreCount) = snapshot;
+        var (version, rootSongs, activeRoots, enumeratedFileCount, discoveredScoreCount, hierarchyVersion) = snapshot;
 
         Assert.Equal(17, version);
         Assert.Equal([rootNode], rootSongs);
         Assert.Equal(["/roots/one", "/roots/two"], activeRoots);
         Assert.Equal(9, enumeratedFileCount);
         Assert.Equal(5, discoveredScoreCount);
+        Assert.Equal(7, hierarchyVersion);
     }
 
     [Fact]

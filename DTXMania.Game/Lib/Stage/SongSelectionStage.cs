@@ -169,14 +169,15 @@ namespace DTXMania.Game.Lib.Stage
         private Task<SongLibraryDeleteResult>? _runningDelete;
         private string? _deletingSongIdentity;
         private int? _deletingSongId;
+        private long _completedDeleteHierarchyVersion = -1;
 
         // Deletes whose files went but whose list could not be refreshed (or whose
-        // worker failed outright): until a library that no longer contains the song is
-        // shown, it cannot start and its preview does not start (spec section 3).
-        // Keyed by the song's stable identity; earlier unresolved entries survive later
-        // deletions, and only a successful hierarchy replacement that dropped the song
-        // resolves one — a score-only publication bumping the version does not.
-        private readonly HashSet<string> _deleteLimits = new(StringComparer.Ordinal);
+        // worker failed outright): until a newer hierarchy is shown, the song cannot
+        // start and its preview does not start (spec section 3). Keyed by the song's
+        // stable identity; the value is the newest hierarchy version already published
+        // when the restriction was imposed. Only a later hierarchy replacement resolves
+        // it — a score-only publication bumping the version does not.
+        private readonly Dictionary<string, long> _deleteLimits = new(StringComparer.Ordinal);
 
         // Executed deletes whose post-delete hierarchy publication still has to be
         // applied by this stage. The value is that publication's version: a partial
@@ -1333,9 +1334,9 @@ namespace DTXMania.Game.Lib.Stage
                 ReconcileLibrarySnapshotCore(snapshot, navigationPaths, previousSelectionIdentity);
                 _libraryPublicationReconcileFailed = false;
                 // A delete restriction is dead once its required post-delete state is
-                // shown: a versioned deletion refresh by application, or a successful
-                // hierarchy replacement that dropped the song for an unresolved failure.
-                // A failed reconciliation prunes nothing.
+                // shown: a versioned deletion refresh by application, a successful
+                // newer hierarchy, or a tree without the song. A failed reconciliation
+                // prunes nothing.
                 PruneResolvedDeleteLimits();
             }
             catch (Exception reconciliationFailure)
@@ -4206,7 +4207,27 @@ namespace DTXMania.Game.Lib.Stage
             ClearPreparedPreviewState();
             _deletingSongIdentity = SongSelectionCursorRule.StableIdentity(song);
             _deletingSongId = song.DatabaseSongId ?? song.DatabaseSong?.Id;
-            _runningDelete = Task.Run(() => Library.DeleteSongAsync(song, plan));
+            Volatile.Write(ref _completedDeleteHierarchyVersion, -1);
+            _runningDelete = Task.Run(() => RunDeleteAsync(song, plan));
+        }
+
+        private async Task<SongLibraryDeleteResult> RunDeleteAsync(
+            SongListNode song,
+            SongDeletionPlan plan)
+        {
+            try
+            {
+                return await Library.DeleteSongAsync(song, plan).ConfigureAwait(false);
+            }
+            finally
+            {
+                // Harvest can wait for the next song-select visit. The baseline must
+                // be the completion-time hierarchy, not whatever a Config reload has
+                // published by then.
+                Volatile.Write(
+                    ref _completedDeleteHierarchyVersion,
+                    Library.CurrentHierarchyVersion);
+            }
         }
 
         /// <summary>
@@ -4223,6 +4244,7 @@ namespace DTXMania.Game.Lib.Stage
 
             var songIdentity = _deletingSongIdentity;
             int? songId = _deletingSongId;
+            var hierarchyVersionAtCompletion = Volatile.Read(ref _completedDeleteHierarchyVersion);
 
             SongLibraryDeleteResult? result = null;
             Exception? failure = null;
@@ -4238,15 +4260,16 @@ namespace DTXMania.Game.Lib.Stage
             _runningDelete = null;
             _deletingSongIdentity = null;
             _deletingSongId = null;
+            Volatile.Write(ref _completedDeleteHierarchyVersion, -1);
 
             if (failure != null)
             {
                 // Unexpected worker exception: nothing is known about the files or the
                 // list. Surface it through the error box and restrict the song until a
-                // library without it is shown (conservative); the tabs load again, whose
+                // newer hierarchy is shown (conservative); the tabs load again, whose
                 // file checks drop rows whose files are gone.
                 Logger.LogWarning(failure, "The song delete failed unexpectedly");
-                RestrictSongUntilRebuilt(songIdentity);
+                RestrictSongUntilRebuilt(songIdentity, hierarchyVersionAtCompletion);
                 ReloadTabsAfterDelete(songId);
                 _pendingDeleteError = (SongDeletePrompt.ErrorTitle, SongDeletePrompt.RefreshFailedText);
                 return;
@@ -4278,7 +4301,7 @@ namespace DTXMania.Game.Lib.Stage
                 && (_intake.AppliedSnapshot is not { } appliedSnapshot
                     || SnapshotContainsSong(appliedSnapshot, songIdentity)))
             {
-                RestrictSongUntilRebuilt(songIdentity);
+                RestrictSongUntilRebuilt(songIdentity, hierarchyVersionAtCompletion);
             }
 
             // A completed refresh is safe only once THIS stage has applied it. Until
@@ -4294,7 +4317,7 @@ namespace DTXMania.Game.Lib.Stage
                 _deleteApplicationLimits[songIdentity] = refreshedVersion;
             }
 
-            // The first two limits end when a library without the song is shown; if the
+            // The first two limits end when a newer hierarchy is shown; if the
             // rebuild did not run, they stay for that song until one is (spec section 3).
             // A Deleted outcome already took the narrower restriction above: when the
             // applied snapshot has dropped it, no leftover entry may block a later song
@@ -4302,7 +4325,7 @@ namespace DTXMania.Game.Lib.Stage
             if (!result.ListRefreshed)
             {
                 if (result.Outcome != SongDeletionOutcome.Deleted)
-                    RestrictSongUntilRebuilt(songIdentity);
+                    RestrictSongUntilRebuilt(songIdentity, hierarchyVersionAtCompletion);
                 // Preserve the known removal facts: only a Deleted outcome says the song
                 // went; a failed delete or changed files say nothing about what is on
                 // disk now, so they get the neutral refresh-failure text.
@@ -4380,9 +4403,9 @@ namespace DTXMania.Game.Lib.Stage
         /// <summary>
         /// The delete limits for one song (spec section 3): while its delete is owed an
         /// update look, while its post-delete publication is still owed to this stage,
-        /// and — when the list could not be refreshed afterwards — until a library that
-        /// no longer contains it is shown, the song cannot be started (also not by
-        /// Random) and its preview does not start.
+        /// and — when the list could not be refreshed afterwards — until a newer
+        /// hierarchy is shown, the song cannot be started (also not by Random) and
+        /// its preview does not start.
         /// </summary>
         private bool BlocksDeletedSong(SongListNode? row)
         {
@@ -4403,27 +4426,43 @@ namespace DTXMania.Game.Lib.Stage
                 return true;
             }
 
-            return _deleteLimits.Contains(identity)
-                && (_intake.AppliedSnapshot is not { } snapshot
-                    || SnapshotContainsSong(snapshot, identity));
+            if (!_deleteLimits.TryGetValue(identity, out long limitedHierarchyVersion))
+                return false;
+
+            if (_intake.AppliedSnapshot is not { } snapshot)
+                return true;
+
+            return snapshot.HierarchyVersion <= limitedHierarchyVersion
+                && SnapshotContainsSong(snapshot, identity);
         }
 
         /// <summary>
-        /// Restricts one song until a library without it is shown: the delete's own
+        /// Restricts one song until a newer hierarchy is shown: the delete's own
         /// refresh failed (or its worker threw), so what the list still offers is not
         /// known to match the disk. No-op without an identity.
         /// </summary>
-        private void RestrictSongUntilRebuilt(string? songIdentity)
+        private void RestrictSongUntilRebuilt(string? songIdentity, long hierarchyVersionAtCompletion)
         {
-            if (songIdentity != null)
-                _deleteLimits.Add(songIdentity);
+            if (songIdentity == null)
+                return;
+
+            var hierarchyVersion = hierarchyVersionAtCompletion >= 0
+                ? hierarchyVersionAtCompletion
+                : Library.CurrentHierarchyVersion;
+            if (_deleteLimits.TryGetValue(songIdentity, out long existingVersion))
+                hierarchyVersion = Math.Max(hierarchyVersion, existingVersion);
+            _deleteLimits[songIdentity] = hierarchyVersion;
+            // A Config reload can already have been applied before a returning stage
+            // harvests the delete: resolve against that snapshot immediately.
+            PruneResolvedDeleteLimits();
         }
 
         /// <summary>
         /// Drops the delete restrictions resolved by the applied snapshot: versioned
-        /// deletion refreshes it has reached, and unresolved failures whose song it no
-        /// longer contains. Called after a successful reconciliation only; with no
-        /// snapshot applied there is nothing to resolve against.
+        /// deletion refreshes it has reached, unresolved failures whose song it no
+        /// longer contains, and unresolved failures superseded by its newer hierarchy.
+        /// Called after a successful reconciliation only; with no snapshot applied
+        /// there is nothing to resolve against.
         /// </summary>
         private void PruneResolvedDeleteLimits()
         {
@@ -4442,7 +4481,16 @@ namespace DTXMania.Game.Lib.Stage
             }
 
             if (_deleteLimits.Count > 0)
-                _deleteLimits.RemoveWhere(identity => !SnapshotContainsSong(snapshot, identity));
+            {
+                foreach (var identity in _deleteLimits
+                    .Where(pair => snapshot.HierarchyVersion > pair.Value
+                        || !SnapshotContainsSong(snapshot, pair.Key))
+                    .Select(pair => pair.Key)
+                    .ToArray())
+                {
+                    _deleteLimits.Remove(identity);
+                }
+            }
         }
 
         private static bool SnapshotContainsSong(SongLibrarySnapshot snapshot, string identity)
