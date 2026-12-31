@@ -4,6 +4,7 @@ using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
 using DTXMania.Game.Lib.Input;
 using DTXMania.Game.Lib.Resources;
+using DTXMania.Game.Lib.Utilities;
 
 namespace DTXMania.Game.Lib.UI
 {
@@ -24,8 +25,10 @@ namespace DTXMania.Game.Lib.UI
     /// closes it — nothing rides on the choice, so any pad hit closes it too, the tom pads
     /// (HT/LT) that only move a menu elsewhere included. With a fallback body
     /// font, each body line is drawn in the prompt's own face when that face can draw the line
-    /// and in the fallback (the CJK serif) otherwise; rows keep the prompt font's pitch and a
-    /// line in the taller fallback face is centred in its row, so it pushes nothing down.
+    /// and in the fallback (the CJK serif) otherwise, unless the caller pinned the first line's
+    /// face because it measured that composed line; every line is cut to the box with the face
+    /// that draws it. Rows keep the prompt font's pitch and a line in the taller fallback face
+    /// is centred in its row, so it pushes nothing down.
     /// </remarks>
     public sealed class ConfirmPrompt
     {
@@ -63,14 +66,22 @@ namespace DTXMania.Game.Lib.UI
 
         private readonly bool _acceptPads;
         private readonly bool _singleButton;
+        private readonly IFont? _firstBodyLineFont;
 
-        public ConfirmPrompt(string title, string message, string confirmLabel, bool acceptPads, bool singleButton = false)
+        public ConfirmPrompt(
+            string title,
+            string message,
+            string confirmLabel,
+            bool acceptPads,
+            bool singleButton = false,
+            IFont? firstBodyLineFont = null)
         {
             Title = title;
             Message = message;
             ConfirmLabel = confirmLabel;
             _acceptPads = acceptPads;
             _singleButton = singleButton;
+            _firstBodyLineFont = firstBodyLineFont;
         }
 
         public string Title { get; }
@@ -217,13 +228,19 @@ namespace DTXMania.Game.Lib.UI
                 for (int i = 0; i < lines.Length; i++)
                 {
                     // The prompt's own face when it can draw the line, the CJK serif
-                    // otherwise; rows keep the pitch face's pitch either way.
+                    // otherwise; rows keep the pitch face's pitch either way. The
+                    // caller can pin the first line's face when it measured a composed
+                    // line before cutting it (the face choice must not change after
+                    // unsupported characters fall out of the visible prefix).
                     var rowTop = LineRow(i, y, bodyFace.LineSpacing);
-                    var lineFont = DisplayText.SelectFont(lines[i], bodyFont, bodyFallbackFont);
+                    var lineFont = i == 0 && _firstBodyLineFont != null
+                        ? _firstBodyLineFont
+                        : DisplayText.SelectFont(lines[i], bodyFont, bodyFallbackFont);
+                    var lineText = TextHelper.TruncateToWidth(lines[i], TextWidth, lineFont) ?? lines[i];
                     var top = ReferenceEquals(lineFont, bodyFace)
                         ? rowTop
                         : FallbackLineTop(rowTop, bodyFace.LineSpacing, lineFont!.LineSpacing);
-                    lineFont.DrawString(sb, lines[i], new Vector2(panel.X + Padding, top), palette.TextSecondary);
+                    lineFont.DrawString(sb, lineText, new Vector2(panel.X + Padding, top), palette.TextSecondary);
                 }
                 if (!_singleButton)
                 {

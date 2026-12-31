@@ -713,6 +713,39 @@ public sealed class SongDeletionTests : IDisposable
     // ---------- A set.def song whose charts span folders ----------
 
     [Fact]
+    public async Task ChartsInSiblingFoldersWithoutAnOwningSetDef_ShouldUseAChartsOnlyPlan()
+    {
+        Dir("First");
+        Dir("Second");
+        WriteDtx(P("First", "a.dtx"));
+        WriteDtx(P("Second", "b.dtx"));
+        Write(P("First", "one.wav"));
+        Write(P("Second", "two.wav"));
+
+        var song = Song(P("First", "a.dtx"), P("Second", "b.dtx"));
+        var plan = Deletion().CreatePlan(song);
+
+        Assert.NotNull(plan);
+        Assert.False(plan!.DeletesWholeFolder);
+        Assert.Equal(SongDeletionReason.FolderStays, plan.Reason);
+        Assert.Equal(new[] { P("First", "a.dtx"), P("Second", "b.dtx") }, plan.Files);
+        Assert.Equal(2, plan.FileCount);
+        Assert.Equal(
+            new FileInfo(P("First", "a.dtx")).Length + new FileInfo(P("Second", "b.dtx")).Length,
+            plan.SizeBytes);
+
+        var result = await Deletion().ExecuteAsync(song, plan);
+
+        Assert.Equal(SongDeletionOutcome.Deleted, result.Outcome);
+        Assert.False(File.Exists(P("First", "a.dtx")));
+        Assert.False(File.Exists(P("Second", "b.dtx")));
+        Assert.True(File.Exists(P("First", "one.wav")));
+        Assert.True(File.Exists(P("Second", "two.wav")));
+        Assert.True(Directory.Exists(P("First")));
+        Assert.True(Directory.Exists(P("Second")));
+    }
+
+    [Fact]
     public void ChartBehindALinkedSubfolderOutsideTheRoot_ShouldGiveNoPlan()
     {
         var outside = Dir("OutsidePack");
@@ -843,6 +876,65 @@ public sealed class SongDeletionTests : IDisposable
             Assert.True(plan!.DeletesWholeFolder);
             Assert.Equal(2, plan.FileCount); // the set.def and the chart, each once
         }
+    }
+
+    [Fact]
+    public void CaseCollisionCount_ShouldKeepOnlyTheExactLibrarySpelling()
+    {
+        var exactCharts = new HashSet<string>(StringComparer.Ordinal) { "/pack/a.dtx" };
+
+        var count = SongDeletion.CountForeignCaseCollisions(
+            new[] { "/pack/a.dtx", "/pack/A.DTX", "/pack/shared.wav" },
+            exactCharts,
+            StringComparer.OrdinalIgnoreCase);
+
+        Assert.Equal(1, count);
+    }
+
+    [Fact]
+    public void CaseCollisionCount_WhenTheSongOwnsBothSpellings_ShouldBeZero()
+    {
+        var exactCharts = new HashSet<string>(StringComparer.Ordinal) { "/pack/a.dtx", "/pack/A.DTX" };
+
+        var count = SongDeletion.CountForeignCaseCollisions(
+            new[] { "/pack/a.dtx", "/pack/A.DTX" },
+            exactCharts,
+            StringComparer.OrdinalIgnoreCase);
+
+        Assert.Equal(0, count);
+    }
+
+    [Fact]
+    public async Task CaseDistinctChartMatchingTheSameLibraryPath_ShouldKeepTheFolderAndItsMedia()
+    {
+        Dir("Pack");
+        WriteDtx(P("Pack", "a.dtx"), "Mine");
+        WriteDtx(P("Pack", "A.DTX"), "Other");
+        Write(P("Pack", "shared.wav"));
+
+        var chartEntries = Directory.GetFiles(P("Pack"))
+            .Select(Path.GetFileName)
+            .ToArray();
+        if (!chartEntries.Contains("a.dtx") || !chartEntries.Contains("A.DTX"))
+        {
+            // The host filesystem cannot host the collision (ordinary
+            // case-insensitive APFS/NTFS): there is no second on-disk entry.
+            return;
+        }
+
+        var plan = Deletion().CreatePlan(Song(P("Pack", "a.dtx")));
+
+        Assert.NotNull(plan);
+        Assert.False(plan!.DeletesWholeFolder);
+        Assert.Equal(SongDeletionReason.FolderHasOtherCharts, plan.Reason);
+        Assert.Equal(new[] { P("Pack", "a.dtx") }, plan.Files);
+
+        var result = await Deletion().ExecuteAsync(Song(P("Pack", "a.dtx")), plan);
+
+        Assert.Equal(SongDeletionOutcome.Deleted, result.Outcome);
+        Assert.False(File.Exists(P("Pack", "a.dtx")));
+        Assert.True(File.Exists(P("Pack", "A.DTX")));
+        Assert.True(File.Exists(P("Pack", "shared.wav")));
     }
 
     [Fact]

@@ -471,6 +471,9 @@ jobs:
         ALSOFT_DRIVERS: 'null'
         DTXMANIA_E2E_GAME_PROJECT: DTXMania.Game/DTXMania.Game.Windows.csproj
         DTXMANIA_E2E_ARTIFACT_ROOT: TestResults/e2e
+        # windows-latest has no audio endpoint; only this known-silent job may
+        # treat the zero-elapsed XAudio2 preview failure as environmental.
+        DTXMANIA_E2E_WINDOWS_SILENT_AUDIO_HOST: '1'
       run: |
         dotnet test DTXMania.E2E/DTXMania.E2E.csproj --configuration Debug --verbosity normal --logger trx --results-directory ./TestResults/e2e --filter "Category=E2E"
         if ($LASTEXITCODE -eq 0) { exit 0 }

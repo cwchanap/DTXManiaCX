@@ -99,6 +99,46 @@ public sealed class SongDeletePromptGraphicsTests
         white.RemoveReference();
     }
 
+    [GraphicsFact]
+    public void Draw_WithALongFailedFilename_ShouldKeepItsTextInsideTheBox()
+    {
+        using var rig = new NeonRig();
+        var title = rig.Resources.LoadFont(ConfirmPrompt.DisplayFontFamily, ConfirmPrompt.TitleFontSize);
+        var body = rig.Resources.LoadFont(ConfirmPrompt.BodyFontFamily, ConfirmPrompt.BodyFontSize);
+        var button = rig.Resources.LoadFont(ConfirmPrompt.DisplayFontFamily, ConfirmPrompt.ButtonFontSize);
+        var serif = rig.Resources.LoadFont(ConfirmPrompt.SerifFontFamily, ConfirmPrompt.SerifFontSize);
+        var fileName = new string('x', 200) + ".dtx";
+        var message = SongDeletePrompt.FileErrorText(Path.Combine("songs", fileName));
+        var errorBox = new ConfirmPrompt(
+            SongDeletePrompt.ErrorTitle,
+            message,
+            SongDeletePrompt.ErrorButtonLabel,
+            acceptPads: true,
+            singleButton: true);
+        errorBox.Open();
+        var white = rig.Resources.CreateTextureFromColor(Color.White);
+
+        var pixels = rig.Draw(sb =>
+        {
+            sb.Begin();
+            sb.Draw(white.Texture!, new Rectangle(0, 0, 1280, 720), Backdrop);
+            SongDeletePromptRenderer.Draw(sb, white.Texture!, null, null, errorBox, title, body, button, serif);
+            sb.End();
+        });
+        CheckBatchClosed(rig);
+
+        var panel = ConfirmPrompt.Bounds;
+        var firstBodyRow = new Rectangle(
+            panel.X + ConfirmPrompt.Padding,
+            panel.Y + 60,
+            panel.Width - (2 * ConfirmPrompt.Padding),
+            (int)(body.LineSpacing + ConfirmPrompt.LineGap));
+        Assert.True(HasInk(pixels, firstBodyRow, IsSecondaryText));
+        var outsideRight = new Rectangle(panel.Right + 8, panel.Y + 52, 240, 48);
+        Assert.False(HasInk(pixels, outsideRight, IsSecondaryText));
+        white.RemoveReference();
+    }
+
     /// <summary>Begin throws when a frame left a batch open.</summary>
     private static void CheckBatchClosed(NeonRig rig)
     {
