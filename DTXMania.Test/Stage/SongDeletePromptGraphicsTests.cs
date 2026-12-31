@@ -81,14 +81,18 @@ public sealed class SongDeletePromptGraphicsTests
             // The rule under the title, in the palette's danger tone, on both layouts.
             var rule = NeonRig.At(pixels, panel.Center.X, panel.Y + 52);
             Assert.True(rule.R > rule.G && rule.R > rule.B && rule.R > 60, rule.ToString());
-            // The title and the Japanese name line (the serif face draws it).
+            // The title and the Japanese name line (the serif face draws it). The
+            // name band ends at the row's own pitch, so the next body row — the
+            // same colour — cannot satisfy it.
             Assert.True(HasInk(pixels, Row(panel.Y + 14, 40), IsPrimaryText));
-            Assert.True(HasInk(pixels, Row(panel.Y + 62, 34), IsSecondaryText));
-            // Both buttons: CANCEL's accent border, DELETE's danger one (focused).
+            Assert.True(
+                HasInk(pixels, Row(panel.Y + 60, (int)(body.LineSpacing + ConfirmPrompt.LineGap)), IsSecondaryText));
+            // Both buttons: CANCEL's accent border (the focus opens on it), DELETE's
+            // dimmed unfocused danger one (Danger * 0.5 over the dark fill).
             var cancel = NeonRig.At(pixels, ConfirmPrompt.CancelButton.Center.X, ConfirmPrompt.CancelButton.Y);
             Assert.True(cancel.B > 80 && cancel.R < 70, cancel.ToString());
             var confirm = NeonRig.At(pixels, ConfirmPrompt.ConfirmButton.Center.X, ConfirmPrompt.ConfirmButton.Y);
-            Assert.True(confirm.R > 150 && confirm.G < 120, confirm.ToString());
+            Assert.True(confirm.R > 100 && confirm.R > confirm.G + 50 && confirm.R > confirm.B + 50, confirm.ToString());
             // Last, and only in the box: nothing of the prompt above the panel.
             Assert.False(HasInk(pixels, Row(panel.Y - 60, 40), IsPrimaryText));
         }
