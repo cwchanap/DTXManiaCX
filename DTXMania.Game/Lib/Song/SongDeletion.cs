@@ -75,21 +75,51 @@ namespace DTXMania.Game.Lib.Song
             if (charts.Count == 0)
                 return null;
 
-            var chartFolder = FolderOf(charts[0]);
-            var root = SongLibraryScanner.FindContainingRoot(chartFolder, _activeRoots);
-            if (root == null || IsProtectedAsBundled(chartFolder) || IsBehindALinkBelowTheRoot(root, chartFolder))
-                return null;
+            // Every chart's folder must pass the same three gates — an
+            // active root, not the bundled songs' real location, and no
+            // link below that root on the way to the folder. A set.def
+            // song whose charts span folders is not offered when any one
+            // chart fails; the first chart's root anchors the plan.
+            string? root = null;
+            var chartFolder = "";
+            foreach (var chart in charts)
+            {
+                if (!SongPathIdentity.TryNormalize(FolderOf(chart), out var chartDirectory))
+                    return null;
+                var containingRoot = SongLibraryScanner.FindContainingRoot(chartDirectory, _activeRoots);
+                if (containingRoot == null ||
+                    IsProtectedAsBundled(chartDirectory) ||
+                    IsBehindALinkBelowTheRoot(containingRoot, chartDirectory))
+                {
+                    return null;
+                }
+                if (root == null)
+                {
+                    root = containingRoot;
+                    chartFolder = chartDirectory;
+                }
+            }
 
             // The song's folder is the one with its chart files. A folder
             // above with a set.def owns it only when the file really names
             // all of the song's charts — the scanner's own reading decides.
             var owningDirectory = SongHierarchyBuilder.FindOwningSetDefDirectory(
-                root, chartFolder, new Dictionary<string, string?>(StringComparer.Ordinal));
+                root!, chartFolder, new Dictionary<string, string?>(StringComparer.Ordinal));
             string? owningSetDefPath = null;
             string folder;
             if (owningDirectory == null)
             {
                 folder = chartFolder;
+                // No folder above claims the song: a set.def beside the
+                // charts belongs to the song and goes with the folder,
+                // after the files that are not charts (spec section 2).
+                var localSetDef = SongFileLookup.Resolve(
+                    chartFolder,
+                    "set.def",
+                    File.Exists,
+                    Directory.EnumerateFileSystemEntries);
+                if (localSetDef != null)
+                    owningSetDefPath = SongPathIdentity.Normalize(localSetDef);
             }
             else
             {
@@ -115,7 +145,10 @@ namespace DTXMania.Game.Lib.Song
             // The whole folder goes unless it is a song root, a box folder,
             // or holds a chart file, at any depth, that is not this song's —
             // the last rule looks at the disk, not only at the library.
-            if (folder == root || IsBoxFolder(folder))
+            // Root equality follows the platform: on Windows and macOS the
+            // library's casing of the root can differ from the disk's, and
+            // the root itself must still never go as a whole folder.
+            if (SongPathIdentity.LegacyAliasComparer.Equals(folder, root) || IsBoxFolder(folder))
                 return ChartsOnlyPlan(charts, SongDeletionReason.FolderStays);
 
             // The walk identifies paths the way the platform does: the
@@ -134,11 +167,15 @@ namespace DTXMania.Game.Lib.Song
 
         /// <summary>
         /// Carries a confirmed plan out. Before the first removal the plan is
-        /// made again and compared; anything different and nothing is deleted
-        /// (<see cref="SongDeletionOutcome.FilesChanged"/>). Files go in the
-        /// plan's order — other files first, then the set.def and the chart
-        /// files, folders last — and the first failure ends it, naming the
-        /// path. A file still in use is retried for up to two seconds.
+        /// made again and compared — including what every entry was on disk
+        /// (<see cref="SongDeletionEntry"/>) — and anything different deletes
+        /// nothing (<see cref="SongDeletionOutcome.FilesChanged"/>). Files go
+        /// in the plan's order — other files first, then the set.def and the
+        /// chart files, folders last — and the first failure ends it, naming
+        /// the path. A file still in use is retried for up to two seconds,
+        /// and every attempt, retries included, first re-checks that the
+        /// path is still safely inside an active root, so a folder swapped
+        /// for a link cannot redirect a deletion outside the root.
         /// </summary>
         public async Task<SongDeletionResult> ExecuteAsync(
             SongListNode song,
@@ -170,6 +207,11 @@ namespace DTXMania.Game.Lib.Song
             var started = Stopwatch.StartNew();
             while (true)
             {
+                // Containment is re-checked before every attempt, retries
+                // included: a link swapped in after the second look must not
+                // redirect a deletion outside the root.
+                if (!MayStillRemove(path))
+                    return false;
                 try
                 {
                     delete(path);
@@ -188,6 +230,25 @@ namespace DTXMania.Game.Lib.Song
                     await Task.Delay(InUseRetryPoll);
                 }
             }
+        }
+
+        /// <summary>
+        /// Whether the path is still safe to remove right now: its folder is
+        /// in an active root, not the bundled songs' real location, and no
+        /// link sits below that root on the way to it (a root that is a link
+        /// itself is fine; the entry itself may be a link, which is removed
+        /// as a link, never followed). Anything unreadable counts as unsafe.
+        /// </summary>
+        private bool MayStillRemove(string path)
+        {
+            if (!SongPathIdentity.TryNormalize(path, out var normalized))
+                return false;
+            if (!SongPathIdentity.TryNormalize(FolderOf(normalized), out var folder))
+                return false;
+            var root = SongLibraryScanner.FindContainingRoot(folder, _activeRoots);
+            if (root == null || IsProtectedAsBundled(folder))
+                return false;
+            return !IsBehindALinkBelowTheRoot(root, folder);
         }
 
         private bool IsProtectedAsBundled(string chartFolder)
@@ -308,6 +369,7 @@ namespace DTXMania.Game.Lib.Song
                 Folder = null,
                 Files = files,
                 Folders = Array.Empty<string>(),
+                Entries = files.Select(DescribeEntry).ToArray(),
                 ChartCount = charts.Count,
                 FileCount = files.Length,
                 SizeBytes = files.Sum(TryFileLength),
@@ -343,11 +405,49 @@ namespace DTXMania.Game.Lib.Song
                 Folder = folder,
                 Files = files,
                 Folders = folders,
+                Entries = files.Select(DescribeEntry)
+                    .Concat(folders.Select(DescribeEntry))
+                    .ToArray(),
                 ChartCount = charts.Count,
                 FileCount = files.Count,
                 SizeBytes = walk.SizeBytes,
                 Reason = SongDeletionReason.WholeFolder,
             };
+        }
+
+        /// <summary>
+        /// What a planned path is on disk right now: a plain file, with its
+        /// length and last write, a directory, or a link.
+        /// </summary>
+        private static SongDeletionEntry DescribeEntry(string path)
+        {
+            try
+            {
+                var file = new FileInfo(path);
+                if (file.Exists)
+                {
+                    return file.Attributes.HasFlag(FileAttributes.ReparsePoint)
+                        ? new SongDeletionEntry(path, SongDeletionEntryKind.Link, 0, 0)
+                        : new SongDeletionEntry(
+                            path,
+                            SongDeletionEntryKind.File,
+                            file.Length,
+                            file.LastWriteTimeUtc.Ticks);
+                }
+                var directory = new DirectoryInfo(path);
+                if (directory.Exists)
+                {
+                    return directory.Attributes.HasFlag(FileAttributes.ReparsePoint)
+                        ? new SongDeletionEntry(path, SongDeletionEntryKind.Link, 0, 0)
+                        : new SongDeletionEntry(path, SongDeletionEntryKind.Directory, 0, 0);
+                }
+            }
+            catch (Exception)
+            {
+                // A path that cannot be stat'ed at all is recorded as a bare
+                // file, which cannot match a readable confirmed entry.
+            }
+            return new SongDeletionEntry(path, SongDeletionEntryKind.File, 0, 0);
         }
 
         private static long TryFileLength(string path)
@@ -379,6 +479,27 @@ namespace DTXMania.Game.Lib.Song
         }
     }
 
+    /// <summary>What kind of file-system entry a plan entry was at plan time.</summary>
+    internal enum SongDeletionEntryKind
+    {
+        File,
+        Directory,
+        Link,
+    }
+
+    /// <summary>
+    /// One planned path as it was on disk when the plan was made: what it
+    /// is, and for a plain file its length and last write. Two plans of the
+    /// same removal must describe the same entries, so a chart rewritten
+    /// with the same length, or a folder swapped for a link, counts as a
+    /// change even when every path and count is unchanged.
+    /// </summary>
+    internal sealed record SongDeletionEntry(
+        string Path,
+        SongDeletionEntryKind Kind,
+        long SizeBytes,
+        long ModifiedTicks);
+
     /// <summary>
     /// The fixed deletion list made when the prompt opens, with the counts the
     /// prompt shows. Files are ordered: other files first, then the set.def
@@ -400,6 +521,13 @@ namespace DTXMania.Game.Lib.Song
 
         public IReadOnlyList<string> Folders { get; init; } = Array.Empty<string>();
 
+        /// <summary>
+        /// What every path was on disk at plan time, in the plan's order:
+        /// the files first, then the folders.
+        /// </summary>
+        public IReadOnlyList<SongDeletionEntry> Entries { get; init; } =
+            Array.Empty<SongDeletionEntry>();
+
         public int ChartCount { get; init; }
 
         public int FileCount { get; init; }
@@ -408,7 +536,7 @@ namespace DTXMania.Game.Lib.Song
 
         public bool DeletesWholeFolder => Folder != null;
 
-        /// <summary>Whether two plans describe exactly the same removal.</summary>
+        /// <summary>Whether two plans describe exactly the same removal, down to what every entry was on disk.</summary>
         public bool SameAs(SongDeletionPlan? other) =>
             other != null &&
             Folder == other.Folder &&
@@ -417,7 +545,8 @@ namespace DTXMania.Game.Lib.Song
             FileCount == other.FileCount &&
             SizeBytes == other.SizeBytes &&
             Files.SequenceEqual(other.Files, StringComparer.Ordinal) &&
-            Folders.SequenceEqual(other.Folders, StringComparer.Ordinal);
+            Folders.SequenceEqual(other.Folders, StringComparer.Ordinal) &&
+            Entries.SequenceEqual(other.Entries);
     }
 
     /// <summary>
