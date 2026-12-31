@@ -98,6 +98,10 @@ namespace DTXMania.Game.Lib.Stage
         // HPA-1165: mouse sampling seam — production reads Mouse.GetState, tests feed frames.
         private readonly Func<Microsoft.Xna.Framework.Input.MouseState> _mouseStateProvider;
 
+        // Random-select seam: given the candidate count, the candidate index to pick;
+        // null picks uniformly at random (tests pin the pick so gate tests are exact).
+        private readonly Func<int, int>? _randomCandidateIndex;
+
         // Navigation state
         private SongBrowseState _allSongsBrowse = new();
 
@@ -284,7 +288,8 @@ namespace DTXMania.Game.Lib.Stage
             Func<Task<List<SongListNode>>>? loadBookmarkedNodesAsync = null,
             Func<SongLibrary, int, bool, Task>? setBookmarkAsync = null,
             IBackgroundAssetLoader? assetLoader = null,
-            Func<Microsoft.Xna.Framework.Input.MouseState>? mouseStateProvider = null) : base(game)
+            Func<Microsoft.Xna.Framework.Input.MouseState>? mouseStateProvider = null,
+            Func<int, int>? randomCandidateIndex = null) : base(game)
         {
             if (createTabs != null
                 && (loadRecentPlaysAsync != null || loadBookmarkedNodesAsync != null || setBookmarkAsync != null))
@@ -331,6 +336,8 @@ namespace DTXMania.Game.Lib.Stage
             _inputManager = game.InputManager;
             _mouseStateProvider = mouseStateProvider
                 ?? (() => Microsoft.Xna.Framework.Input.Mouse.GetState());
+            // Test seam: a deterministic candidate pick, so gate tests need no 50/50 luck.
+            _randomCandidateIndex = randomCandidateIndex;
         }
 
         #endregion
@@ -1241,6 +1248,11 @@ namespace DTXMania.Game.Lib.Stage
             }
 
             _intake.Commit(publishedVersion);
+
+            // A delete limit left by a failed refresh is dead once a newer library than
+            // the one it saw is shown (spec section 3: the limits end with it).
+            if (_deleteLimit is { } staleLimit && publishedVersion > staleLimit.SnapshotVersion)
+                _deleteLimit = null;
         }
 
         private void ReconcileLibrarySnapshot(SongLibrarySnapshot snapshot)
@@ -1911,31 +1923,10 @@ namespace DTXMania.Game.Lib.Stage
             _playHistoryPanel?.UpdateSongInfo(null, _currentDifficulty);
         }
 
-        private static string? GetStableSelectionIdentity(SongListNode? node)
-        {
-            if (node?.Type == NodeType.Box)
-            {
-                return SongBrowseState.GetFolderKey(node) is { } folderKey
-                    ? $"box:{folderKey}"
-                    : null;
-            }
-
-            if (node?.Type != NodeType.Score)
-                return null;
-
-            int songId = node.DatabaseSongId ?? node.DatabaseSong?.Id ?? 0;
-            if (songId > 0)
-                return $"song:{songId}";
-
-            foreach (var path in SongSelectionLibraryIntake.GetNodeChartPaths(node))
-            {
-                if (SongPathIdentity.TryNormalize(path, out var normalized))
-                    return $"chart:{normalized}";
-            }
-
-            return null;
-        }
-
+        // One identity (spec section 4): the pure cursor rule owns it, so the two can
+        // never drift.
+        private static string? GetStableSelectionIdentity(SongListNode? node) =>
+            SongSelectionCursorRule.StableIdentity(node);
 
         #endregion
 
@@ -2177,7 +2168,8 @@ namespace DTXMania.Game.Lib.Stage
         {
             var songNodes = GetRandomCandidates();
             if (songNodes.Count > 0)
-                SelectSong(songNodes[new Random().Next(songNodes.Count)]);
+                SelectSong(songNodes[_randomCandidateIndex?.Invoke(songNodes.Count)
+                    ?? new Random().Next(songNodes.Count)]);
         }
 
         private void OnFilterApplied(object? sender, SongFilterCriteria criteria)
@@ -2360,15 +2352,20 @@ namespace DTXMania.Game.Lib.Stage
             var keys = browse.CapturePath();
             var outerLists = browse.OuterLists.Reverse().ToList();
             var levels = new CursorListLevel[outerLists.Count + 1];
-            for (int level = 0; level < outerLists.Count; level++)
+            for (int level = 0; level < levels.Length; level++)
             {
                 levels[level] = new CursorListLevel
                 {
-                    FolderKey = level < keys.Count ? keys[level] : null,
-                    Rows = outerLists[level].Children ?? new List<SongListNode>(),
+                    // Level 0 is the top list; the list at level sits in the folder
+                    // opened from the level above it (CapturePath, outermost first).
+                    // A path that could not be captured to the end leaves the deeper
+                    // keys null, so the rule treats those folders as untracked.
+                    FolderKey = level > 0 && level - 1 < keys.Count ? keys[level - 1] : null,
+                    Rows = level < outerLists.Count
+                        ? outerLists[level].Children ?? new List<SongListNode>()
+                        : browse.CurrentList,
                 };
             }
-            levels[^1] = new CursorListLevel { Rows = browse.CurrentList };
             return levels;
         }
 
@@ -4128,8 +4125,14 @@ namespace DTXMania.Game.Lib.Stage
             }
 
             // Status FIRST: the busy sentinel reports FilesChanged without having run.
-            if (result.Status != SongLibraryDeleteStatus.Executed)
+            if (result.Status == SongLibraryDeleteStatus.LibraryBusy)
+            {
+                // A scan held the slot: nothing was deleted and the list still shows
+                // the song (spec section 3: the library reports that it is busy).
+                Logger.LogWarning(
+                    "The confirmed song delete could not run: the library is busy with a scan; nothing was deleted.");
                 return;
+            }
 
             // Both tabs load again when a delete ends; the song's old rows leave them now,
             // before the new rows arrive, because loading can be slow or fail. Nothing was
