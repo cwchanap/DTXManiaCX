@@ -75,6 +75,19 @@ public static class E2EFixtureBuilder
     public const string NeonAuthor = "E2E Author";
     private const string NeonBoxedSongTitle = "E2E Neon Boxed";
 
+    // DTXCX-96 delete smoke: two plain song folders, no BOX and no set.def, so the
+    // whole folder of the first song goes. The target sorts before the keeper, so
+    // the cursor rule's "next row" after the delete is the keeper. The target's
+    // chart declares a preview sound long enough to still be playing when the
+    // confirmed delete stops it and removes its file.
+    public const string DeleteTargetDirectoryName = "DeleteMe";
+    public const string DeleteTargetChartFileName = "delete-me.dtx";
+    public const string DeleteTargetSongTitle = "AAA Delete Me";
+    public const string DeleteKeeperDirectoryName = "KeepMe";
+    public const string DeleteKeeperChartFileName = "keep-me.dtx";
+    public const string DeleteKeeperSongTitle = "BBB Keep Me";
+    public const string DeletePreviewFileName = "preview.wav";
+
     /// <summary>Drum notes of the multi-chart song, by difficulty slot.</summary>
     public static readonly IReadOnlyList<int> NeonMultiNoteCounts = new[] { 3, 5, 7 };
 
@@ -468,6 +481,86 @@ public static class E2EFixtureBuilder
     }
 
     /// <summary>
+    /// Builds the DTXCX-96 delete fixture: two plain song folders under one song
+    /// root, no BOX and no set.def, so deleting the first song removes its whole
+    /// folder. The target's chart declares a long preview sound so the confirmed
+    /// delete lands while the prepared preview is still playing. The sandbox skin
+    /// is minimal, like <see cref="Build"/>; the keeper is never started.
+    /// </summary>
+    public static E2EFixture BuildSongDeleteFixture(
+        string runRoot,
+        string repoRoot,
+        int apiPort)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(runRoot);
+        ArgumentException.ThrowIfNullOrWhiteSpace(repoRoot);
+
+        var paths = CreateRunPaths(
+            runRoot,
+            repoRoot,
+            DeleteTargetDirectoryName,
+            DeleteTargetChartFileName);
+
+        Directory.CreateDirectory(paths.AppDataRoot);
+        Directory.CreateDirectory(paths.SkinRoot);
+        Directory.CreateDirectory(Path.Combine(paths.SkinRoot, "Graphics"));
+        Directory.CreateDirectory(Path.Combine(paths.SkinRoot, "Sounds"));
+        Directory.CreateDirectory(Path.Combine(paths.SkinRoot, "Script"));
+        Directory.CreateDirectory(paths.SongDirectory);
+        Directory.CreateDirectory(paths.ArtifactRoot);
+
+        SeedConfigDatabase(
+            paths.ConfigDatabasePath,
+            paths.DtxRoot,
+            paths.SkinRoot,
+            paths.SkinRoot,
+            apiPort,
+            PlaySpeedRange.Default,
+            PitchRange.Default,
+            AllAutoPlayLanes,
+            DrumsNoteDisplayStyle.Lanes);
+
+        WriteNoteCountChart(
+            paths.SongDirectory,
+            DeleteTargetChartFileName,
+            DeleteTargetSongTitle,
+            drumLevel: 30,
+            noteCount: 4,
+            previewFileName: DeletePreviewFileName);
+        // One pass of a 440 Hz tone, long enough for the preview to still be playing
+        // when the test presses Delete after the two-second elapsed wait.
+        WriteToneWave(
+            Path.Combine(paths.SongDirectory, DeletePreviewFileName),
+            RenderPreviewFrequencyHz,
+            durationSeconds: 15.0,
+            toneSeconds: 15.0);
+        WriteNoteCountChart(
+            Path.Combine(paths.DtxRoot, DeleteKeeperDirectoryName),
+            DeleteKeeperChartFileName,
+            DeleteKeeperSongTitle,
+            drumLevel: 40,
+            noteCount: 6);
+
+        // Ship hit_fx.png so the sandbox skin matches the bundled System skin.
+        File.WriteAllBytes(
+            Path.Combine(paths.SkinRoot, "Graphics", "hit_fx.png"),
+            Convert.FromBase64String(HitEffectPngBase64));
+
+        return new E2EFixture(
+            paths.RunRoot,
+            paths.AppDataRoot,
+            paths.SkinRoot,
+            paths.DtxRoot,
+            paths.SongDirectory,
+            paths.ConfigDatabasePath,
+            paths.ChartPath,
+            Path.Combine(paths.SongDirectory, AudioFileName),
+            paths.ArtifactRoot,
+            apiPort,
+            ApiKey);
+    }
+
+    /// <summary>
     /// A chart of <paramref name="noteCount"/> snare 16ths, with its own audio. A BGM event
     /// in bar 8 keeps the song playing well over 10 s without adding a drum note.
     /// </summary>
@@ -476,22 +569,30 @@ public static class E2EFixtureBuilder
         string chartFileName,
         string title,
         int drumLevel,
-        int noteCount)
+        int noteCount,
+        string? previewFileName = null)
     {
         Directory.CreateDirectory(directory);
+        var lines = new List<string>
+        {
+            $"#TITLE: {title}",
+            "#ARTIST: CI",
+            "#BPM: 120",
+            $"#DLEVEL: {drumLevel}",
+            $"#WAV01: {AudioFileName}",
+        };
+        if (previewFileName is not null)
+            lines.Add($"#PREVIEW: {previewFileName}");
+        lines.AddRange(new[]
+        {
+            string.Empty,
+            $"#00012: {BuildChipRow(0, noteCount)}",
+            "#00801: 01",
+            string.Empty,
+        });
         File.WriteAllText(
             Path.Combine(directory, chartFileName),
-            string.Join(
-                '\n',
-                $"#TITLE: {title}",
-                "#ARTIST: CI",
-                "#BPM: 120",
-                $"#DLEVEL: {drumLevel}",
-                $"#WAV01: {AudioFileName}",
-                string.Empty,
-                $"#00012: {BuildChipRow(0, noteCount)}",
-                "#00801: 01",
-                string.Empty),
+            string.Join('\n', lines),
             Encoding.UTF8);
         WriteDeterministicWave(Path.Combine(directory, AudioFileName));
     }
