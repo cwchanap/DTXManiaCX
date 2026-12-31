@@ -1444,10 +1444,14 @@ public sealed class SongSelectionStageDeleteTests : IDisposable
         WriteChart("SongA", "500", P("Mix", "a.dtx"));
         WriteChart("SongA", "600", P("Mix", "b.dtx"));
         // a.dtx goes, b.dtx fails and stays: the rebuilt library still offers the song.
+        var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var deletion = new SongDeletion(
             new[] { SongPathIdentity.Normalize(SongsRoot) }, null,
             deleteFile: path =>
             {
+                entered.TrySetResult();
+                release.Task.Wait(TimeSpan.FromSeconds(10));
                 if (path.EndsWith("b.dtx", StringComparison.Ordinal))
                     throw new InvalidOperationException("still playing");
                 File.Delete(path);
@@ -1456,6 +1460,8 @@ public sealed class SongSelectionStageDeleteTests : IDisposable
         var screen = new Screen(library);
         screen.OpenDeletePrompt("SongA");
         screen.ConfirmDelete();
+        await entered.Task.WaitAsync(TimeSpan.FromSeconds(10));
+        release.TrySetResult();
 
         // Complete the worker without running another frame, then harvest it before the
         // publication drain can apply the rebuilt hierarchy.
