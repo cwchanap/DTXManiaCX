@@ -1,3 +1,4 @@
+using System.Text.Json;
 using DTXMania.Automation.JsonRpc;
 using DTXMania.Automation.Process;
 using DTXMania.Automation.Support;
@@ -65,6 +66,9 @@ public sealed class SongDeleteSmokeTests
 
         await using var bundle = E2EGameLaunch.CreateClientBundle(fixture);
         var (process, client) = (bundle.Process, bundle.Client);
+        // The successful case deletes these inputs. Copy them before the game starts
+        // so the artifact keeps what was deleted instead of failing after the fact.
+        E2EArtifactWriter.CopyFixtureFiles(fixture);
 
         try
         {
@@ -98,15 +102,24 @@ public sealed class SongDeleteSmokeTests
         }
         finally
         {
+            // Inputs were copied before the delete. The process logs are independent:
+            // one artifact write must not suppress the other.
             try
             {
-                E2EArtifactWriter.CopyFixtureFiles(fixture);
                 await E2EArtifactWriter.WriteTextAsync(fixture, "song-delete-stdout.log", process.StandardOutput);
+            }
+            catch (Exception cleanup)
+            {
+                Console.Error.WriteLine($"[song-delete] stdout artifact write failed: {cleanup}");
+            }
+
+            try
+            {
                 await E2EArtifactWriter.WriteTextAsync(fixture, "song-delete-stderr.log", process.StandardError);
             }
             catch (Exception cleanup)
             {
-                Console.Error.WriteLine($"[song-delete] cleanup write failed: {cleanup}");
+                Console.Error.WriteLine($"[song-delete] stderr artifact write failed: {cleanup}");
             }
         }
     }
@@ -313,23 +326,83 @@ public sealed class SongDeleteSmokeTests
             // UntilAsync only returns on a predicate match, so reaching this point
             // means the stage left song select: the prompt was not open and the Enter
             // started the target song. Back out of the performance; the caller retries.
+            await BackOutStartedSongAsync(client, token);
+            return null;
+        }
+    }
+
+    /// <summary>
+    /// Backs out a song that an unconfirmed Enter started. The first observable
+    /// non-song-select state can still be the song transition, where Escape is inside
+    /// the 0.5 s stage-transition debounce and disappears. Wait for Performance to be
+    /// live and past that debounce, then retry only while no Escape visibly starts the
+    /// exit transition; once one does, wait for song select without sending another
+    /// Escape that could carry on to the title screen.
+    /// </summary>
+    private static async Task BackOutStartedSongAsync(
+        JsonRpcGameClient client,
+        CancellationToken token)
+    {
+        await Eventually.UntilAsync(
+            t => client.GetGameStateAsync(t),
+            s => s.StageType == "Performance" && !s.IsTransitioning,
+            TimeSpan.FromSeconds(15),
+            TimeSpan.FromMilliseconds(50),
+            "the mistaken song start to reach live Performance",
+            token);
+        await Task.Delay(600, token);
+
+        for (var attempt = 1; ; attempt++)
+        {
             await PressAsync(client, "Escape", token);
+            bool exitStarted;
+            try
+            {
+                await Eventually.UntilAsync(
+                    t => client.GetGameStateAsync(t),
+                    s => s.StageType != "Performance" || s.IsTransitioning,
+                    TimeSpan.FromSeconds(2),
+                    TimeSpan.FromMilliseconds(50),
+                    "Escape to start the performance exit",
+                    token);
+                exitStarted = true;
+            }
+            catch (TimeoutException)
+            {
+                exitStarted = false;
+            }
+
+            if (!exitStarted)
+            {
+                if (attempt >= MaxAttempts)
+                    throw new TimeoutException(
+                        $"Escape never started the performance exit in {MaxAttempts} attempts.");
+                continue;
+            }
+
             await WaitSongSelectAsync(
                 client,
                 _ => true,
                 TimeSpan.FromSeconds(15),
                 "the backed-out song to return to song select",
                 token);
-            return null;
+            return;
         }
     }
 
     /// <summary>
+    /// Set only by the hosted Windows gameplay job, whose runner is known not to have
+    /// an audio endpoint. Local Windows runs and every other platform keep playback
+    /// failures fatal.
+    /// </summary>
+    internal const string WindowsSilentAudioHostEnvironmentVariable = "DTXMANIA_E2E_WINDOWS_SILENT_AUDIO_HOST";
+
+    /// <summary>
     /// Prepares the target chart through the prepared-chart command, starts its preview
     /// and waits until the game reports it playing, with the target song selected. On a
-    /// Windows host without an audio endpoint (hosted runners) the preview fails at
-    /// once with nothing played — see <see cref="IsSilentAudioHostFailure"/> — and the
-    /// scenario continues with the still-prepared chart instead of waiting forever.
+    /// Windows host explicitly marked as having no audio endpoint (hosted runners) the
+    /// preview fails at once with nothing played — see <see cref="IsSilentAudioHostFailure"/> —
+    /// and the scenario continues with the still-prepared chart instead of waiting forever.
     /// </summary>
     private static async Task PrepareAndStartPreviewAsync(
         JsonRpcGameClient client,
@@ -358,16 +431,15 @@ public sealed class SongDeleteSmokeTests
 
         if (IsSilentAudioHostFailure(playing))
         {
-            // WindowsDX drives playback through XAudio2 (SharpDX). A hosted Windows
+            // WindowsDX drives playback through XAudio2 (SharpDX). The hosted Windows
             // runner has no audio endpoint: SoundEffect.MasterVoice is null, Play() is
             // a no-op and the instance's State stays Stopped, so the game marks the
             // prepared preview Failed with 0 ms elapsed right after the start command
             // succeeded (ALSOFT_DRIVERS=null only silences OpenAL/DesktopGL, not
-            // XAudio2). Nothing will ever report Playing on such a host, and the
-            // still-prepared chart already proves the preview sound loaded, so
-            // continue the delete scenario without the playback assertion. macOS,
-            // Linux and real Windows desktops with audio keep the strict
-            // "playing for two seconds" assertion below.
+            // XAudio2). Nothing will ever report Playing on that host, and the
+            // still-prepared chart already proves the preview sound loaded, so the
+            // explicitly opted-in workflow continues without the playback assertion.
+            // Every runner without the opt-in keeps the strict assertion below.
             await E2EArtifactWriter.WriteJsonAsync(fixture, "silent-audio-host-state.json", playing);
             Assert.Equal(TargetTitle, playing.SelectedSongTitle);
             return;
@@ -382,15 +454,29 @@ public sealed class SongDeleteSmokeTests
         && state.PreparedPreviewElapsedMs >= PreviewPlayingFloorMs;
 
     /// <summary>
-    /// True when a start that just succeeded reports Failed with nothing played: on
-    /// Windows that is the no-audio-endpoint XAudio2 signature, not a broken preview.
-    /// Deliberately Windows-only, so every other platform keeps the strict
-    /// playback assertion.
+    /// True when a start that just succeeded reports Failed with nothing played on a
+    /// Windows runner explicitly marked as having no audio endpoint. The signature is
+    /// not enough by itself: the same zero-elapsed failure can be a real playback
+    /// regression, so runners without the opt-in keep it fatal.
     /// </summary>
     private static bool IsSilentAudioHostFailure(GameStateSnapshot state) =>
-        OperatingSystem.IsWindows()
+        IsSilentAudioHostFailure(
+            state,
+            OperatingSystem.IsWindows(),
+            Environment.GetEnvironmentVariable(WindowsSilentAudioHostEnvironmentVariable));
+
+    internal static bool IsSilentAudioHostFailure(
+        GameStateSnapshot state,
+        bool isWindows,
+        string? silentAudioHostOptIn) =>
+        isWindows
+        && IsTruthyOptIn(silentAudioHostOptIn)
         && string.Equals(state.PreparedPreviewState, "Failed", StringComparison.Ordinal)
         && state.PreparedPreviewElapsedMs == 0.0;
+
+    internal static bool IsTruthyOptIn(string? value) =>
+        string.Equals(value, "1", StringComparison.Ordinal)
+        || string.Equals(value, "true", StringComparison.OrdinalIgnoreCase);
 
     /// <summary>
     /// Waits briefly and reports whether the game left song select — the probe's answer:
@@ -505,4 +591,57 @@ public sealed class SongDeleteSmokeTests
             TimeSpan.FromMilliseconds(50),
             description,
             cancellationToken);
+}
+
+/// <summary>Fast coverage for the silent-audio opt-in predicate.</summary>
+[Trait("Category", "E2E-Support")]
+public sealed class SongDeleteSmokeSupportTests
+{
+    [Theory]
+    [InlineData(true, "1", true)]
+    [InlineData(true, "true", true)]
+    [InlineData(true, "TRUE", true)]
+    [InlineData(true, null, false)]
+    [InlineData(true, "", false)]
+    [InlineData(true, "0", false)]
+    [InlineData(false, "1", false)]
+    public void SilentAudioHostFailure_RequiresWindowsAndTheExplicitOptIn(
+        bool isWindows,
+        string? optIn,
+        bool expected)
+    {
+        var state = PreviewState("Failed", elapsedMs: 0.0);
+
+        Assert.Equal(
+            expected,
+            SongDeleteSmokeTests.IsSilentAudioHostFailure(state, isWindows, optIn));
+    }
+
+    [Theory]
+    [InlineData("Failed", 1.0)]
+    [InlineData("Playing", 0.0)]
+    [InlineData("Stopped", 0.0)]
+    public void SilentAudioHostFailure_DoesNotMatchOtherPlaybackOutcomes(string state, double elapsedMs)
+    {
+        Assert.False(SongDeleteSmokeTests.IsSilentAudioHostFailure(
+            PreviewState(state, elapsedMs),
+            isWindows: true,
+            silentAudioHostOptIn: "1"));
+    }
+
+    private static GameStateSnapshot PreviewState(string preparedPreviewState, double elapsedMs)
+    {
+        using var document = JsonDocument.Parse(JsonSerializer.Serialize(new
+        {
+            preparedPreviewState,
+            preparedPreviewElapsedMs = elapsedMs,
+        }));
+        return new GameStateSnapshot
+        {
+            CustomData = new Dictionary<string, JsonElement>
+            {
+                ["telemetry"] = document.RootElement.Clone(),
+            },
+        };
+    }
 }

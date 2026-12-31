@@ -38,6 +38,10 @@ namespace DTXMania.Test.Stage;
 [Trait("Category", "Unit")]
 public sealed class SongSelectionStageDeleteTests : IDisposable
 {
+    private const int HiHat = 1;
+    private const int LeftPedal = 2;
+    private const int Snare = 3;
+    private const int BassDrum = 5;
     private const int FloorTom = 7;
 
     private readonly string _testRoot = Path.Combine(
@@ -462,6 +466,19 @@ public sealed class SongSelectionStageDeleteTests : IDisposable
             Stage.Dispose();
             Input.Dispose();
         }
+    }
+
+    /// <summary>Harvests one already-finished delete through the stage's real end-of-update path.</summary>
+    private static void HarvestDelete(
+        Screen screen,
+        string? songIdentity,
+        int? songId,
+        SongLibraryDeleteResult result)
+    {
+        SetPrivateField(screen.Stage, "_deletingSongIdentity", songIdentity);
+        SetPrivateField(screen.Stage, "_deletingSongId", songId);
+        SetPrivateField(screen.Stage, "_runningDelete", Task.FromResult(result));
+        InvokePrivateMethod(screen.Stage, "HarvestFinishedDelete");
     }
 
     /// <summary>A library scanned over the songs root, with optional seams.</summary>
@@ -1146,6 +1163,78 @@ public sealed class SongSelectionStageDeleteTests : IDisposable
         Assert.Null(screen.ErrorBox);
     }
 
+    [Theory]
+    [InlineData(HiHat)]
+    [InlineData(LeftPedal)]
+    [InlineData(Snare)]
+    [InlineData(BassDrum)]
+    [InlineData(FloorTom)]
+    public async Task TheErrorBox_ARawPadHitWithoutAMenuCommand_ShouldCloseIt(int lane)
+    {
+        WriteChart("SongA", "500", "Solo", "a.dtx");
+        using var library = await ScannedLibraryAsync();
+        var screen = new Screen(library);
+        var box = new ConfirmPrompt(
+            SongDeletePrompt.ErrorTitle,
+            SongDeletePrompt.FilesChangedText,
+            SongDeletePrompt.ErrorButtonLabel,
+            acceptPads: true,
+            singleButton: true);
+        box.Open();
+        SetPrivateField(screen.Stage, "_deleteErrorBox", box);
+
+        screen.Hit(lane);
+
+        Assert.False(box.IsOpen);
+        Assert.Null(screen.ErrorBox);
+        // Even the floor tom does not switch tabs behind the box.
+        Assert.Equal(SongSelectionTab.AllSongs, screen.Tabs.ActiveTab);
+    }
+
+    [Fact]
+    public async Task TheErrorBox_ARawPadHitAndEnterInOneUpdate_ShouldOnlyCloseIt()
+    {
+        WriteChart("SongA", "500", "Solo", "a.dtx");
+        using var library = await ScannedLibraryAsync();
+        var screen = new Screen(library);
+        var box = new ConfirmPrompt(
+            SongDeletePrompt.ErrorTitle,
+            SongDeletePrompt.FilesChangedText,
+            SongDeletePrompt.ErrorButtonLabel,
+            acceptPads: true,
+            singleButton: true);
+        box.Open();
+        SetPrivateField(screen.Stage, "_deleteErrorBox", box);
+
+        // InputManager raises the lane before it queues the keyboard edge in the same
+        // update; the modal must still swallow that Enter rather than start the song.
+        screen.Keyboard.SetState(new KeyboardState(Keys.Enter));
+        Assert.True(screen.Input.InjectMidiNote(60 + Snare, 100, isPressed: true));
+        screen.Frame();
+
+        Assert.False(box.IsOpen);
+        Assert.Null(screen.ErrorBox);
+        Assert.False(screen.StartedAnyPlay);
+    }
+
+    [Theory]
+    [InlineData(HiHat)]
+    [InlineData(FloorTom)]
+    public async Task TheDeletePrompt_ARawPadHit_ShouldStayOpenAndDeleteNothing(int lane)
+    {
+        WriteChart("SongA", "500", "Solo", "a.dtx");
+        using var library = await ScannedLibraryAsync();
+        var screen = new Screen(library);
+        screen.OpenDeletePrompt("SongA");
+
+        screen.Hit(lane);
+
+        Assert.NotNull(screen.DeletePrompt);
+        Assert.True(screen.DeletePrompt!.IsOpen);
+        Assert.Null(screen.DeleteTask);
+        Assert.True(File.Exists(P("Solo", "a.dtx")));
+    }
+
     // ---------- The library is busy ----------
 
     [Fact]
@@ -1600,6 +1689,150 @@ public sealed class SongSelectionStageDeleteTests : IDisposable
         screen.WaitFor(() => !screen.Titles.Contains("Beta"));
 
         Assert.Equal("Gamma", screen.Selected!.Title);
+    }
+
+    [Fact]
+    public async Task Deleted_WhenTheAppliedSnapshotStillOffersTheSong_ShouldRestrictDespiteListRefreshed()
+    {
+        WriteChart("SongA", "500", "Solo", "a.dtx");
+        using var library = await ScannedLibraryAsync();
+        var screen = new Screen(library);
+        screen.Select("SongA");
+        var identity = SongSelectionCursorRule.StableIdentity(screen.Selected);
+
+        HarvestDelete(
+            screen,
+            identity,
+            songId: null,
+            new SongLibraryDeleteResult(
+                SongLibraryDeleteStatus.Executed,
+                SongDeletionOutcome.Deleted,
+                FileName: null,
+                ListRefreshed: true));
+
+        var limits = GetPrivateField<HashSet<string>>(screen.Stage, "_deleteLimits")!;
+        Assert.Contains(identity, limits);
+
+        // A later successful reconciliation that drops the song still prunes it.
+        var intake = GetPrivateField<SongSelectionLibraryIntake>(screen.Stage, "_intake")!;
+        var applied = intake.AppliedSnapshot!;
+        intake.Install(new SongLibrarySnapshot(
+            applied.Version + 1,
+            Array.Empty<SongListNode>(),
+            applied.ActiveRoots,
+            enumeratedFileCount: 0,
+            discoveredScoreCount: 0));
+        InvokePrivateMethod(screen.Stage, "PruneResolvedDeleteLimits");
+        Assert.Empty(limits);
+    }
+
+    [Fact]
+    public async Task Deleted_WhenNoSnapshotIsApplied_ShouldRestrictDespiteListRefreshed()
+    {
+        WriteChart("SongA", "500", "Solo", "a.dtx");
+        using var library = await ScannedLibraryAsync();
+        var screen = new Screen(library);
+        screen.Select("SongA");
+        var identity = SongSelectionCursorRule.StableIdentity(screen.Selected);
+        GetPrivateField<SongSelectionLibraryIntake>(screen.Stage, "_intake")!.Reset();
+
+        HarvestDelete(
+            screen,
+            identity,
+            songId: null,
+            new SongLibraryDeleteResult(
+                SongLibraryDeleteStatus.Executed,
+                SongDeletionOutcome.Deleted,
+                FileName: null,
+                ListRefreshed: true));
+
+        Assert.Contains(
+            identity,
+            GetPrivateField<HashSet<string>>(screen.Stage, "_deleteLimits")!);
+    }
+
+    [Fact]
+    public async Task Deleted_WhenTheAppliedSnapshotAlreadyDroppedTheSong_ShouldNotRestrictEvenWithoutARefresh()
+    {
+        WriteChart("SongA", "500", "Solo", "a.dtx");
+        using var library = await ScannedLibraryAsync();
+        var screen = new Screen(library);
+        screen.Select("SongA");
+        var identity = SongSelectionCursorRule.StableIdentity(screen.Selected);
+        var intake = GetPrivateField<SongSelectionLibraryIntake>(screen.Stage, "_intake")!;
+        var applied = intake.AppliedSnapshot!;
+        intake.Install(new SongLibrarySnapshot(
+            applied.Version + 1,
+            Array.Empty<SongListNode>(),
+            applied.ActiveRoots,
+            enumeratedFileCount: 0,
+            discoveredScoreCount: 0));
+
+        HarvestDelete(
+            screen,
+            identity,
+            songId: null,
+            new SongLibraryDeleteResult(
+                SongLibraryDeleteStatus.Executed,
+                SongDeletionOutcome.Deleted,
+                FileName: null,
+                ListRefreshed: false));
+
+        Assert.Empty(GetPrivateField<HashSet<string>>(screen.Stage, "_deleteLimits")!);
+    }
+
+    [Fact]
+    public async Task FailedDelete_WhenTheSongStaysSelected_ShouldRearmTheOrdinaryPreview()
+    {
+        WriteDtx("SongA", "500", preview: "preview.wav", "Solo", "a.dtx");
+        File.WriteAllBytes(P("Solo", "preview.wav"), Array.Empty<byte>());
+        using var library = await ScannedLibraryAsync();
+        var screen = new Screen(library);
+        StubPreviewSounds(screen.ResourceManager);
+        screen.Select("SongA");
+        screen.Settle();
+        var identity = SongSelectionCursorRule.StableIdentity(screen.Selected);
+        screen.Preview.Stop();
+
+        HarvestDelete(
+            screen,
+            identity,
+            songId: null,
+            new SongLibraryDeleteResult(
+                SongLibraryDeleteStatus.Executed,
+                SongDeletionOutcome.Failed,
+                FileName: P("Solo", "a.dtx"),
+                ListRefreshed: true));
+
+        Assert.True(screen.Preview.IsWaitingForRest);
+    }
+
+    [Fact]
+    public async Task FailedDelete_WhenAnotherSongIsSelected_ShouldNotRestartItsPreview()
+    {
+        WriteDtx("SongA", "500", preview: "preview.wav", "Solo", "a.dtx");
+        WriteDtx("SongB", "500", preview: "preview.wav", "Other", "b.dtx");
+        File.WriteAllBytes(P("Solo", "preview.wav"), Array.Empty<byte>());
+        File.WriteAllBytes(P("Other", "preview.wav"), Array.Empty<byte>());
+        using var library = await ScannedLibraryAsync();
+        var screen = new Screen(library);
+        StubPreviewSounds(screen.ResourceManager);
+        screen.Select("SongB");
+        screen.WaitFor(() => screen.Preview.HasLoadedSound);
+        var deletedIdentity = SongSelectionCursorRule.StableIdentity(screen.Display.CurrentList.Single(row => row?.Title == "SongA"));
+
+        HarvestDelete(
+            screen,
+            deletedIdentity,
+            songId: null,
+            new SongLibraryDeleteResult(
+                SongLibraryDeleteStatus.Executed,
+                SongDeletionOutcome.Failed,
+                FileName: P("Solo", "a.dtx"),
+                ListRefreshed: true));
+
+        Assert.True(screen.Preview.HasLoadedSound);
+        Assert.False(screen.Preview.IsWaitingForRest);
     }
 
     // ---------- Final review fixes (part B) ----------

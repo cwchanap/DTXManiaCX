@@ -161,6 +161,7 @@ namespace DTXMania.Game.Lib.Stage
         // The delete's error box and the one waiting to be shown: stage-owned, so they
         // survive leaving song select and show on the next visit (spec section 5).
         private ConfirmPrompt? _deleteErrorBox;
+        private bool _deleteErrorBoxPadDismissalPending;
         private (string Title, string Message)? _pendingDeleteError;
 
         // The running delete, owned by the stage object and not by one visit (spec
@@ -2805,6 +2806,17 @@ namespace DTXMania.Game.Lib.Stage
 
             if (_deleteErrorBox is { IsOpen: true } errorBox)
             {
+                // The raw lane callback only records the hit: input edges that the same
+                // update has not generated yet must still be consumed with the box.
+                if (_deleteErrorBoxPadDismissalPending)
+                {
+                    _deleteErrorBoxPadDismissalPending = false;
+                    errorBox.Close();
+                    _deleteErrorBox = null;
+                    ForgetEarlierInput();
+                    return;
+                }
+
                 HandleDeleteErrorBoxInput(errorBox);
                 return;
             }
@@ -4097,18 +4109,25 @@ namespace DTXMania.Game.Lib.Stage
         private void OpenDeletePrompt(SongListNode song, SongDeletionPlan plan)
         {
             var databaseSong = song.DatabaseSong;
+            var songTitle = databaseSong?.Title ?? song.Title ?? "";
+            var songArtist = databaseSong?.Artist ?? "";
             _deletePromptSong = song;
             _deletePromptPlan = plan;
             _deletePrompt = new ConfirmPrompt(
                 SongDeletePrompt.Title,
                 SongDeletePrompt.Message(
-                    databaseSong?.Title ?? song.Title ?? "",
-                    databaseSong?.Artist ?? "",
+                    songTitle,
+                    songArtist,
                     plan,
                     _promptBodyFont,
                     _promptBodyFallbackFont),
                 SongDeletePrompt.ConfirmLabel,
-                acceptPads: false);
+                acceptPads: false,
+                firstBodyLineFont: SongDeletePrompt.NameLineFont(
+                    songTitle,
+                    songArtist,
+                    _promptBodyFont,
+                    _promptBodyFallbackFont));
             _deletePrompt.Open();
             PlayCursorMoveSound();
         }
@@ -4208,6 +4227,7 @@ namespace DTXMania.Game.Lib.Stage
                 // the song (spec section 3: the library reports that it is busy).
                 Logger.LogWarning(
                     "The confirmed song delete could not run: the library is busy with a scan; nothing was deleted.");
+                RearmOrdinaryPreviewAfterDelete(songIdentity);
                 return;
             }
 
@@ -4216,11 +4236,28 @@ namespace DTXMania.Game.Lib.Stage
             // stale even though nothing was deleted by this delete.
             ReloadTabsAfterDelete(songId);
 
-            // The first two limits end when a library without the song is shown; if the
-            // rebuild did not run, they stay for that song until one is (spec section 3).
-            if (!result.ListRefreshed)
+            // The library may have published the rebuilt tree while this stage is
+            // still reconciling it — or while that reconciliation has failed and
+            // rolled the old rows back. A deleted song the applied projection still
+            // offers stays restricted until a replacement that drops it succeeds;
+            // the prune after reconciliation removes this conservative entry again.
+            if (result.Outcome == SongDeletionOutcome.Deleted
+                && songIdentity != null
+                && (_intake.AppliedSnapshot is not { } appliedSnapshot
+                    || SnapshotContainsSong(appliedSnapshot, songIdentity)))
             {
                 RestrictSongUntilRebuilt(songIdentity);
+            }
+
+            // The first two limits end when a library without the song is shown; if the
+            // rebuild did not run, they stay for that song until one is (spec section 3).
+            // A Deleted outcome already took the narrower restriction above: when the
+            // applied snapshot has dropped it, no leftover entry may block a later song
+            // restored under the same identity.
+            if (!result.ListRefreshed)
+            {
+                if (result.Outcome != SongDeletionOutcome.Deleted)
+                    RestrictSongUntilRebuilt(songIdentity);
                 // Preserve the known removal facts: only a Deleted outcome says the song
                 // went; a failed delete or changed files say nothing about what is on
                 // disk now, so they get the neutral refresh-failure text.
@@ -4237,6 +4274,27 @@ namespace DTXMania.Game.Lib.Stage
                 SongDeletionOutcome.FilesChanged => (SongDeletePrompt.ErrorTitle, SongDeletePrompt.FilesChangedText),
                 _ => null,
             };
+            RearmOrdinaryPreviewAfterDelete(songIdentity);
+        }
+
+        /// <summary>
+        /// Re-arms the selected song's ordinary rest-gated preview after the delete
+        /// block ends. The harvest only does this for the song the delete ran on: a
+        /// selection that moved to another song already owns the preview pipeline and
+        /// must not be restarted. When the song is removed or still restricted,
+        /// <see cref="LoadPreviewSound"/> keeps its own no-op answer.
+        /// </summary>
+        private void RearmOrdinaryPreviewAfterDelete(string? songIdentity)
+        {
+            if (songIdentity == null)
+                return;
+
+            var selected = _selectedSong ?? _songListDisplay?.SelectedSong;
+            if (selected?.Type == NodeType.Score
+                && StringComparer.Ordinal.Equals(GetStableSelectionIdentity(selected), songIdentity))
+            {
+                LoadPreviewSound(selected);
+            }
         }
 
         /// <summary>
@@ -4355,14 +4413,22 @@ namespace DTXMania.Game.Lib.Stage
             if (!e.Button.IsPressed || DTXMania.Game.Lib.Input.KeyBindings.IsKeyboardButtonId(e.Button.Id))
                 return;
             // HandleInput closes the guide later in this update. The Chart author window gets
-            // its pads there too, as do the delete prompt (which pads never answer) and the
-            // delete error box (which its own update closes on any pad hit).
+            // its pads there too, as does the delete prompt (which pads never answer).
             if (_guideOpen || _authorWindow != null)
                 return;
             if (_searchFilterModal != null && _searchFilterModal.IsOpen)
                 return;
-            if (_deletePrompt is { IsOpen: true } || _deleteErrorBox is { IsOpen: true })
+            if (_deletePrompt is { IsOpen: true })
                 return;
+            if (_deleteErrorBox is { IsOpen: true })
+            {
+                // Raw lanes with no menu command (snare, hi-hat, bass, floor tom,
+                // left pedal) never reach ConfirmPrompt.Update. Only record the hit here:
+                // HandleInput closes the box after the rest of this update's input exists,
+                // so one pad hit cannot expose a same-frame Enter to the list behind it.
+                _deleteErrorBoxPadDismissalPending = true;
+                return;
+            }
 
             HandlePadLaneHit(e.Lane);
         }
