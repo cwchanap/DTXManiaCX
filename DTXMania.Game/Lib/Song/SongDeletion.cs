@@ -30,6 +30,15 @@ namespace DTXMania.Game.Lib.Song
         private static readonly TimeSpan InUseRetryBudget = TimeSpan.FromSeconds(2);
         private static readonly TimeSpan InUseRetryPoll = TimeSpan.FromMilliseconds(100);
 
+        /// <summary>
+        /// Hashing is for small text files — charts and set.def, the files a
+        /// same-length rewrite threatens. Audio and video are never read for
+        /// their content: prompt-open planning runs on the update thread and
+        /// must not stream a whole song's media; those files compare by
+        /// length and last write alone.
+        /// </summary>
+        private const long HashSizeCapBytes = 1024 * 1024;
+
         private readonly IReadOnlyList<string> _activeRoots;
         private readonly string? _bundledSongsRoot;
         private readonly Action<string> _deleteFile;
@@ -418,8 +427,9 @@ namespace DTXMania.Game.Lib.Song
 
         /// <summary>
         /// What a planned path is on disk right now: a plain file, with its
-        /// length, last write and SHA-256 content hash, a directory, or a
-        /// link.
+        /// length, last write and — for a small file (see
+        /// <see cref="HashSizeCapBytes"/>) — SHA-256 content hash; or a
+        /// directory, or a link.
         /// </summary>
         private static SongDeletionEntry DescribeEntry(string path)
         {
@@ -435,7 +445,7 @@ namespace DTXMania.Game.Lib.Song
                             SongDeletionEntryKind.File,
                             file.Length,
                             file.LastWriteTimeUtc.Ticks,
-                            TryHashContent(path));
+                            file.Length <= HashSizeCapBytes ? TryHashContent(path) : null);
                 }
                 var directory = new DirectoryInfo(path);
                 if (directory.Exists)
@@ -467,9 +477,10 @@ namespace DTXMania.Game.Lib.Song
 
         /// <summary>
         /// The file's SHA-256 content, streamed. Null when the content cannot
-        /// be read right now (locked, vanished): no hash cannot match a
-        /// readable entry's hash, so an unreadable file still counts as
-        /// changed once it becomes readable again.
+        /// be read right now (locked, vanished): no hash is an unknown, not a
+        /// difference — the comparison falls back to length and last write
+        /// (<see cref="SongDeletionPlan.SameAs"/>), so a file locked between
+        /// the two plans still matches and the in-use retry stays reachable.
         /// </summary>
         private static string? TryHashContent(string path)
         {
@@ -511,13 +522,15 @@ namespace DTXMania.Game.Lib.Song
 
     /// <summary>
     /// One planned path as it was on disk when the plan was made: what it
-    /// is, and for a plain file its length, last write and SHA-256 content
-    /// hash. Two plans of the same removal must describe the same entries,
-    /// so a chart rewritten with the same length — where NTFS may defer the
-    /// timestamp update and leave the last write identical — or a folder
-    /// swapped for a link counts as a change even when every path and count
-    /// is unchanged. A file whose content cannot be read records no hash,
-    /// and no hash cannot match a readable entry's hash.
+    /// is, and for a plain file its length, last write and — for a small
+    /// file — SHA-256 content hash. Two plans of the same removal must
+    /// describe the same entries, so a chart rewritten with the same length
+    /// — where NTFS may defer the timestamp update and leave the last write
+    /// identical — or a folder swapped for a link counts as a change even
+    /// when every path and count is unchanged. A file whose content cannot
+    /// be read (locked, vanished) or is above the hashing cap records no
+    /// hash; a missing hash is an unknown, not a difference — see
+    /// <see cref="SongDeletionPlan.SameAs"/>.
     /// </summary>
     internal sealed record SongDeletionEntry(
         string Path,
@@ -562,7 +575,15 @@ namespace DTXMania.Game.Lib.Song
 
         public bool DeletesWholeFolder => Folder != null;
 
-        /// <summary>Whether two plans describe exactly the same removal, down to what every entry was on disk.</summary>
+        /// <summary>
+        /// Whether two plans describe exactly the same removal, down to what
+        /// every entry was on disk. A content hash is compared only when both
+        /// plans have one: a missing hash (the file was locked, vanished, or
+        /// above the hashing cap at plan time) is an unknown, not a change, so
+        /// those entries match on length and last write alone and a file an
+        /// exclusive holder has locked does not abort the removal before the
+        /// in-use retry can run.
+        /// </summary>
         public bool SameAs(SongDeletionPlan? other) =>
             other != null &&
             Folder == other.Folder &&
@@ -572,7 +593,29 @@ namespace DTXMania.Game.Lib.Song
             SizeBytes == other.SizeBytes &&
             Files.SequenceEqual(other.Files, StringComparer.Ordinal) &&
             Folders.SequenceEqual(other.Folders, StringComparer.Ordinal) &&
-            Entries.SequenceEqual(other.Entries);
+            SameEntries(Entries, other.Entries);
+
+        private static bool SameEntries(
+            IReadOnlyList<SongDeletionEntry> left,
+            IReadOnlyList<SongDeletionEntry> right)
+        {
+            if (left.Count != right.Count)
+                return false;
+            for (var i = 0; i < left.Count; i++)
+            {
+                if (!SameEntry(left[i], right[i]))
+                    return false;
+            }
+            return true;
+        }
+
+        private static bool SameEntry(SongDeletionEntry left, SongDeletionEntry right) =>
+            left.Path == right.Path &&
+            left.Kind == right.Kind &&
+            left.SizeBytes == right.SizeBytes &&
+            left.ModifiedTicks == right.ModifiedTicks &&
+            (left.ContentHash == null || right.ContentHash == null ||
+             left.ContentHash == right.ContentHash);
     }
 
     /// <summary>

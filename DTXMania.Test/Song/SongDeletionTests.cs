@@ -518,11 +518,15 @@ public sealed class SongDeletionTests : IDisposable
         var confirmed = Deletion().CreatePlan(song);
         Assert.NotNull(confirmed);
 
-        // The chart is rewritten with the same length and different
-        // content: only the file's change info tells the two plans apart.
+        var chart = P("Song", "song.dtx");
+        var originalLastWriteUtc = File.GetLastWriteTimeUtc(chart);
+        // The chart is rewritten with the same length, different content and
+        // the original last write: length and ticks both match, so only the
+        // content hash can tell the two plans apart — deterministically.
         File.WriteAllText(
-            P("Song", "song.dtx"),
+            chart,
             "#TITLE: Song\n#ARTIST: Artist\n#DLEVEL: 50\n#00011:02020202\n");
+        File.SetLastWriteTimeUtc(chart, originalLastWriteUtc);
 
         var result = await Deletion().ExecuteAsync(song, confirmed!);
 
@@ -994,6 +998,27 @@ public sealed class SongDeletionTests : IDisposable
         Assert.Equal(SongDeletionOutcome.Deleted, result.Outcome);
         Assert.False(Directory.Exists(folder));
         Assert.True(watch.Elapsed < TimeSpan.FromSeconds(2));
+    }
+
+    [WindowsFileLockFact]
+    public async Task FileHeldOpenBeforeBothPlans_ShouldStillBeDeletedOnceReleased()
+    {
+        var folder = Dir("Song");
+        WriteDtx(P("Song", "song.dtx"));
+        Write(P("Song", "audio.wav"));
+
+        var song = Song(P("Song", "song.dtx"));
+        // The hold spans both plans: neither can read a content hash, so
+        // neither may treat the missing hash as a change and the in-use
+        // retry must still run until the hold releases.
+        using var held = new BlockingRead(P("Song", "audio.wav"), TimeSpan.FromMilliseconds(500));
+        var plan = Deletion().CreatePlan(song);
+        Assert.NotNull(plan);
+
+        var result = await Deletion().ExecuteAsync(song, plan!);
+
+        Assert.Equal(SongDeletionOutcome.Deleted, result.Outcome);
+        Assert.False(Directory.Exists(folder));
     }
 
     [WindowsFileLockFact]
