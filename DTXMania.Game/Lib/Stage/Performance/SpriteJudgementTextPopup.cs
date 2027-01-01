@@ -10,6 +10,7 @@ namespace DTXMania.Game.Lib.Stage.Performance
 {
     public sealed class SpriteJudgementTextPopup
     {
+        private readonly bool _framed;
         private double _elapsedSeconds;
 
         public SpriteJudgementTextPopup(
@@ -27,8 +28,22 @@ namespace DTXMania.Game.Lib.Stage.Performance
             IsActive = true;
         }
 
+        /// <summary>A word that plays the rows of NX's frame sheet instead of scaling and fading.</summary>
+        internal static SpriteJudgementTextPopup CreateFramed(JudgementEvent judgementEvent) => new(judgementEvent);
+
+        private SpriteJudgementTextPopup(JudgementEvent judgementEvent)
+            : this(
+                judgementEvent.Type,
+                PerformanceUILayout.SpriteJudgementTextAssets.GetFrameSource(judgementEvent.Type, 0),
+                PerformanceUILayout.SpriteJudgementTextAssets.GetFramePosition(judgementEvent.Lane),
+                judgementEvent)
+        {
+            _framed = true;
+            Scale = 1f;
+        }
+
         public JudgementType JudgementType { get; }
-        public Rectangle SourceRectangle { get; }
+        public Rectangle SourceRectangle { get; private set; }
         public Vector2 Position { get; }
         internal JudgementEvent? SourceJudgementEvent { get; }
         public float Alpha { get; private set; }
@@ -41,6 +56,9 @@ namespace DTXMania.Game.Lib.Stage.Performance
                 return false;
 
             _elapsedSeconds += Math.Max(0.0, deltaTime);
+            if (_framed)
+                return UpdateFrame();
+
             var totalDuration = PerformanceUILayout.SpriteJudgementTextAssets.TotalDurationSeconds;
             if (_elapsedSeconds >= totalDuration)
             {
@@ -69,6 +87,16 @@ namespace DTXMania.Game.Lib.Stage.Performance
             Alpha = MathHelper.Clamp(1f - fadeProgress, 0f, 1f);
             return true;
         }
+
+        private bool UpdateFrame()
+        {
+            int frame = (int)(_elapsedSeconds / PerformanceUILayout.SpriteJudgementTextAssets.FrameSeconds);
+            // NX stops its counter on the last row, so that row is never drawn.
+            IsActive = frame < PerformanceUILayout.SpriteJudgementTextAssets.FrameCount - 1;
+            if (IsActive)
+                SourceRectangle = PerformanceUILayout.SpriteJudgementTextAssets.GetFrameSource(JudgementType, frame);
+            return IsActive;
+        }
     }
 
     public sealed class SpriteJudgementTextPopupManager : IDisposable
@@ -78,11 +106,29 @@ namespace DTXMania.Game.Lib.Stage.Performance
         private readonly IResourceManager? _resourceManager;
         private readonly Func<ITexture, bool> _isInvalidTexture;
         private ITexture? _spriteTexture;
+        /// <summary>The held texture is NX's frame sheet, not the XG word sheet.</summary>
+        private readonly bool _framed;
         private bool _reloadAttempted;
         private bool _disposed;
 
-        public SpriteJudgementTextPopupManager(IResourceManager resourceManager, Action<JudgementEvent>? fontFallback = null)
-            : this(LoadSpriteTexture(resourceManager), fontFallback, new List<SpriteJudgementTextPopup>(), resourceManager)
+        /// <param name="followsNx">Play NX's word animation when the skin has its frame sheet.</param>
+        public SpriteJudgementTextPopupManager(
+            IResourceManager resourceManager, Action<JudgementEvent>? fontFallback = null, bool followsNx = false)
+            : this(
+                followsNx ? LoadSpriteTexture(resourceManager, framed: true) : null,
+                resourceManager,
+                fontFallback)
+        {
+        }
+
+        private SpriteJudgementTextPopupManager(
+            ITexture? frameSheet, IResourceManager resourceManager, Action<JudgementEvent>? fontFallback)
+            : this(
+                frameSheet ?? LoadSpriteTexture(resourceManager, framed: false),
+                fontFallback,
+                new List<SpriteJudgementTextPopup>(),
+                resourceManager,
+                framed: frameSheet != null)
         {
         }
 
@@ -91,13 +137,15 @@ namespace DTXMania.Game.Lib.Stage.Performance
             Action<JudgementEvent>? fontFallback,
             List<SpriteJudgementTextPopup> activePopups,
             IResourceManager? resourceManager = null,
-            Func<ITexture, bool>? isInvalidTexture = null)
+            Func<ITexture, bool>? isInvalidTexture = null,
+            bool framed = false)
         {
             _spriteTexture = spriteTexture;
+            _framed = framed;
             _fontFallback = fontFallback;
             _activePopups = activePopups;
             _resourceManager = resourceManager;
-            _isInvalidTexture = isInvalidTexture ?? IsInvalidSpriteTexture;
+            _isInvalidTexture = isInvalidTexture ?? (texture => IsInvalidSpriteTexture(texture, framed));
             // If no valid texture was available at construction, don't retry on every call;
             // reload is only attempted after a mid-stage invalidation of a previously valid
             // texture (see TryReloadSpriteTexture).
@@ -109,14 +157,16 @@ namespace DTXMania.Game.Lib.Stage.Performance
             Action<JudgementEvent>? fontFallback = null,
             List<SpriteJudgementTextPopup>? activePopups = null,
             IResourceManager? resourceManager = null,
-            Func<ITexture, bool>? isInvalidTexture = null)
+            Func<ITexture, bool>? isInvalidTexture = null,
+            bool framed = false)
         {
             return new SpriteJudgementTextPopupManager(
                 spriteTexture,
                 fontFallback,
                 activePopups ?? new List<SpriteJudgementTextPopup>(),
                 resourceManager,
-                isInvalidTexture);
+                isInvalidTexture,
+                framed);
         }
 
         internal IReadOnlyList<SpriteJudgementTextPopup> ActivePopupsForTesting => _activePopups;
@@ -134,10 +184,18 @@ namespace DTXMania.Game.Lib.Stage.Performance
                 return;
             }
 
-            Rectangle source;
             try
             {
-                source = PerformanceUILayout.SpriteJudgementTextAssets.GetJudgementSource(judgementEvent.Type);
+                if (_framed)
+                {
+                    // Like NX, a lane shows one word at a time.
+                    var word = SpriteJudgementTextPopup.CreateFramed(judgementEvent);
+                    _activePopups.RemoveAll(popup => popup.SourceJudgementEvent?.Lane == judgementEvent.Lane);
+                    _activePopups.Add(word);
+                    return;
+                }
+
+                var source = PerformanceUILayout.SpriteJudgementTextAssets.GetJudgementSource(judgementEvent.Type);
                 var position = PerformanceUILayout.SpriteJudgementTextAssets.GetLaneTextPosition(judgementEvent.Lane, source);
                 _activePopups.Add(new SpriteJudgementTextPopup(judgementEvent.Type, source, position, judgementEvent));
             }
@@ -231,18 +289,19 @@ namespace DTXMania.Game.Lib.Stage.Performance
             _disposed = true;
         }
 
-        private static ITexture? LoadSpriteTexture(IResourceManager resourceManager)
+        private static ITexture? LoadSpriteTexture(IResourceManager resourceManager, bool framed)
         {
             ArgumentNullException.ThrowIfNull(resourceManager);
 
+            var path = framed ? TexturePath.JudgeStringFrames : TexturePath.JudgeStringsXg;
             ITexture? texture = null;
             try
             {
-                if (!resourceManager.ResourceExists(TexturePath.JudgeStringsXg))
+                if (!resourceManager.ResourceExists(path))
                     return null;
 
-                texture = resourceManager.LoadTexture(TexturePath.JudgeStringsXg);
-                if (IsInvalidSpriteTexture(texture))
+                texture = resourceManager.LoadTexture(path);
+                if (IsInvalidSpriteTexture(texture, framed))
                 {
                     var invalidTexture = texture;
                     texture = null;
@@ -288,7 +347,7 @@ namespace DTXMania.Game.Lib.Stage.Performance
                 return false;
 
             _reloadAttempted = true;
-            var reloaded = LoadSpriteTexture(_resourceManager);
+            var reloaded = LoadSpriteTexture(_resourceManager, _framed);
             if (reloaded == null)
                 return false;
 
@@ -347,13 +406,17 @@ namespace DTXMania.Game.Lib.Stage.Performance
             return true;
         }
 
-        private static bool IsInvalidSpriteTexture(ITexture texture)
+        private static bool IsInvalidSpriteTexture(ITexture texture, bool framed)
         {
             if (texture.IsDisposed)
                 return true;
 
-            if (texture.Width < PerformanceUILayout.SpriteJudgementTextAssets.RequiredTextureWidth
-                || texture.Height < PerformanceUILayout.SpriteJudgementTextAssets.RequiredTextureHeight)
+            var (width, height) = framed
+                ? (PerformanceUILayout.SpriteJudgementTextAssets.FrameSheetWidth,
+                    PerformanceUILayout.SpriteJudgementTextAssets.FrameSheetHeight)
+                : (PerformanceUILayout.SpriteJudgementTextAssets.RequiredTextureWidth,
+                    PerformanceUILayout.SpriteJudgementTextAssets.RequiredTextureHeight);
+            if (texture.Width < width || texture.Height < height)
                 return true;
 
             var spriteTexture = texture.Texture;

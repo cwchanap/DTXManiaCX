@@ -279,6 +279,8 @@ public class LanesPlayfieldConcreteTests
         chart.Notes.Add(new Note { TimeMs = 2201, LaneIndex = 2 });
         chart.MeasureLines.Add(new MeasureLine { TimeMs = 1100 });
         chart.MeasureLines.Add(new MeasureLine { TimeMs = 2201 });
+        chart.BeatMarkers.Add(new BeatMarker { TimeMs = 1100, IsMeasureStart = true });
+        chart.BeatMarkers.Add(new BeatMarker { TimeMs = 1600 });
         var manager = new ChartManager(chart);
 
         field.DrawBase(null!, manager, false, 1200);
@@ -301,6 +303,9 @@ public class LanesPlayfieldConcreteTests
         var measureDraw = Assert.Single(visuals.Notes.MeasureDraws);
         Assert.Equal(1200, measureDraw.Time);
         Assert.Equal(new[] { 1100.0 }, measureDraw.Times);
+        var beatDraw = Assert.Single(visuals.Notes.BeatDraws);
+        Assert.Equal(1200, beatDraw.Time);
+        Assert.Equal(new[] { 1600.0 }, beatDraw.Times);
     }
 
     [Fact]
@@ -336,10 +341,12 @@ public class LanesPlayfieldConcreteTests
         var chart = new ParsedChart("hidden-line.dtx");
         chart.Notes.Add(new Note { TimeMs = 1000, LaneIndex = 0 });
         chart.MeasureLines.Add(new MeasureLine { TimeMs = 1000 });
+        chart.BeatMarkers.Add(new BeatMarker { TimeMs = 1000 });
 
         field.DrawBase(null!, new ChartManager(chart), true, 1000);
 
         Assert.Empty(visuals.Notes.MeasureDraws);
+        Assert.Empty(visuals.Notes.BeatDraws);
         Assert.Single(visuals.Notes.NoteDraws);
         Assert.Equal(1, visuals.Pads.DrawCount);
         Assert.Equal(0, visuals.Line.DrawCount);
@@ -715,6 +722,7 @@ public class LanesPlayfieldConcreteTests
         public readonly List<(double Time, double[] Times)> NoteDraws = new();
         public readonly List<(double Time, double[] Times)> OverlayDraws = new();
         public readonly List<(double Time, double[] Times)> MeasureDraws = new();
+        public readonly List<(double Time, double[] Times)> BeatDraws = new();
         public int UpdateCount;
         public double EffectiveLookAheadMs { get; set; } = 1200;
         public double PastMs { get; set; } = 100;
@@ -726,6 +734,8 @@ public class LanesPlayfieldConcreteTests
             NoteDraws.Add((time, notes.Select(n => n.TimeMs).ToArray()));
         public void DrawMeasureLines(SpriteBatch batch, IEnumerable<MeasureLine> lines, double time) =>
             MeasureDraws.Add((time, lines.Select(l => l.TimeMs).ToArray()));
+        public void DrawBeatLines(SpriteBatch batch, IEnumerable<BeatMarker> beats, double time) =>
+            BeatDraws.Add((time, beats.Select(b => b.TimeMs).ToArray()));
         public void DrawNoteOverlays(SpriteBatch batch, IEnumerable<Note> notes, double time) =>
             OverlayDraws.Add((time, notes.Select(n => n.TimeMs).ToArray()));
         public void Dispose() => disposals.Add("notes");

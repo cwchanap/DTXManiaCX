@@ -17,6 +17,7 @@ namespace DTXMania.Game.Lib.Stage.Performance
         void Update(double deltaTime);
         void DrawNotes(SpriteBatch batch, IEnumerable<Note> notes, double time);
         void DrawMeasureLines(SpriteBatch batch, IEnumerable<MeasureLine> lines, double time);
+        void DrawBeatLines(SpriteBatch batch, IEnumerable<BeatMarker> beats, double time);
         void DrawNoteOverlays(SpriteBatch batch, IEnumerable<Note> notes, double time);
         /// <summary>Draws left bass chips apart from LP chips (NX LBDGraphics type B).</summary>
         void SetColorCodedLeftBass(bool colorCoded) { }
@@ -104,7 +105,8 @@ namespace DTXMania.Game.Lib.Stage.Performance
         public ILanesNoteRenderer CreateNotes() => new NoteRenderer(device, resources);
         public NxAttackEffectManager CreateEffects() => new(resources, hitEffect);
         public JudgementTextPopupManager CreateFontPopups() => new(device, resources);
-        public SpriteJudgementTextPopupManager CreateSpritePopups(Action<JudgementEvent> fallback) => new(resources, fallback);
+        public SpriteJudgementTextPopupManager CreateSpritePopups(Action<JudgementEvent> fallback) =>
+            new(resources, fallback, hitEffect.FollowsNx);
         public HitTimingFeedbackDisplay CreateTiming() => new(resources);
         public ILanesPadRenderer CreatePads() => new PadRenderer(device, resources, hitEffect.FollowsNx);
     }

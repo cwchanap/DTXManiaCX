@@ -77,6 +77,7 @@ namespace DTXMania.Game.Lib.Stage.Performance
         private const float FlashPeak = 0.25f;
         private const float FlashDecayPerSecond = 8f;
         private static readonly Color MeasureLineColor = new Color(150, 160, 210) * 0.4f;
+        private static readonly Color BeatLineColor = new Color(150, 160, 210) * 0.25f;
         private static readonly Color SectionWash = Color.White * (20 / 255f);
 
         private readonly NeonViewArt _art;
@@ -360,14 +361,19 @@ namespace DTXMania.Game.Lib.Stage.Performance
             int chipHeight = Layout.ChipCell(0).Height;
             double lookAhead = LaneScroll.LookAheadMs(Layout.HitLineY, speed, chipHeight);
             double past = LaneScroll.PastMs(Layout.HitLineY, speed, chipHeight);
+            foreach (var beat in chart.GetActiveBeatLines(songTimeMs, lookAhead, past))
+                DrawLine(beat.TimeMs, BeatLineColor);
             foreach (var line in chart.GetActiveMeasureLines(songTimeMs, lookAhead, past))
+                DrawLine(line.TimeMs, MeasureLineColor);
+
+            void DrawLine(double timeMs, Color color)
             {
-                double y = LaneScroll.NoteY(Layout.HitLineY, speed, line.TimeMs, songTimeMs);
+                double y = LaneScroll.NoteY(Layout.HitLineY, speed, timeMs, songTimeMs);
                 if (y < 0)
-                    continue;
+                    return;
                 Fill(
                     batch, new Rectangle(Layout.LaneTint.X, (int)Math.Floor(y), Layout.LaneTint.Width, 1),
-                    MeasureLineColor, MeasureLineDepth);
+                    color, MeasureLineDepth);
             }
         }
 

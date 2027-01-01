@@ -451,6 +451,15 @@ namespace DTXMania.Test.UI
             Assert.True(PerformanceUILayout.MeasureLine.Depth > 0.70f);
         }
 
+        [Fact]
+        public void BeatLine_ShouldBeOnePixelOnTheMeasureLinesLowerRow()
+        {
+            var measure = PerformanceUILayout.MeasureLine.GetDestinationRect(601.25);
+            var beat = PerformanceUILayout.MeasureLine.GetBeatDestinationRect(601.25);
+
+            Assert.Equal(new Rectangle(measure.X, measure.Bottom - 1, measure.Width, 1), beat);
+        }
+
         #endregion
 
         #region SpriteJudgementTextAssets Tests

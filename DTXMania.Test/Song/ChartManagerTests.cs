@@ -253,6 +253,17 @@ namespace DTXMania.Test.Song
             }
         }
 
+        [Fact]
+        public void GetActiveBeatLines_ShouldReturnTheBeatsBetweenMeasureLinesInTheWindow()
+        {
+            var chartManager = new ChartManager(CreateTestChart());
+
+            var beats = chartManager.GetActiveBeatLines(1000.0, lookAheadMs: 2000.0, pastMs: 600.0);
+
+            // 120 BPM: a beat every 500 ms, without the measure line at 2000 ms.
+            Assert.Equal(new[] { 500.0, 1000, 1500, 2500, 3000 }, beats.Select(beat => beat.TimeMs));
+        }
+
         /// <summary>
         /// Creates a test chart with known notes for testing
         /// </summary>
