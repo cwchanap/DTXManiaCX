@@ -22,11 +22,13 @@ public sealed class OnlineLibrary : IDisposable
     private readonly Func<string?> _getConfiguredAddress;
     private readonly string _previewFolder;
     private readonly ILogger _logger;
+    private readonly Action? _onSkippedBeforeCleanup;
     private readonly SemaphoreSlim _fetchSlots = new(MaxConcurrentFetches, MaxConcurrentFetches);
     private readonly CancellationTokenSource _disposeSource = new();
     private readonly object _gate = new();
     private readonly Dictionary<FetchKey, string> _fetchedPaths = new();
     private readonly Dictionary<FetchKey, FetchOperation> _inFlight = new();
+    private readonly Dictionary<OnlineSong, int> _songListNumbers = new();
     private readonly Task _startupCleanup;
 
     private OnlineSongList? _lastList;
@@ -36,16 +38,20 @@ public sealed class OnlineLibrary : IDisposable
     private volatile OnlineSongList? _current;
     private bool _disposed;
 
+    // onSkippedBeforeCleanup is a test seam: it pauses a skipped operation after it has
+    // left _inFlight and before its cleanup runs.
     internal OnlineLibrary(
         OnlineLibraryClient client,
         Func<string?> getConfiguredAddress,
         string? previewFolder = null,
-        ILogger? logger = null)
+        ILogger? logger = null,
+        Action? onSkippedBeforeCleanup = null)
     {
         _client = client ?? throw new ArgumentNullException(nameof(client));
         _getConfiguredAddress = getConfiguredAddress ?? throw new ArgumentNullException(nameof(getConfiguredAddress));
         _previewFolder = previewFolder ?? AppPaths.GetLibraryPreviewsPath();
         _logger = logger ?? NullLogger.Instance;
+        _onSkippedBeforeCleanup = onSkippedBeforeCleanup;
         _startupCleanup = Task.Run(ClearPreviewFolder);
     }
 
@@ -117,7 +123,10 @@ public sealed class OnlineLibrary : IDisposable
         {
             if (_disposed || _current == null)
                 return null;
-            key = new FetchKey(_listNumber, song.Id, kind);
+            // An old list's song keeps the number of the list it came from, even after a
+            // newer list became Current: two lists sharing a song id never share files.
+            var listNumber = _songListNumbers.TryGetValue(song, out var origin) ? origin : _listNumber;
+            key = new FetchKey(listNumber, song.Id, kind);
         }
 
         if (cancellationToken.IsCancellationRequested || !isStillWanted())
@@ -249,6 +258,8 @@ public sealed class OnlineLibrary : IDisposable
                         _etag = result.ETag;
                         _listNumber++;
                         _current = result.List;
+                        foreach (var song in result.List.Songs)
+                            _songListNumbers[song] = _listNumber;
                     }
                     break;
                 case OnlineListResultKind.NotModified:
@@ -279,6 +290,7 @@ public sealed class OnlineLibrary : IDisposable
     private async Task RunFetchOperationAsync(FetchOperation operation)
     {
         var slotAcquired = false;
+        var tempUsed = false;
         string? finalPath = null;
         var tempPath = Path.Combine(_previewFolder, BaseFileName(operation.Key) + ".tmp");
         try
@@ -288,7 +300,10 @@ public sealed class OnlineLibrary : IDisposable
             slotAcquired = true;
 
             if (!ShouldFetchWhenTurn(operation))
+            {
+                _onSkippedBeforeCleanup?.Invoke();
                 return;
+            }
 
             var extension = await _client.DownloadFileAsync(
                 operation.Address,
@@ -297,7 +312,9 @@ public sealed class OnlineLibrary : IDisposable
                 () =>
                 {
                     Directory.CreateDirectory(_previewFolder);
-                    return new FileStream(tempPath, FileMode.Create, FileAccess.Write, FileShare.None, 81920, useAsync: true);
+                    var stream = new FileStream(tempPath, FileMode.Create, FileAccess.Write, FileShare.None, 81920, useAsync: true);
+                    tempUsed = true;
+                    return stream;
                 },
                 _disposeSource.Token).ConfigureAwait(false);
 
@@ -316,7 +333,9 @@ public sealed class OnlineLibrary : IDisposable
         {
             if (slotAcquired)
                 _fetchSlots.Release();
-            if (finalPath == null)
+            // A skipped operation never opened a temporary file: never touch the path a
+            // replacement operation for the same key may already be writing.
+            if (finalPath == null && tempUsed)
                 TryDeleteFile(tempPath);
             CompleteOperation(operation, finalPath);
         }
