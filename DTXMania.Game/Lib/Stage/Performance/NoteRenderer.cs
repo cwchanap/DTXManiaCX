@@ -82,7 +82,7 @@ namespace DTXMania.Game.Lib.Stage.Performance
         private readonly bool _nxChipSheet;
         private bool _colorCodedLeftBass;
 
-        // Offline render keeps its own look: notes and lines end just below the judgement line, without beat lines.
+        // Offline render keeps its own look: measure lines end just below the judgement line, without beat lines.
         private readonly bool _offlineLook;
         private float ChipDepth => _offlineLook ? OfflineNoteDepth : NoteDepth;
         private float ChipOverlayDepth => _offlineLook ? OfflineNoteOverlayDepth : NoteOverlayDepth;

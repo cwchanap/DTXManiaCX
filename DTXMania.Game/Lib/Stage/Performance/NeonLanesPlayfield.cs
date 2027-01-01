@@ -93,7 +93,7 @@ namespace DTXMania.Game.Lib.Stage.Performance
         private readonly double[] _padMs = new double[PerformanceUILayout.LaneCount];
         private readonly float[] _flash = new float[PerformanceUILayout.LaneCount];
         private readonly ProgressSectionBar _sections = new();
-        private readonly JudgedNotes _judgedNotes = new();
+        private readonly JudgedNotes _judgedNotes;
         private int _scrollSpeedPercent;
         private bool _transportActive;
         // The last frame drawn while the song played. Stopping the audio (Back, or the end
@@ -114,6 +114,7 @@ namespace DTXMania.Game.Lib.Stage.Performance
             _showLaneBackground = config.LaneDisplayMode.ShowsLaneBackground();
             _showMeasureLines = config.LaneDisplayMode.ShowsMeasureLines();
             _followsNx = followsNx;
+            _judgedNotes = new JudgedNotes(followsNx);
             _showHitLine = config.ShowJudgementLine;
             _laneFlash = config.EnableLaneFlush;
             _colorCodedLeftBass = config.ColorCodeLeftBass;
@@ -357,7 +358,7 @@ namespace DTXMania.Game.Lib.Stage.Performance
             }
         }
 
-        // Notes and lines fall on past the hit line as in NX; in offline render they end just below it.
+        // Notes and lines fall on past the hit line as in NX; in offline render lines end just below it.
         private double PastMs(double speed, int chipHeight) =>
             _followsNx ? LaneScroll.PastMs(Layout.HitLineY, speed, chipHeight) : LaneScroll.OfflinePastMs(speed);
 

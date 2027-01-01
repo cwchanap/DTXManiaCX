@@ -37,7 +37,7 @@ namespace DTXMania.Game.Lib.Stage.Performance
         // NX section progress bar; null when the skin keeps the plain fill.
         private readonly ProgressSectionBar? _sectionBar;
         private readonly bool _allAutoPlay;
-        private readonly JudgedNotes _judgedNotes = new();
+        private readonly JudgedNotes _judgedNotes;
         // Release acquired textures in acquisition order, including on constructor failure.
         private readonly List<(ITexture Texture, bool Cached)> _ownedTextures = new();
         private bool _disposed;
@@ -47,15 +47,17 @@ namespace DTXMania.Game.Lib.Stage.Performance
             SongChart? chart, ConfigData config, bool followsNx)
             : this(resources, config, new LanesVisualFactory(device, resources, whitePixel, chart, followsNx),
                 whitePixel == null ? null : (batch, bounds, color, depth) =>
-                    DrawProgressFill(batch, whitePixel, bounds, color, depth))
+                    DrawProgressFill(batch, whitePixel, bounds, color, depth),
+                followsNx)
         {
         }
 
         internal LanesPlayfield(IResourceManager resources, ConfigData config, ILanesVisualFactory visuals,
-            Action<SpriteBatch, Rectangle, Color, float>? drawWhite = null)
+            Action<SpriteBatch, Rectangle, Color, float>? drawWhite = null, bool followsNx = true)
         {
             _resources = resources;
             _drawWhite = drawWhite;
+            _judgedNotes = new JudgedNotes(followsNx);
             _hideLaneBackground = !config.LaneDisplayMode.ShowsLaneBackground();
             _hideMeasureLines = !config.LaneDisplayMode.ShowsMeasureLines();
             _hideJudgementLine = !config.ShowJudgementLine;

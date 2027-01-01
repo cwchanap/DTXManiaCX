@@ -154,7 +154,7 @@ public class NoteRendererLogicTests
     }
 
     [Fact]
-    public void PastMs_InOfflineRender_ShouldEndNotesAndLines20PixelsBelowTheLine()
+    public void PastMs_InOfflineRender_ShouldEndMeasureLines20PixelsBelowTheLine()
     {
         var renderer = CreateRenderer();
         ReflectionHelpers.SetPrivateField(renderer, "_scrollPixelsPerMs", 0.5);
