@@ -36,7 +36,7 @@ FOOTER_CAPS = (
     (271, 6, False),   # low tom
     (393, 1, False),   # hi-hat
     (543, 7, False),   # floor tom
-    (679, 7, False),   # floor tom, twice
+    (679, 3, False),   # snare
     (831, 5, False),   # bass drum
     (1044, 8, True),   # right cymbal
     (1121, 9, True),   # ride

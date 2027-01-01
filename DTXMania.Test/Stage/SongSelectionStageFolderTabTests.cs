@@ -274,6 +274,22 @@ public class SongSelectionStageFolderTabTests
         Assert.True(screen.Search.IsOpen);
     }
 
+    [Theory]
+    [InlineData(HiHat)]
+    [InlineData(4)] // high tom
+    [InlineData(FloorTom)]
+    public void SnareTwice_WithAnotherPadInBetween_ShouldNotOpenSearch(int pad)
+    {
+        var screen = new Screen();
+        screen.Load(SolarVeil());
+
+        screen.Hit(Snare, at: 1.0);
+        screen.Hit(pad, at: 1.1);
+        screen.Hit(Snare, at: 1.2);
+
+        Assert.False(screen.Search.IsOpen);
+    }
+
     [Fact]
     public void FloorTom_HitQuickly_ShouldReachEveryTabWithoutOpeningSearch()
     {

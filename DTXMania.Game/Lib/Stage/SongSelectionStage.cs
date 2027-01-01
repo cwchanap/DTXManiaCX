@@ -3371,6 +3371,15 @@ namespace DTXMania.Game.Lib.Stage
             if (font == null)
                 return;
 
+            if (_whitePixel != null)
+            {
+                int width = (int)(MeasureTabStripEndX(x) + SongSelectionUILayout.Tabs.Spacing / 2f);
+                spriteBatch.Draw(
+                    _whitePixel,
+                    new Rectangle(0, (int)y, width, SongSelectionUILayout.Tabs.BackingHeight),
+                    SongSelectionUILayout.Tabs.BackingColor);
+            }
+
             foreach (SongSelectionTab tab in AllTabs)
             {
                 string label = tab.DisplayLabel();
@@ -3831,13 +3840,15 @@ namespace DTXMania.Game.Lib.Stage
         private void HandlePadLaneHit(int lane)
         {
             bool quickSettingsOpen = _quickSettingsPopup?.IsOpen == true;
+            // Every pad counts, so a hit on another pad in between breaks the pair.
+            bool isDoubleHit = IsPadDoubleHit(lane);
             if (lane == FloorTomLaneIndex && !quickSettingsOpen)
             {
                 SwitchToNextTab();
             }
             else if (lane == SnareLaneIndex && !quickSettingsOpen)
             {
-                if (IsPadDoubleHit(lane))
+                if (isDoubleHit)
                 {
                     // Search lives on All Songs.
                     if (_tabs.ActiveTab != SongSelectionTab.AllSongs)
@@ -3847,10 +3858,10 @@ namespace DTXMania.Game.Lib.Stage
             }
             else if (lane == HiHatLaneIndex && !quickSettingsOpen)
             {
-                if (IsPadDoubleHit(lane))
+                if (isDoubleHit)
                     CycleDifficulty(1);
             }
-            else if (lane == BassDrumLaneIndex && IsPadDoubleHit(lane))
+            else if (lane == BassDrumLaneIndex && isDoubleHit)
             {
                 if (quickSettingsOpen)
                     _quickSettingsPopup!.Close();
@@ -3860,7 +3871,7 @@ namespace DTXMania.Game.Lib.Stage
         }
 
         /// <summary>
-        /// True when this hit and the previous double-hit pad hit are the same pad within
+        /// True when this hit and the previous pad hit are the same pad within
         /// <see cref="PadDoubleHitWindowSeconds"/>. A completed double hit starts over, so a
         /// third hit does not fire again.
         /// </summary>
