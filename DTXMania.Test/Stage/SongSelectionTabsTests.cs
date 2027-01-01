@@ -3738,6 +3738,90 @@ namespace DTXMania.Test.Stage
 
         #endregion
 
+        #region Available tabs and Latest songs
+
+        [Fact]
+        public void AvailableTabs_WithoutALibraryList_ShouldBeTheSixLocalTabs()
+        {
+            using var library = CreateLibrary();
+            var tabs = CreateTabs(library, scope: null);
+
+            Assert.Equal(SongSelectionTabs.TabsWithoutLatestSongs, tabs.AvailableTabs);
+            Assert.False(tabs.LatestSongsAvailable);
+        }
+
+        [Fact]
+        public void NextTab_ShouldCycleTheAvailableTabsAndWrap()
+        {
+            using var library = CreateLibrary();
+            var tabs = CreateTabs(library, scope: null);
+
+            foreach (var expected in new[]
+                     {
+                         SongSelectionTab.RecentPlays, SongSelectionTab.Bookmarks, SongSelectionTab.ByLevel,
+                         SongSelectionTab.ByArtist, SongSelectionTab.ByAuthor, SongSelectionTab.AllSongs
+                     })
+            {
+                Assert.Equal(expected, tabs.NextTab());
+                tabs.SetActiveTabQuiet(expected);
+            }
+        }
+
+        [Fact]
+        public void SetLatestSongsAvailable_ShouldAddAndRemoveTheLastTabAndCycleThroughIt()
+        {
+            using var library = CreateLibrary();
+            var tabs = CreateTabs(library, scope: null);
+            tabs.SetActiveTabQuiet(SongSelectionTab.ByAuthor);
+
+            tabs.SetLatestSongsAvailable(true);
+
+            Assert.Equal(SongSelectionTabs.AllTabs, tabs.AvailableTabs);
+            Assert.Equal(SongSelectionTab.LatestSongs, tabs.NextTab());
+            tabs.SetActiveTabQuiet(SongSelectionTab.LatestSongs);
+            Assert.Equal(SongSelectionTab.AllSongs, tabs.NextTab());
+
+            tabs.SetLatestSongsAvailable(false);
+
+            Assert.Equal(SongSelectionTabs.TabsWithoutLatestSongs, tabs.AvailableTabs);
+            Assert.Equal(SongSelectionTab.AllSongs, tabs.ActiveTab);
+            Assert.True(tabs.TabListNeedsRefresh);
+        }
+
+        [Fact]
+        public void SwitchToTab_TOTheUnavailableLatestTab_ShouldDoNothing()
+        {
+            using var library = CreateLibrary();
+            var tabs = CreateTabs(library, scope: null);
+
+            tabs.SwitchToTab(SongSelectionTab.LatestSongs);
+
+            Assert.Equal(SongSelectionTab.AllSongs, tabs.ActiveTab);
+            Assert.False(tabs.TabListNeedsRefresh);
+        }
+
+        [Fact]
+        public void ToggleBookmark_OnAnOnlineRowThatIsNotDownloaded_ShouldChangeNothing()
+        {
+            using var library = CreateLibrary();
+            var tabs = CreateTabs(library, scope: null);
+            var song = new SongEntity { Id = 0, Title = "Online", IsBookmarked = false };
+            var node = new SongListNode
+            {
+                Type = NodeType.Score,
+                Title = "Online",
+                DatabaseSong = song,
+                OnlineSong = new DTXMania.Game.Lib.Song.Online.OnlineSong(
+                    "approvedtx-1", "Online", "Artist", "approvedtx", new DateOnly(2026, 12, 16),
+                    120, 60, 100, hasImage: false, hasPreview: false, Array.Empty<DTXMania.Game.Lib.Song.Online.OnlineChart>())
+            };
+
+            Assert.False(tabs.ToggleBookmark(node));
+            Assert.False(song.IsBookmarked);
+        }
+
+        #endregion
+
         #region Helpers
 
         private static Func<Task<List<SongListNode>>> FaultingLoader() => () =>

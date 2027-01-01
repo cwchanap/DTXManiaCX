@@ -42,7 +42,7 @@ namespace DTXMania.Game.Lib.UI.Layout
 
     internal readonly record struct NeonGraphBar(int Lane, Rectangle Bounds, Color Color);
 
-    internal enum NeonTargetKind { Tab, DrumHints, KeyboardHints, Search, Help }
+    internal enum NeonTargetKind { Tab, DrumHints, KeyboardHints, Search, Confirm, Help }
 
     internal readonly record struct NeonClickTarget(
         NeonTargetKind Kind, Rectangle Bounds, SongSelectionTab Tab = default);
@@ -74,35 +74,47 @@ namespace DTXMania.Game.Lib.UI.Layout
 
         /// <summary>The click targets on screen. An open overlay takes every click, so it leaves none.</summary>
         public static IReadOnlyList<NeonClickTarget> ClickTargets(
+            IReadOnlyList<SongSelectionTab> tabs,
             bool keyboardHints, bool captions, bool allSongs, bool overlayOpen,
             bool hasAuthorKey = true, bool hasDeleteKey = true)
         {
+            ArgumentNullException.ThrowIfNull(tabs);
             var targets = new List<NeonClickTarget>();
             if (!Header.ControlsShown(overlayOpen))
                 return targets;
 
-            for (int index = 0; index < Tabs.Cells.Count; index++)
-                targets.Add(new(NeonTargetKind.Tab, Tabs.Slot(index), Tabs.Cells[index].Tab));
+            for (int index = 0; index < tabs.Count; index++)
+                targets.Add(new(NeonTargetKind.Tab, Tabs.Slot(index, tabs.Count), tabs[index]));
             targets.Add(new(NeonTargetKind.DrumHints, Header.DrumHints));
             targets.Add(new(NeonTargetKind.KeyboardHints, Header.KeyboardHints));
             if (allSongs)
                 targets.Add(new(NeonTargetKind.Search, ListHeader.SearchIcon));
+            targets.Add(new(NeonTargetKind.Confirm, ConfirmBounds(keyboardHints)));
             targets.Add(new(NeonTargetKind.Help,
                 Help.Ring(keyboardHints, captions, allSongs, hasAuthorKey, hasDeleteKey)));
             return targets;
         }
 
         public static NeonClickTarget? HitTest(
+            IReadOnlyList<SongSelectionTab> tabs,
             Point point, bool keyboardHints, bool captions, bool allSongs, bool overlayOpen,
             bool hasAuthorKey = true, bool hasDeleteKey = true)
         {
-            foreach (var target in ClickTargets(keyboardHints, captions, allSongs, overlayOpen, hasAuthorKey, hasDeleteKey))
+            foreach (var target in ClickTargets(tabs, keyboardHints, captions, allSongs, overlayOpen, hasAuthorKey, hasDeleteKey))
             {
                 if (target.Bounds.Contains(point))
                     return target;
             }
             return null;
         }
+
+        /// <summary>
+        /// The confirm button: the SELECT plate of the key footer, or the right end of the
+        /// pads' strike panel. DTXCX-86 changes what stands on the plate.
+        /// </summary>
+        public static Rectangle ConfirmBounds(bool keyboardHints) => keyboardHints
+            ? new Rectangle(1015, 661, 265, 59)
+            : new Rectangle(1191, 655, 89, 65);
 
         public static class Header
         {
@@ -132,7 +144,8 @@ namespace DTXMania.Game.Lib.UI.Layout
                     (SongSelectionTab.Bookmarks, NeonIcon.Bookmarks, "BOOKMARKS", "SAVED SONGS"),
                     (SongSelectionTab.ByLevel, NeonIcon.Difficulty, "LEVEL", "BY LEVEL"),
                     (SongSelectionTab.ByArtist, NeonIcon.ByArtist, "ARTIST", "BY ARTIST"),
-                    (SongSelectionTab.ByAuthor, NeonIcon.ByAuthor, "AUTHOR", "BY AUTHOR")
+                    (SongSelectionTab.ByAuthor, NeonIcon.ByAuthor, "AUTHOR", "BY AUTHOR"),
+                    (SongSelectionTab.LatestSongs, NeonIcon.Cloud, "LATEST", "LATEST SONGS")
                 };
 
             /// <summary>The fixed ends of the slot art; the part between them is stretched.</summary>
@@ -148,15 +161,13 @@ namespace DTXMania.Game.Lib.UI.Layout
                 SongSelectionTab tab) => Cells.Single(cell => cell.Tab == tab);
 
             /// <summary>The slots end at the right edge. Seven of them fit beside the hint switch.</summary>
-            public static Rectangle Slot(int index) => Slot(index, Cells.Count);
-
             internal static Rectangle Slot(int index, int count) =>
                 new(Right - Width - (count - 1 - index) * Pitch, 0, Width, 74);
 
             /// <summary>The active tab's highlight on its way between slots. The position is in slots.</summary>
-            public static Rectangle Highlight(float position)
+            public static Rectangle Highlight(float position, int count)
             {
-                var slot = Slot(0);
+                var slot = Slot(0, count);
                 slot.X = (int)MathF.Round(slot.X + position * Pitch);
                 return slot;
             }

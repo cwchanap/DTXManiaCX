@@ -339,6 +339,7 @@ public sealed class NeonDrawingTests
     [InlineData(SongSelectionTab.AllSongs, -1, 9, "Filtered: rock", true, "", "Filtered: rock", "09", " / 09")]
     [InlineData(SongSelectionTab.RecentPlays, 0, 120, "Filtered: rock", false, "RECENTLY PLAYED", "", "01", " / 120")]
     [InlineData(SongSelectionTab.Bookmarks, 0, 0, "", false, "SAVED SONGS", "", "00", " / 00")]
+    [InlineData(SongSelectionTab.LatestSongs, 2, 1932, "", false, "LATEST SONGS", "", "03", " / 1,932")]
     public void Heading_ShouldNameTheTabOrFilterAndCountTheSongs(
         SongSelectionTab tab, int selected, int count, string filter,
         bool search, string name, string shownFilter, string position, string total)

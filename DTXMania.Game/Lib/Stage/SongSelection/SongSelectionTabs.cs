@@ -32,6 +32,29 @@ namespace DTXMania.Game.Lib.Stage.SongSelection
     {
         private const int RecentPlaysLimit = 20;        // Max rows shown on the Recent tab.
 
+        /// <summary>Every tab, in cycle and header order.</summary>
+        internal static readonly IReadOnlyList<SongSelectionTab> AllTabs = new[]
+        {
+            SongSelectionTab.AllSongs,
+            SongSelectionTab.RecentPlays,
+            SongSelectionTab.Bookmarks,
+            SongSelectionTab.ByLevel,
+            SongSelectionTab.ByArtist,
+            SongSelectionTab.ByAuthor,
+            SongSelectionTab.LatestSongs
+        };
+
+        /// <summary>The tabs that are there without an online library list.</summary>
+        internal static readonly IReadOnlyList<SongSelectionTab> TabsWithoutLatestSongs = new[]
+        {
+            SongSelectionTab.AllSongs,
+            SongSelectionTab.RecentPlays,
+            SongSelectionTab.Bookmarks,
+            SongSelectionTab.ByLevel,
+            SongSelectionTab.ByArtist,
+            SongSelectionTab.ByAuthor
+        };
+
         private readonly Func<SongLibrary> _getLibrary;
         private readonly SongSelectionLibraryIntake _intake;
         private readonly Func<StageBackgroundWorkScope?> _getScope;
@@ -68,6 +91,11 @@ namespace DTXMania.Game.Lib.Stage.SongSelection
         // Active tab. The stage instance is cached per game, so a new visit starts on the
         // tab the last one ended on.
         private SongSelectionTab _activeTab = SongSelectionTab.AllSongs;
+
+        // The tabs that are there now: All tabs while the online library answered,
+        // otherwise the six local tabs. Update-thread owned.
+        private IReadOnlyList<SongSelectionTab> _availableTabs = TabsWithoutLatestSongs;
+        private bool _latestSongsAvailable;
 
         // Cached recent-plays nodes (flat Score nodes), refreshed on activation and on
         // switching into the Recent tab. Null until first load. Worker completions only
@@ -181,6 +209,50 @@ namespace DTXMania.Game.Lib.Stage.SongSelection
         /// <summary>The tab whose rows the stage projects.</summary>
         public SongSelectionTab ActiveTab => _activeTab;
 
+        /// <summary>The tabs that are there now, in cycle and header order.</summary>
+        public IReadOnlyList<SongSelectionTab> AvailableTabs => _availableTabs;
+
+        /// <summary>True while the online library's list makes Latest songs available.</summary>
+        public bool LatestSongsAvailable => _latestSongsAvailable;
+
+        /// <summary>
+        /// Shows or removes the Latest songs tab as the library's answer changes. Removing
+        /// it while it is open switches to All Songs without a sound and requests a
+        /// repopulate, so All Songs opens at its remembered row.
+        /// </summary>
+        public void SetLatestSongsAvailable(bool available)
+        {
+            if (_latestSongsAvailable == available)
+                return;
+
+            _latestSongsAvailable = available;
+            _availableTabs = available ? AllTabs : TabsWithoutLatestSongs;
+            if (!available && _activeTab == SongSelectionTab.LatestSongs)
+            {
+                _activeTab = SongSelectionTab.AllSongs;
+                _tabListNeedsRefresh = true;
+            }
+        }
+
+        /// <summary>The tab after the active one in the tabs that are there now, wrapping.</summary>
+        public SongSelectionTab NextTab()
+        {
+            int index = IndexOf(_availableTabs, _activeTab);
+            return _availableTabs[(index + 1) % _availableTabs.Count];
+        }
+
+        private static int IndexOf(IReadOnlyList<SongSelectionTab> tabs, SongSelectionTab tab)
+        {
+            for (int index = 0; index < tabs.Count; index++)
+            {
+                if (tabs[index] == tab)
+                    return index;
+            }
+            return -1;
+        }
+
+        private bool IsAvailable(SongSelectionTab tab) => IndexOf(_availableTabs, tab) >= 0;
+
         /// <summary>True when the active tab's list must be repopulated on the next update.</summary>
         public bool TabListNeedsRefresh => _tabListNeedsRefresh;
 
@@ -239,6 +311,9 @@ namespace DTXMania.Game.Lib.Stage.SongSelection
         /// </summary>
         public Task? SwitchToTab(SongSelectionTab tab)
         {
+            if (!IsAvailable(tab))
+                return null;
+
             _activeTab = tab;
             Task? deferredRefresh = null;
 
@@ -660,6 +735,11 @@ namespace DTXMania.Game.Lib.Stage.SongSelection
         /// </summary>
         public bool ToggleBookmark(SongListNode node)
         {
+            // A Latest songs row that is not downloaded has no local song, no score and no
+            // bookmark; its confirm, bookmark, E and Delete change nothing and make no sound.
+            if (SongGroupBuilder.IsOnlineListRow(node))
+                return false;
+
             var song = node.DatabaseSong;
             if (song == null)
                 return false;

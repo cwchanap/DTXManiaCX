@@ -62,7 +62,7 @@ public sealed class NeonSongSelectSmokeTests
                 // Clicks, the Recent icon first.
                 foreach (var tab in TabCycle)
                 {
-                    await ClickNeonTabAsync(client, tab, token);
+                    await ClickNeonTabAsync(client, tab, tabCount: 6, token);
                     await WaitTabAsync(client, tab, token);
                 }
 
@@ -190,7 +190,7 @@ public sealed class NeonSongSelectSmokeTests
 
         await LeaveResultAsync(client, token);
         await WaitSongAsync(client, song, token);
-        await ClickNeonTabAsync(client, SongSelectionTab.ByLevel, token);
+        await ClickNeonTabAsync(client, SongSelectionTab.ByLevel, tabCount: 6, token);
         var state = await WaitTabAsync(client, SongSelectionTab.ByLevel, token);
 
         // The bundled practice songs have level folders of their own, so walk down the list.
@@ -252,7 +252,7 @@ public sealed class NeonSongSelectSmokeTests
             client, s => s.SelectedChartAuthor == author, TimeSpan.FromSeconds(20), $"the author '{author}'", token);
         Assert.Equal(song, state.SelectedSongTitle);
 
-        await ClickNeonTabAsync(client, SongSelectionTab.ByAuthor, token);
+        await ClickNeonTabAsync(client, SongSelectionTab.ByAuthor, tabCount: 6, token);
         await WaitTabAsync(client, SongSelectionTab.ByAuthor, token);
         await WaitSongAsync(client, author, token);
         await HitAsync(client, RideNote, token);
@@ -312,7 +312,7 @@ public sealed class NeonSongSelectSmokeTests
             {
                 AssertFixtureSkin(fixture, state.SkinPath);
 
-                await ClickNeonTabAsync(client, SongSelectionTab.RecentPlays, token);
+                await ClickNeonTabAsync(client, SongSelectionTab.RecentPlays, tabCount: 6, token);
                 state = await DrawTwiceAsync(client, fixture, "classic-click", token);
                 Assert.Equal(nameof(SongSelectionTab.AllSongs), state.SongSelectTab);
 
@@ -421,12 +421,12 @@ public sealed class NeonSongSelectSmokeTests
             $"'{title}' selected",
             cancellationToken);
 
-    /// <summary>Clicks the middle of a tab's CX Neon icon.</summary>
+    /// <summary>Clicks the middle of a tab's CX Neon icon, with the tab count on screen.</summary>
     private static Task ClickNeonTabAsync(
-        JsonRpcGameClient client, SongSelectionTab tab, CancellationToken cancellationToken)
+        JsonRpcGameClient client, SongSelectionTab tab, int tabCount, CancellationToken cancellationToken)
     {
         var index = SongSelectionNeonLayout.Tabs.Cells.Select(cell => cell.Tab).ToList().IndexOf(tab);
-        var centre = SongSelectionNeonLayout.Tabs.Slot(index).Center;
+        var centre = SongSelectionNeonLayout.Tabs.Slot(index, tabCount).Center;
         return client.ClickAsync(centre.X, centre.Y, cancellationToken);
     }
 

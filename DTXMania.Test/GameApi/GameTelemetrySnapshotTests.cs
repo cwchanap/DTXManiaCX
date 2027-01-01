@@ -27,7 +27,9 @@ namespace DTXMania.Test.GameApi
                 ScoreSaveError = "database busy",
                 ResultSoundPath = "Sounds/Stage failed.ogg",
                 NewRecord = true,
-                NewRecordSoundStarted = true
+                NewRecordSoundStarted = true,
+                LatestSongCount = 1932,
+                SelectedSongDownloaded = false
             };
 
             var json = JsonSerializer.Serialize(
@@ -56,6 +58,8 @@ namespace DTXMania.Test.GameApi
             Assert.Equal("Sounds/Stage failed.ogg", root.GetProperty("resultSoundPath").GetString());
             Assert.True(root.GetProperty("newRecord").GetBoolean());
             Assert.True(root.GetProperty("newRecordSoundStarted").GetBoolean());
+            Assert.Equal(1932, root.GetProperty("latestSongCount").GetInt32());
+            Assert.False(root.GetProperty("selectedSongDownloaded").GetBoolean());
         }
 
         [Fact]
@@ -97,6 +101,8 @@ namespace DTXMania.Test.GameApi
             Assert.Equal(JsonValueKind.Null, root.GetProperty("resultSoundPath").ValueKind);
             Assert.Equal(JsonValueKind.Null, root.GetProperty("newRecord").ValueKind);
             Assert.Equal(JsonValueKind.Null, root.GetProperty("newRecordSoundStarted").ValueKind);
+            Assert.Equal(JsonValueKind.Null, root.GetProperty("latestSongCount").ValueKind);
+            Assert.Equal(JsonValueKind.Null, root.GetProperty("selectedSongDownloaded").ValueKind);
         }
     }
 }

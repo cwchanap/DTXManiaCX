@@ -206,6 +206,8 @@ public sealed class AutomationContractTests
             DisplayHeight = 1080,
             DisplayFullscreen = true,
             DisplayVSync = false,
+            LatestSongCount = 1932,
+            SelectedSongDownloaded = true,
         };
 
         var camelCase = new JsonSerializerOptions
@@ -276,6 +278,8 @@ public sealed class AutomationContractTests
         Assert.Equal(1080, state.DisplayHeight);
         Assert.True(state.DisplayFullscreen);
         Assert.False(state.DisplayVSync);
+        Assert.Equal(1932, state.LatestSongCount);
+        Assert.True(state.SelectedSongDownloaded);
     }
 
     [Fact]
@@ -307,6 +311,8 @@ public sealed class AutomationContractTests
         Assert.Null(state.EffectiveBpm);
         Assert.Null(state.CurrentMeasure);
         Assert.Null(state.TotalMeasures);
+        Assert.Null(state.LatestSongCount);
+        Assert.Null(state.SelectedSongDownloaded);
     }
 
     private static E2EFixture CreateFixture(out string runRoot)

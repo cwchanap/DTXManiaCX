@@ -28,8 +28,14 @@ namespace DTXMania.Game.Lib.Stage.SongSelection
         string FilterSummary,
         string? Message,
         string? PlaySpeed,
+        IReadOnlyList<SongSelectionTab>? Tabs = null,
         SongListNode? OpenFolder = null,
-        ChartAuthorWindow? AuthorWindow = null);
+        ChartAuthorWindow? AuthorWindow = null)
+    {
+        /// <summary>The tabs that are drawn and clickable now.</summary>
+        internal IReadOnlyList<SongSelectionTab> AvailableTabs =>
+            Tabs ?? SongSelectionTabs.TabsWithoutLatestSongs;
+    }
 
     /// <summary>
     /// The CX Neon song select screen (HPA-1107). It draws what the list, the preview panel,
@@ -87,8 +93,9 @@ namespace DTXMania.Game.Lib.Stage.SongSelection
         private readonly NeonDrumGuide _guide;
         private readonly NeonAuthorWindow _authorWindow;
         private readonly TabSlide _tabSlide = new();
-        private readonly NeonLabel?[] _tabCaptions;
+        private readonly Dictionary<SongSelectionTab, NeonLabel?> _tabCaptions;
         private NeonViewState _state;
+        private int _tabCount;
         private bool _released;
 
         private NeonSongSelectView(
@@ -107,8 +114,7 @@ namespace DTXMania.Game.Lib.Stage.SongSelection
             _guide = new NeonDrumGuide(fonts);
             _authorWindow = new NeonAuthorWindow(fonts, assetLoader, preview);
             _tabCaptions = SongSelectionNeonLayout.Tabs.Cells
-                .Select(cell => fonts.Label(NeonFace.Caps10, cell.Caption))
-                .ToArray();
+                .ToDictionary(cell => cell.Tab, cell => fonts.Label(NeonFace.Caps10, cell.Caption));
 
             graphicsManager.DeviceReset += OnDeviceReset;
             // Last: a view that cannot be built leaves the list as it was.
@@ -168,9 +174,20 @@ namespace DTXMania.Game.Lib.Stage.SongSelection
         public void Update(double deltaTime, in NeonViewState state)
         {
             _state = state;
+            var tabs = state.AvailableTabs;
+            if (tabs.Count != _tabCount)
+            {
+                _tabCount = tabs.Count;
+                // The slots move when the tab count changes: place the highlight on the
+                // active tab at once instead of sliding from where the old slots were.
+                _tabSlide.Reset();
+            }
+
             int slot = 0;
-            while (SongSelectionNeonLayout.Tabs.Cells[slot].Tab != state.Tab)
+            while (slot < tabs.Count && tabs[slot] != state.Tab)
                 slot++;
+            if (slot == tabs.Count)
+                slot = 0;
             _tabSlide.Update(deltaTime, slot);
             _list.Update(state);
             _left.Update(state.Captions, state.PlaySpeed);
@@ -200,6 +217,7 @@ namespace DTXMania.Game.Lib.Stage.SongSelection
         /// <summary>The click target under a point of the 1280x720 screen, as last updated.
         /// The hidden hints (a system command on E or Delete) move "?" here too.</summary>
         public NeonClickTarget? HitTest(Point point) => SongSelectionNeonLayout.HitTest(
+            _state.AvailableTabs,
             point, _state.KeyboardHints, _state.Captions, _state.Tab == SongSelectionTab.AllSongs,
             _state.OverlayOpen, _footer.HasAuthorKey, _footer.HasDeleteKey);
 
@@ -235,34 +253,38 @@ namespace DTXMania.Game.Lib.Stage.SongSelection
         private void DrawTabs()
         {
             bool captions = _state.Captions;
-            var cells = SongSelectionNeonLayout.Tabs.Cells;
+            var tabs = _state.AvailableTabs;
+            int count = tabs.Count;
 
-            for (int i = 0; i < cells.Count; i++)
-                DrawTabArt(SongSelectionNeonLayout.Tabs.Slot(i), active: false);
+            for (int i = 0; i < count; i++)
+                DrawTabArt(SongSelectionNeonLayout.Tabs.Slot(i, count), active: false);
 
             if (_tabSlide.IsPlaced)
-                DrawTabArt(SongSelectionNeonLayout.Tabs.Highlight(_tabSlide.Position), active: true);
+                DrawTabArt(SongSelectionNeonLayout.Tabs.Highlight(_tabSlide.Position, count), active: true);
 
-            for (int i = 0; i < cells.Count; i++)
+            for (int i = 0; i < count; i++)
             {
-                bool active = cells[i].Tab == _state.Tab;
-                var slot = SongSelectionNeonLayout.Tabs.Slot(i);
+                var tab = tabs[i];
+                var cell = SongSelectionNeonLayout.Tabs.For(tab);
+                bool active = tab == _state.Tab;
+                var slot = SongSelectionNeonLayout.Tabs.Slot(i, count);
                 var (icon, _) = NeonIconCells.CenterIconText(
                     SongSelectionNeonLayout.Tabs.IconCenter(slot, captions),
                     SongSelectionNeonLayout.Tabs.IconSize(captions, active),
                     textWidth: 0f);
-                _canvas.Icon(cells[i].Icon, icon, Color.White);
+                _canvas.Icon(cell.Icon, icon, Color.White);
                 if (!captions)
                     continue;
 
+                var caption = _tabCaptions[tab];
                 var center = SongSelectionNeonLayout.Tabs.CaptionCenter(slot, active);
                 if (active)
                 {
-                    _canvas.Text(_tabCaptions[i], center + new Vector2(-1f, 0f), NeonPalette.TabGlow, NeonAlign.Center);
-                    _canvas.Text(_tabCaptions[i], center + new Vector2(1f, 0f), NeonPalette.TabGlow, NeonAlign.Center);
+                    _canvas.Text(caption, center + new Vector2(-1f, 0f), NeonPalette.TabGlow, NeonAlign.Center);
+                    _canvas.Text(caption, center + new Vector2(1f, 0f), NeonPalette.TabGlow, NeonAlign.Center);
                 }
                 _canvas.Text(
-                    _tabCaptions[i], center, active ? Color.White : NeonPalette.TabCaption, NeonAlign.Center);
+                    caption, center, active ? Color.White : NeonPalette.TabCaption, NeonAlign.Center);
             }
         }
 

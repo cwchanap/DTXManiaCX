@@ -5,6 +5,7 @@ using System.IO;
 using DTXMania.Game;
 using DTXMania.Game.Lib.Input;
 using DTXMania.Game.Lib.Song;
+using DTXMania.Game.Lib.Song.Online;
 using DTXMania.Game.Lib.Stage;
 using DTXMania.Game.Lib.Stage.SongSelection;
 using DTXMania.Game.Lib.Song.Components;
@@ -223,7 +224,8 @@ namespace DTXMania.Test.Stage
             BaseGame game,
             Func<Task<List<SongListNode>>>? loadRecentPlaysAsync = null,
             Func<Task<List<SongListNode>>>? loadBookmarkedNodesAsync = null,
-            Func<SongLibrary, int, bool, Task>? setBookmarkAsync = null)
+            Func<SongLibrary, int, bool, Task>? setBookmarkAsync = null,
+            Func<OnlineSongList?>? onlineListProvider = null)
         {
             var library = new SongLibrary(new SongDatabase(RegisterSongDatabasePath()));
             SetPrivateField(game, "_songLibrary", library);
@@ -240,7 +242,8 @@ namespace DTXMania.Test.Stage
                     loadRecentPlaysAsync,
                     loadBookmarkedNodesAsync,
                     setBookmarkAsync),
-                mouseStateProvider: ReleasedMouseState);
+                mouseStateProvider: ReleasedMouseState,
+                onlineListProvider: onlineListProvider);
             return (stage, tabs!);
         }
 

@@ -21,8 +21,9 @@ public sealed class GameTelemetrySnapshot
     public double? SelectedChartLevel { get; set; }
 
     /// <summary>
-    /// Chart author of the selected song, as set by the player; empty for a song without one
-    /// and null when no song is selected.
+    /// Chart author of the selected song, as set by the player or, for a song without a
+    /// setting, the online library list; empty for a song without one and null when no song
+    /// is selected.
     /// </summary>
     public string? SelectedChartAuthor { get; set; }
 
@@ -45,6 +46,10 @@ public sealed class GameTelemetrySnapshot
     public double? PreparedPreviewDurationMs { get; set; }
     /// <summary>Song select's preview image has finished loading for the selection.</summary>
     public bool? SelectedPreviewImageReady { get; set; }
+    /// <summary>Songs in the Latest songs tab, or null while the tab is not there.</summary>
+    public int? LatestSongCount { get; set; }
+    /// <summary>Whether the selected Latest songs row is downloaded; null outside that tab.</summary>
+    public bool? SelectedSongDownloaded { get; set; }
     /// <summary>Result-stage cue that actually started (its Play returned an instance).</summary>
     public string? ResultSoundPath { get; set; }
     /// <summary>Whether this run set a new record (null before the result model exists).</summary>

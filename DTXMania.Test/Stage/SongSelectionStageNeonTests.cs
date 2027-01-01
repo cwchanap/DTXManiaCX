@@ -15,6 +15,7 @@ using DTXMania.Game.Lib.Song;
 using DTXMania.Game.Lib.Song.Components;
 using DTXMania.Game.Lib.Song.Entities;
 using DTXMania.Game.Lib.Song.Filtering;
+using DTXMania.Game.Lib.Song.Online;
 using DTXMania.Game.Lib.Stage;
 using DTXMania.Game.Lib.Stage.Neon;
 using DTXMania.Game.Lib.Stage.SongSelection;
@@ -823,9 +824,512 @@ public sealed class SongSelectionStageNeonTests : IDisposable
         return screen;
     }
 
-    private static Point TabCentre(SongSelectionTab tab) => SongSelectionNeonLayout.Tabs
-        .Slot(SongSelectionNeonLayout.Tabs.Cells.Select(cell => cell.Tab).ToList().IndexOf(tab))
-        .Center;
+    #region Latest songs tab
+
+    private static OnlineSong OnlineSongAt(
+        string id, string title, long bytes = 99, int level = 99, double bpm = 0,
+        string author = "approvedtx", int day = 1, int chartCount = 1)
+    {
+        var charts = Enumerable.Range(0, chartCount)
+            .Select(index => new OnlineChart("CHART", level + index, bytes, new int[10]))
+            .ToArray();
+        return new OnlineSong(
+            id, title, "List Artist", author, new DateOnly(2026, 12, day), bpm, 120, bytes,
+            hasImage: false, hasPreview: false, charts);
+    }
+
+    private static OnlineSongList OnlineListOf(params OnlineSong[] songs) => new(songs);
+
+    [Fact]
+    public void SevenTabs_ShouldCycleByKeyPadAndClickInOrder()
+    {
+        var screen = new Screen(new NeonSkinMock(), neon: true);
+        _screens.Add(screen);
+        screen.OnlineList = OnlineListOf(OnlineSongAt("alpha", "List Alpha"));
+        screen.Activate();
+        var tabs = screen.AvailableTabs;
+        Assert.Equal(SongSelectionTabs.AllTabs, tabs);
+
+        // Key
+        foreach (var expected in new[]
+                 {
+                     SongSelectionTab.RecentPlays, SongSelectionTab.Bookmarks, SongSelectionTab.ByLevel,
+                     SongSelectionTab.ByArtist, SongSelectionTab.ByAuthor, SongSelectionTab.LatestSongs,
+                     SongSelectionTab.AllSongs
+                 })
+        {
+            screen.Press("Key.Tab");
+            Assert.Equal(expected, screen.Read().Tab);
+        }
+
+        // Pad (floor tom)
+        foreach (var expected in new[]
+                 {
+                     SongSelectionTab.RecentPlays, SongSelectionTab.Bookmarks, SongSelectionTab.ByLevel,
+                     SongSelectionTab.ByArtist, SongSelectionTab.ByAuthor, SongSelectionTab.LatestSongs
+                 })
+        {
+            screen.Press(Screen.Pad(7));
+            Assert.Equal(expected, screen.Read().Tab);
+        }
+
+        // Click each header slot, including the shifted ones.
+        foreach (var expected in new[]
+                 {
+                     SongSelectionTab.ByAuthor, SongSelectionTab.ByLevel, SongSelectionTab.Bookmarks,
+                     SongSelectionTab.RecentPlays, SongSelectionTab.AllSongs
+                 })
+        {
+            screen.Click(TabCentre(expected, tabs));
+            Assert.Equal(expected, screen.Read().Tab);
+        }
+        screen.Click(TabCentre(SongSelectionTab.LatestSongs, tabs));
+        Assert.Equal(SongSelectionTab.LatestSongs, screen.Read().Tab);
+    }
+
+    [Fact]
+    public void SixTabs_WithoutAList_ShouldCycleWithoutTheLatestTab()
+    {
+        var screen = Enter();
+        Assert.Equal(SongSelectionTabs.TabsWithoutLatestSongs, screen.AvailableTabs);
+
+        foreach (var expected in new[]
+                 {
+                     SongSelectionTab.RecentPlays, SongSelectionTab.Bookmarks, SongSelectionTab.ByLevel,
+                     SongSelectionTab.ByArtist, SongSelectionTab.ByAuthor, SongSelectionTab.AllSongs
+                 })
+        {
+            screen.Press("Key.Tab");
+            Assert.Equal(expected, screen.Read().Tab);
+        }
+
+        for (int index = 0; index < 6; index++)
+        {
+            screen.Press(Screen.Pad(7));
+            Assert.NotEqual(SongSelectionTab.LatestSongs, screen.Read().Tab);
+        }
+
+        Assert.Equal(SongSelectionTab.AllSongs, screen.Read().Tab);
+    }
+
+    [Fact]
+    public void OnlineList_AppearingWhileOpen_ShouldNotChangeTheActiveTab()
+    {
+        var screen = Enter();
+        screen.OnlineList = OnlineListOf(OnlineSongAt("alpha", "List Alpha"));
+
+        screen.Frame();
+
+        Assert.Equal(SongSelectionTabs.AllTabs, screen.AvailableTabs);
+        Assert.Equal(SongSelectionTab.AllSongs, screen.Read().Tab);
+        Assert.Equal(1, screen.LatestSongCount);
+        Assert.Null(screen.SelectedSongDownloaded);
+    }
+
+    [Fact]
+    public void OnlineList_DisappearingWhileTheLatestTabIsOpen_ShouldOpenAllSongsAtItsRememberedRowWithoutSound()
+    {
+        var screen = EnterWithLibrary();
+        screen.Select("Beta");
+        screen.OnlineList = OnlineListOf(
+            OnlineSongAt("alpha", "List Alpha", day: 1), OnlineSongAt("beta", "List Beta", day: 2));
+        screen.Frame();
+        var tabs = screen.AvailableTabs;
+        screen.Click(TabCentre(SongSelectionTab.LatestSongs, tabs));
+        Assert.Equal(SongSelectionTab.LatestSongs, screen.Read().Tab);
+        var sounds = screen.Read().CursorSounds;
+
+        screen.OnlineList = null;
+        screen.Frame();
+
+        Assert.Equal(SongSelectionTabs.TabsWithoutLatestSongs, screen.AvailableTabs);
+        Assert.Equal(SongSelectionTab.AllSongs, screen.Read().Tab);
+        Assert.Equal("Beta", screen.Selected!.Title);
+        Assert.Equal(sounds, screen.Read().CursorSounds);
+        Assert.Null(screen.LatestSongCount);
+    }
+
+    [Fact]
+    public void OnlineList_GoneWhileAway_ShouldOpenAllSongsAtItsRememberedRowAfterReenter()
+    {
+        var screen = EnterWithLibrary();
+        screen.Select("Beta");
+        screen.OnlineList = OnlineListOf(OnlineSongAt("alpha", "List Alpha"));
+        screen.Frame();
+        screen.Click(TabCentre(SongSelectionTab.LatestSongs, screen.AvailableTabs));
+        Assert.Equal(SongSelectionTab.LatestSongs, screen.Read().Tab);
+        var sounds = screen.Read().CursorSounds;
+
+        screen.OnlineList = null;
+        screen.Reenter();
+
+        Assert.Equal(SongSelectionTabs.TabsWithoutLatestSongs, screen.AvailableTabs);
+        Assert.Equal(SongSelectionTab.AllSongs, screen.Read().Tab);
+        Assert.Equal("Beta", screen.Selected!.Title);
+        Assert.Equal(sounds, screen.Read().CursorSounds);
+    }
+
+    [Fact]
+    public void OnlineList_ChangeShouldWaitWhileAnOverlayIsOpen()
+    {
+        var screen = Enter();
+        screen.Press(Screen.Pad(BassDrum));
+        screen.Press(Screen.Pad(BassDrum));
+        Assert.True(screen.Read().QuickSettings);
+
+        screen.OnlineList = OnlineListOf(OnlineSongAt("alpha", "List Alpha"));
+        screen.Frame();
+        Assert.Equal(SongSelectionTabs.TabsWithoutLatestSongs, screen.AvailableTabs);
+
+        screen.Field<QuickSettingsPopup>("_quickSettingsPopup")!.Close();
+        screen.Frame();
+        Assert.Equal(SongSelectionTabs.AllTabs, screen.AvailableTabs);
+    }
+
+    [Fact]
+    public void OnlineList_ChangeShouldWaitWhileAStageChangeIsRunning()
+    {
+        var screen = Enter();
+        screen.Stages.Setup(s => s.IsTransitioning).Returns(true);
+
+        screen.OnlineList = OnlineListOf(OnlineSongAt("alpha", "List Alpha"));
+        screen.Frame();
+        Assert.Equal(SongSelectionTabs.TabsWithoutLatestSongs, screen.AvailableTabs);
+
+        screen.Stages.Setup(s => s.IsTransitioning).Returns(false);
+        screen.Frame();
+        Assert.Equal(SongSelectionTabs.AllTabs, screen.AvailableTabs);
+    }
+
+    [Fact]
+    public void OnlineList_ChangeShouldWaitWhileTheListMoves()
+    {
+        var screen = EnterWithLibrary();
+        screen.OnlineList = OnlineListOf(OnlineSongAt("alpha", "List Alpha"));
+        screen.Frame();
+        Assert.Equal(SongSelectionTabs.AllTabs, screen.AvailableTabs);
+
+        screen.List.MoveNext();
+        screen.Frame();
+        Assert.True(screen.List.IsScrolling);
+
+        screen.OnlineList = null;
+        screen.Frame();
+        Assert.Equal(SongSelectionTabs.AllTabs, screen.AvailableTabs);
+
+        screen.Settle();
+        screen.Frame();
+        Assert.Equal(SongSelectionTabs.TabsWithoutLatestSongs, screen.AvailableTabs);
+    }
+
+    [Fact]
+    public void NeonHighlight_WhenTheTabCountChanges_ShouldStandOnTheActiveTabAtOnce()
+    {
+        var screen = Enter();
+        screen.Click(TabCentre(SongSelectionTab.RecentPlays));
+        Assert.Equal(SongSelectionTab.RecentPlays, screen.Read().Tab);
+
+        screen.OnlineList = OnlineListOf(OnlineSongAt("alpha", "List Alpha"));
+        screen.Frame();
+
+        var view = screen.Field<NeonSongSelectView>("_neonView")!;
+        var slide = GetPrivateField<TabSlide>(view, "_tabSlide")!;
+        Assert.True(slide.IsPlaced);
+        Assert.Equal(1f, slide.Position);
+        var highlight = SongSelectionNeonLayout.Tabs.Highlight(slide.Position, screen.AvailableTabs.Count);
+        Assert.Equal(
+            SongSelectionNeonLayout.Tabs.Slot(1, screen.AvailableTabs.Count),
+            highlight);
+    }
+
+    [Fact]
+    public void EmptyOnlineList_ShouldShowNoSongsYet_NoRandomAndNoSearch()
+    {
+        var screen = Enter();
+        screen.OnlineList = OnlineListOf();
+        screen.Frame();
+        screen.Go(SongSelectionTab.LatestSongs);
+        screen.Settle();
+
+        Assert.Empty(screen.Titles);
+        Assert.Equal("No songs yet", screen.ViewState.Message);
+        Assert.DoesNotContain(screen.Titles, title => title.Contains("Random", StringComparison.Ordinal));
+
+        screen.Press("Key.Back");
+        screen.Frame();
+        Assert.False(screen.Field<SongSearchFilterModal>("_searchFilterModal")!.IsOpen);
+    }
+
+    [Fact]
+    public void NotDownloadedRow_ShouldIgnoreConfirmBookmarkEAndDeleteAndMakeNoSound()
+    {
+        var screen = new Screen(new NeonSkinMock(), neon: true);
+        _screens.Add(screen);
+        screen.AddToLibrary(
+            Screen.Song("Alpha", 1), Screen.Song("Beta", 2), Screen.Song("Gamma", 3));
+        screen.OnlineList = OnlineListOf(
+            OnlineSongAt("fresh", "Fresh Song", bytes: 99, level: 99, day: 2),
+            OnlineSongAt("down", "Down Song", bytes: 0, level: 30, day: 1, author: "down-author"));
+        screen.Activate(withSongs: false);
+        screen.Go(SongSelectionTab.LatestSongs);
+        screen.Settle();
+        Assert.Equal("Fresh Song", screen.Selected!.Title);
+        Assert.False(screen.SelectedSongDownloaded);
+        Assert.Equal(2, screen.LatestSongCount);
+        Assert.Equal("approvedtx", screen.SelectedChartAuthor);
+        var before = screen.Read();
+
+        screen.Press("Key.Enter");
+        screen.Press(Screen.Pad(Ride));
+        screen.Click(SongSelectionNeonLayout.ConfirmBounds(keyboardHints: false).Center);
+        screen.Press("Key.B");
+        screen.Press("Key.E");
+        screen.Press("Key.Delete");
+
+        var after = screen.Read();
+        Assert.Equal(before, after);
+        Assert.Null(screen.ViewState.AuthorWindow);
+        Assert.Null(screen.Field<ConfirmPrompt>("_deletePrompt"));
+        Assert.False(screen.Selected!.DatabaseSong!.IsBookmarked);
+    }
+
+    [Fact]
+    public void DownloadedRow_ShouldBookmarkOpenAuthorAndStart()
+    {
+        var screen = new Screen(new NeonSkinMock(), neon: true);
+        _screens.Add(screen);
+        screen.AddToLibrary(
+            Screen.Song("Alpha", 1), Screen.Song("Beta", 2), Screen.Song("Gamma", 3));
+        screen.OnlineList = OnlineListOf(OnlineSongAt("down", "Down Song", bytes: 0, level: 30, author: "down-author"));
+        screen.Activate(withSongs: false);
+        screen.Go(SongSelectionTab.LatestSongs);
+        screen.Settle();
+        Assert.Equal("Alpha", screen.Selected!.Title);
+        Assert.True(screen.SelectedSongDownloaded);
+        Assert.Equal("down-author", screen.SelectedChartAuthor);
+
+        screen.Press("Key.B");
+        Assert.True(screen.Read().Bookmarked);
+
+        screen.Press("Key.E");
+        Assert.NotNull(screen.ViewState.AuthorWindow);
+        screen.Press("Key.Escape");
+        Assert.Null(screen.ViewState.AuthorWindow);
+
+        var changes = screen.Read().StageChanges;
+        screen.Press("Key.Enter");
+        Assert.Equal(changes + 1, screen.Read().StageChanges);
+        screen.Press(Screen.Pad(Ride));
+        Assert.Equal(changes + 2, screen.Read().StageChanges);
+        screen.Click(SongSelectionNeonLayout.ConfirmBounds(keyboardHints: false).Center);
+        Assert.Equal(changes + 3, screen.Read().StageChanges);
+    }
+
+    [Fact]
+    public void OnlineListAuthors_ShouldAppearInByAuthor_WithoutOpeningTheLatestTab()
+    {
+        var screen = new Screen(new NeonSkinMock(), neon: true);
+        _screens.Add(screen);
+        screen.AddToLibrary(
+            Screen.Song("Alpha", 1), Screen.Song("Beta", 2), Screen.Song("Gamma", 3));
+        screen.OnlineList = OnlineListOf(OnlineSongAt("down", "Down Song", bytes: 0, level: 30, author: "approvedtx"));
+        screen.Activate(withSongs: false);
+        screen.Frame();
+        Assert.Equal(SongSelectionTab.AllSongs, screen.Read().Tab);
+
+        screen.Go(SongSelectionTab.ByAuthor);
+        Assert.Contains("approvedtx", screen.Titles);
+        var folderIndex = Array.IndexOf(screen.Titles, "approvedtx");
+        screen.List.SelectedIndex = folderIndex;
+        screen.Press("Key.Enter");
+        Assert.Equal(new[] { "..", "Alpha", "Random Select" }, screen.Titles);
+        screen.Select("Alpha");
+        Assert.Equal("approvedtx", screen.SelectedChartAuthor);
+    }
+
+    [Fact]
+    public void OnlineList_AuthorsChangedWhileByAuthorIsInAFolder_ShouldKeepItsPlaceInTheNeighbourFolder()
+    {
+        var screen = new Screen(new NeonSkinMock(), neon: true);
+        _screens.Add(screen);
+        screen.AddToLibrary(Screen.Song("Alpha", 1));
+        screen.OnlineList = OnlineListOf(OnlineSongAt("down", "Down Song", bytes: 0, level: 30, author: "Alice"));
+        screen.Activate(withSongs: false);
+        screen.Go(SongSelectionTab.ByAuthor);
+        screen.Select("Alice");
+        screen.Press("Key.Enter");
+        Assert.Equal(new[] { "..", "Alpha", "Random Select" }, screen.Titles);
+        screen.Select("Alpha");
+
+        screen.OnlineList = OnlineListOf(OnlineSongAt("down", "Down Song", bytes: 0, level: 30, author: "Bob"));
+        screen.Frame();
+
+        Assert.Equal(SongSelectionTab.ByAuthor, screen.Read().Tab);
+        Assert.Equal(new[] { "Bob", "Random Select" }, screen.Titles);
+        Assert.Equal("Bob", screen.Selected!.Title);
+    }
+
+    [Fact]
+    public void OnlineList_AuthorsChangedWhileAnotherTabShows_ByAuthorShouldKeepItsPlaceOnNextUse()
+    {
+        var screen = new Screen(new NeonSkinMock(), neon: true);
+        _screens.Add(screen);
+        screen.AddToLibrary(Screen.Song("Alpha", 1));
+        screen.OnlineList = OnlineListOf(OnlineSongAt("down", "Down Song", bytes: 0, level: 30, author: "Alice"));
+        screen.Activate(withSongs: false);
+        screen.Go(SongSelectionTab.ByAuthor);
+        screen.Select("Alice");
+        screen.Press("Key.Enter");
+        screen.Select("Alpha");
+        screen.Go(SongSelectionTab.AllSongs);
+
+        screen.OnlineList = OnlineListOf(OnlineSongAt("down", "Down Song", bytes: 0, level: 30, author: "Bob"));
+        screen.Frame();
+        Assert.Equal(SongSelectionTab.AllSongs, screen.Read().Tab);
+        Assert.DoesNotContain("Bob", screen.Titles);
+
+        screen.Go(SongSelectionTab.ByAuthor);
+        Assert.Equal(new[] { "Bob", "Random Select" }, screen.Titles);
+        Assert.Equal("Bob", screen.Selected!.Title);
+    }
+
+    [Fact]
+    public void OnlineList_Disappearing_ShouldKeepTheStoredAuthorsForByAuthor()
+    {
+        var screen = new Screen(new NeonSkinMock(), neon: true);
+        _screens.Add(screen);
+        screen.AddToLibrary(Screen.Song("Alpha", 1));
+        screen.OnlineList = OnlineListOf(OnlineSongAt("down", "Down Song", bytes: 0, level: 30, author: "approvedtx"));
+        screen.Activate(withSongs: false);
+        Assert.NotEmpty(screen.Authors.Current.Online);
+
+        screen.OnlineList = null;
+        screen.Frame();
+        Assert.Equal(SongSelectionTabs.TabsWithoutLatestSongs, screen.AvailableTabs);
+        Assert.NotEmpty(screen.Authors.Current.Online);
+
+        screen.Reenter();
+        Assert.Equal(SongSelectionTabs.TabsWithoutLatestSongs, screen.AvailableTabs);
+        Assert.NotEmpty(screen.Authors.Current.Online);
+        screen.Go(SongSelectionTab.ByAuthor);
+        Assert.Contains("approvedtx", screen.Titles);
+    }
+
+    [Fact]
+    public void LocalSongAddedAndRemoved_ShouldChangeTheRowStateInPlaceAndKeepTheSelection()
+    {
+        var screen = new Screen(new NeonSkinMock(), neon: true);
+        _screens.Add(screen);
+        screen.AddToLibrary(Screen.Song("Alpha", 1));
+        screen.OnlineList = OnlineListOf(OnlineSongAt("fresh", "Fresh Song", bytes: 99, level: 99));
+        screen.Activate(withSongs: false);
+        screen.Go(SongSelectionTab.LatestSongs);
+        screen.Settle();
+        Assert.Equal("Fresh Song", screen.Selected!.Title);
+        Assert.False(screen.SelectedSongDownloaded);
+        Assert.Equal(1, screen.LatestSongCount);
+
+        var local = Screen.Song("Local Fresh", 4);
+        foreach (var chart in local.DatabaseSong!.Charts)
+        {
+            chart.FileSize = 99;
+            chart.DrumLevel = 99;
+        }
+        local.ExistingCharts = local.DatabaseSong.Charts.ToArray();
+        screen.AddToLibrary(local);
+        screen.RefreshLibrary();
+        screen.Frame();
+
+        Assert.Equal(SongSelectionTab.LatestSongs, screen.Read().Tab);
+        Assert.Equal("fresh", screen.Selected!.OnlineSong!.Id);
+        Assert.Equal("Local Fresh", screen.Selected.Title);
+        Assert.True(screen.SelectedSongDownloaded);
+        Assert.Equal(1, screen.LatestSongCount);
+
+        screen.RemoveFromLibrary("Local Fresh");
+        screen.RefreshLibrary();
+        screen.Frame();
+
+        Assert.Equal(SongSelectionTab.LatestSongs, screen.Read().Tab);
+        Assert.Equal("fresh", screen.Selected!.OnlineSong!.Id);
+        Assert.Equal("Fresh Song", screen.Selected.Title);
+        Assert.False(screen.SelectedSongDownloaded);
+    }
+
+    [Fact]
+    public void LatestSongs_RememberedRow_ShouldSurviveLeavingAndReentering()
+    {
+        var screen = new Screen(new NeonSkinMock(), neon: true);
+        _screens.Add(screen);
+        screen.AddToLibrary(Screen.Song("Alpha", 1));
+        screen.OnlineList = OnlineListOf(
+            OnlineSongAt("one", "One", day: 3), OnlineSongAt("two", "Two", day: 2),
+            OnlineSongAt("three", "Three", day: 1));
+        screen.Activate(withSongs: false);
+        screen.Go(SongSelectionTab.LatestSongs);
+        screen.Settle();
+        screen.Select("Two");
+
+        screen.Reenter();
+        screen.Settle();
+
+        Assert.Equal(SongSelectionTab.LatestSongs, screen.Read().Tab);
+        Assert.Equal("Two", screen.Selected!.Title);
+    }
+
+    [Fact]
+    public void LatestSongs_NewListWithSongsAbove_ShouldKeepTheSelectedSong()
+    {
+        var screen = new Screen(new NeonSkinMock(), neon: true);
+        _screens.Add(screen);
+        screen.AddToLibrary(Screen.Song("Alpha", 1));
+        screen.OnlineList = OnlineListOf(
+            OnlineSongAt("one", "One", day: 3), OnlineSongAt("two", "Two", day: 2),
+            OnlineSongAt("three", "Three", day: 1));
+        screen.Activate(withSongs: false);
+        screen.Go(SongSelectionTab.LatestSongs);
+        screen.Settle();
+        screen.Select("Two");
+
+        screen.OnlineList = OnlineListOf(
+            OnlineSongAt("zero", "Zero", day: 4), OnlineSongAt("one", "One", day: 3),
+            OnlineSongAt("two", "Two", day: 2), OnlineSongAt("three", "Three", day: 1));
+        screen.Frame();
+
+        Assert.Equal(SongSelectionTab.LatestSongs, screen.Read().Tab);
+        Assert.Equal("two", screen.Selected!.OnlineSong!.Id);
+        Assert.Equal(2, screen.List.SelectedIndex);
+    }
+
+    [Fact]
+    public void LatestSongs_SelectedSongRemovedFromTheList_ShouldSelectItsNeighbour()
+    {
+        var screen = new Screen(new NeonSkinMock(), neon: true);
+        _screens.Add(screen);
+        screen.AddToLibrary(Screen.Song("Alpha", 1));
+        screen.OnlineList = OnlineListOf(
+            OnlineSongAt("one", "One", day: 3), OnlineSongAt("two", "Two", day: 2),
+            OnlineSongAt("three", "Three", day: 1));
+        screen.Activate(withSongs: false);
+        screen.Go(SongSelectionTab.LatestSongs);
+        screen.Settle();
+        screen.Select("Two");
+
+        screen.OnlineList = OnlineListOf(
+            OnlineSongAt("one", "One", day: 3), OnlineSongAt("three", "Three", day: 1));
+        screen.Frame();
+
+        Assert.Equal(SongSelectionTab.LatestSongs, screen.Read().Tab);
+        Assert.Equal("three", screen.Selected!.OnlineSong!.Id);
+        Assert.Equal(1, screen.List.SelectedIndex);
+    }
+
+    #endregion
+
+    private static Point TabCentre(SongSelectionTab tab) => TabCentre(tab, SongSelectionTabs.TabsWithoutLatestSongs);
+
+    private static Point TabCentre(SongSelectionTab tab, IReadOnlyList<SongSelectionTab> tabs) =>
+        SongSelectionNeonLayout.Tabs.Slot(tabs.ToList().IndexOf(tab), tabs.Count).Center;
 
     private record struct ScreenState(
         SongSelectionTab Tab, string? Selected, int Difficulty, int Rows, bool Bookmarked,
@@ -838,6 +1342,8 @@ public sealed class SongSelectionStageNeonTests : IDisposable
         private readonly InputManager _input;
         private readonly SongLibrary _library;
         private readonly Mock<IStageManager> _stages = new();
+        private OnlineSongList? _onlineList;
+        private long _libraryVersion;
 
         public Screen(NeonSkinMock skin, bool neon)
         {
@@ -877,8 +1383,45 @@ public sealed class SongSelectionStageNeonTests : IDisposable
             game.Setup(g => g.GetTextInputSource()).Returns(Mock.Of<ITextInputSource>());
             game.Setup(g => g.CanPerformStageTransition()).Returns(true);
 
-            Stage = new HeadlessStage(game.Object, () => Task.FromResult(FlatRows)) { StageManager = _stages.Object };
+            Stage = new HeadlessStage(
+                game.Object, () => Task.FromResult(FlatRows), () => _onlineList)
+            { StageManager = _stages.Object };
             SetPrivateField(Stage, "_resourceManager", skin.Resources.Object);
+        }
+
+        /// <summary>The online library list the stage sees as Current; set it to switch answers.</summary>
+        public OnlineSongList? OnlineList
+        {
+            get => _onlineList;
+            set => _onlineList = value;
+        }
+
+        /// <summary>The tabs that are there now.</summary>
+        public IReadOnlyList<SongSelectionTab> AvailableTabs => ViewState.AvailableTabs;
+        public Mock<IStageManager> Stages => _stages;
+        public SongListDisplay List => Display;
+        public int? LatestSongCount => ReadTelemetry().LatestSongCount;
+        public bool? SelectedSongDownloaded => ReadTelemetry().SelectedSongDownloaded;
+        public string? SelectedChartAuthor => ReadTelemetry().SelectedChartAuthor;
+
+        public DTXMania.Game.Lib.GameTelemetrySnapshot ReadTelemetry()
+        {
+            var telemetry = new DTXMania.Game.Lib.GameTelemetrySnapshot();
+            Stage.PopulateTelemetry(telemetry);
+            return telemetry;
+        }
+
+        public void RefreshLibrary()
+        {
+            var roots = GetPrivateField<List<SongListNode>>(_library, "_rootSongs")!;
+            InvokePrivateMethod(Stage, "ReconcileLibrarySnapshot", new SongLibrarySnapshot(
+                ++_libraryVersion, roots.ToList(), new[] { SongFolder }, roots.Count, roots.Count));
+        }
+
+        public void RemoveFromLibrary(string title)
+        {
+            var roots = GetPrivateField<List<SongListNode>>(_library, "_rootSongs")!;
+            roots.RemoveAll(node => node.Title == title);
         }
 
         /// <summary>The folder of every song.</summary>
@@ -1016,6 +1559,12 @@ public sealed class SongSelectionStageNeonTests : IDisposable
             Frame();
         }
 
+        public void Go(SongSelectionTab tab)
+        {
+            InvokePrivateMethod(Stage, "SwitchToTab", tab);
+            Frame();
+        }
+
         public ScreenState Read()
         {
             var telemetry = new GameTelemetrySnapshot();
@@ -1068,12 +1617,16 @@ public sealed class SongSelectionStageNeonTests : IDisposable
 
         private sealed class HeadlessStage : SongSelectionStage
         {
-            public HeadlessStage(IStageGame game, Func<Task<List<SongListNode>>> loadFlatRows)
+            public HeadlessStage(
+                IStageGame game,
+                Func<Task<List<SongListNode>>> loadFlatRows,
+                Func<OnlineSongList?>? onlineListProvider = null)
                 : base(game, createPreviewInstance: null,
                     loadRecentPlaysAsync: loadFlatRows,
                     loadBookmarkedNodesAsync: loadFlatRows,
                     setBookmarkAsync: (_, _, _) => Task.CompletedTask,
-                    mouseStateProvider: () => TestMouseStates.At(0, 0, pressed: false))
+                    mouseStateProvider: () => TestMouseStates.At(0, 0, pressed: false),
+                    onlineListProvider: onlineListProvider)
             {
             }
 

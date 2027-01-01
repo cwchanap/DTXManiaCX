@@ -4,6 +4,7 @@ using System.Linq;
 using DTXMania.Game.Lib.Resources;
 using DTXMania.Game.Lib.Song;
 using DTXMania.Game.Lib.Stage.Neon;
+using DTXMania.Game.Lib.Stage.SongSelection;
 using DTXMania.Game.Lib.UI.Layout;
 using Microsoft.Xna.Framework;
 using Xunit;
@@ -87,7 +88,15 @@ namespace DTXMania.Test.UI
         [InlineData(5f, 1165)]
         public void TabHighlight_ShouldSlideBetweenTheSlots(float position, int left)
         {
-            Assert.Equal(new Rectangle(left, 0, 79, 74), Layout.Tabs.Highlight(position));
+            Assert.Equal(new Rectangle(left, 0, 79, 74), Layout.Tabs.Highlight(position, count: 6));
+        }
+
+        [Theory]
+        [InlineData(0f, 667)]
+        [InlineData(6f, 1165)]
+        public void TabHighlight_OfSevenTabs_ShouldSlideBetweenTheShiftedSlots(float position, int left)
+        {
+            Assert.Equal(new Rectangle(left, 0, 79, 74), Layout.Tabs.Highlight(position, count: 7));
         }
 
         [Theory]
@@ -96,6 +105,7 @@ namespace DTXMania.Test.UI
         public void HeaderControls_ShouldShowExactlyWhenTheyCanBeClicked(bool overlayOpen)
         {
             var targets = Layout.ClickTargets(
+                SongSelectionTabs.TabsWithoutLatestSongs,
                 keyboardHints: false, captions: false, allSongs: true, overlayOpen);
 
             Assert.Equal(
@@ -329,8 +339,9 @@ namespace DTXMania.Test.UI
         [Fact]
         public void TabSlots_ShouldHoldEveryTabAndEndAtTheRightEdge()
         {
-            var slots = Enumerable.Range(0, Layout.Tabs.Cells.Count)
-                .Select(index => Layout.Tabs.Slot(index))
+            var tabs = SongSelectionTabs.TabsWithoutLatestSongs;
+            var slots = Enumerable.Range(0, tabs.Count)
+                .Select(index => Layout.Tabs.Slot(index, tabs.Count))
                 .ToList();
 
             Assert.Equal(Enum.GetValues<SongSelectionTab>(), Layout.Tabs.Cells.Select(cell => cell.Tab));
@@ -357,7 +368,7 @@ namespace DTXMania.Test.UI
         [Fact]
         public void TabContent_ShouldPutTheCaptionUnderTheIconAlongTheSlant()
         {
-            var slot = Layout.Tabs.Slot(0);
+            var slot = Layout.Tabs.Slot(0, count: 6);
 
             Assert.Equal(new Vector2(slot.Center.X, 37), Layout.Tabs.IconCenter(slot, captions: false));
             var icon = Layout.Tabs.IconCenter(slot, captions: true);
@@ -374,6 +385,7 @@ namespace DTXMania.Test.UI
         [InlineData(SongSelectionTab.ByLevel, NeonIcon.Difficulty, "LEVEL", "BY LEVEL")]
         [InlineData(SongSelectionTab.ByArtist, NeonIcon.ByArtist, "ARTIST", "BY ARTIST")]
         [InlineData(SongSelectionTab.ByAuthor, NeonIcon.ByAuthor, "AUTHOR", "BY AUTHOR")]
+        [InlineData(SongSelectionTab.LatestSongs, NeonIcon.Cloud, "LATEST", "LATEST SONGS")]
         public void TabCell_ShouldHoldTheTabsOwnPictureAndWords(
             SongSelectionTab tab, object icon, string caption, string heading)
         {
@@ -396,9 +408,10 @@ namespace DTXMania.Test.UI
         [InlineData(true, true)]
         public void CardsRowsAndClickTargets_ShouldStayOnScreenWithoutOverlapping(bool keyboardHints, bool captions)
         {
+            var tabs = SongSelectionTabs.TabsWithoutLatestSongs;
             var rectangles = Layout.Cards.Resolve(5, 4)
                 .Concat(Layout.Rows.Resolve(0, 100, atRest: true).Select(row => row.Bounds))
-                .Concat(Layout.ClickTargets(keyboardHints, captions, allSongs: true, overlayOpen: false)
+                .Concat(Layout.ClickTargets(tabs, keyboardHints, captions, allSongs: true, overlayOpen: false)
                     .Select(target => target.Bounds));
 
             AssertDisjointOnScreen(rectangles);
@@ -409,30 +422,63 @@ namespace DTXMania.Test.UI
         [InlineData(true, true)]
         public void HitTest_AtEachTarget_ShouldReportIt(bool keyboardHints, bool captions)
         {
-            var targets = Layout.ClickTargets(keyboardHints, captions, allSongs: true, overlayOpen: false);
+            var tabs = SongSelectionTabs.TabsWithoutLatestSongs;
+            var targets = Layout.ClickTargets(tabs, keyboardHints, captions, allSongs: true, overlayOpen: false);
 
             Assert.All(targets, target => Assert.Equal(
-                target, Layout.HitTest(target.Bounds.Center, keyboardHints, captions, allSongs: true, overlayOpen: false)));
-            var tabs = targets.Where(target => target.Kind == NeonTargetKind.Tab).ToList();
-            Assert.Equal(Layout.Tabs.Cells.Select(cell => cell.Tab), tabs.Select(target => target.Tab));
+                target, Layout.HitTest(tabs, target.Bounds.Center, keyboardHints, captions, allSongs: true, overlayOpen: false)));
+            var tabTargets = targets.Where(target => target.Kind == NeonTargetKind.Tab).ToList();
+            Assert.Equal(tabs, tabTargets.Select(target => target.Tab));
             Assert.Equal(
-                Enumerable.Range(0, tabs.Count).Select(index => Layout.Tabs.Slot(index)),
-                tabs.Select(target => target.Bounds));
+                Enumerable.Range(0, tabTargets.Count).Select(index => Layout.Tabs.Slot(index, tabs.Count)),
+                tabTargets.Select(target => target.Bounds));
             Assert.Equal(
-                new[] { NeonTargetKind.DrumHints, NeonTargetKind.KeyboardHints, NeonTargetKind.Search, NeonTargetKind.Help },
+                new[] { NeonTargetKind.DrumHints, NeonTargetKind.KeyboardHints, NeonTargetKind.Search, NeonTargetKind.Confirm, NeonTargetKind.Help },
                 targets.Where(target => target.Kind != NeonTargetKind.Tab).Select(target => target.Kind));
-            Assert.Null(Layout.HitTest(new Point(5, 300), keyboardHints, captions, allSongs: true, overlayOpen: false));
+            Assert.Null(Layout.HitTest(tabs, new Point(5, 300), keyboardHints, captions, allSongs: true, overlayOpen: false));
+        }
+
+        [Fact]
+        public void ClickTargets_OfSevenTabs_ShouldHitOnlyTheDrawnSlots()
+        {
+            var tabs = SongSelectionTabs.AllTabs;
+            var targets = Layout.ClickTargets(tabs, keyboardHints: false, captions: false, allSongs: true, overlayOpen: false);
+            var tabTargets = targets.Where(target => target.Kind == NeonTargetKind.Tab).ToList();
+
+            Assert.Equal(tabs, tabTargets.Select(target => target.Tab));
+            Assert.Equal(
+                Enumerable.Range(0, 7).Select(index => Layout.Tabs.Slot(index, 7)),
+                tabTargets.Select(target => target.Bounds));
+            Assert.Equal(
+                SongSelectionTab.LatestSongs,
+                Layout.HitTest(tabs, tabTargets[^1].Bounds.Center, false, false, true, false)!.Value.Tab);
+        }
+
+        [Fact]
+        public void ClickTargets_OfSixTabs_ShouldHaveNoTargetForTheHiddenLatestTab()
+        {
+            var tabs = SongSelectionTabs.TabsWithoutLatestSongs;
+            var targets = Layout.ClickTargets(tabs, keyboardHints: false, captions: false, allSongs: true, overlayOpen: false);
+            var tabTargets = targets.Where(target => target.Kind == NeonTargetKind.Tab).ToList();
+
+            Assert.Equal(6, tabTargets.Count);
+            Assert.Equal(tabs, tabTargets.Select(target => target.Tab));
+            Assert.DoesNotContain(tabTargets, target => target.Tab == SongSelectionTab.LatestSongs);
+            Assert.Equal(
+                Enumerable.Range(0, 6).Select(index => Layout.Tabs.Slot(index, 6)),
+                tabTargets.Select(target => target.Bounds));
         }
 
         [Fact]
         public void ClickTargets_UnderAnOverlay_ShouldBeNone()
         {
+            var tabs = SongSelectionTabs.TabsWithoutLatestSongs;
             var help = Layout.Help.Ring(keyboardHints: false, captions: false, allSongs: true).Center;
 
-            Assert.Empty(Layout.ClickTargets(keyboardHints: false, captions: false, allSongs: true, overlayOpen: true));
+            Assert.Empty(Layout.ClickTargets(tabs, keyboardHints: false, captions: false, allSongs: true, overlayOpen: true));
             Assert.Null(Layout.HitTest(
-                Layout.ListHeader.SearchIcon.Center, false, false, allSongs: true, overlayOpen: true));
-            Assert.Null(Layout.HitTest(help, false, false, allSongs: true, overlayOpen: true));
+                tabs, Layout.ListHeader.SearchIcon.Center, false, false, allSongs: true, overlayOpen: true));
+            Assert.Null(Layout.HitTest(tabs, help, false, false, allSongs: true, overlayOpen: true));
         }
 
         [Theory]
@@ -458,7 +504,8 @@ namespace DTXMania.Test.UI
             bool captions, bool allSongs, bool hasAuthorKey, bool hasDeleteKey, int left)
         {
             var help = Assert.Single(
-                Layout.ClickTargets(keyboardHints: true, captions, allSongs, overlayOpen: false,
+                Layout.ClickTargets(SongSelectionTabs.TabsWithoutLatestSongs,
+                    keyboardHints: true, captions, allSongs, overlayOpen: false,
                     hasAuthorKey, hasDeleteKey),
                 target => target.Kind == NeonTargetKind.Help);
 
@@ -483,7 +530,8 @@ namespace DTXMania.Test.UI
         [Fact]
         public void ClickTargets_OutsideAllSongs_ShouldDropSearch()
         {
-            var targets = Layout.ClickTargets(keyboardHints: false, captions: false, allSongs: false, overlayOpen: false);
+            var targets = Layout.ClickTargets(SongSelectionTabs.TabsWithoutLatestSongs,
+                keyboardHints: false, captions: false, allSongs: false, overlayOpen: false);
 
             Assert.DoesNotContain(targets, target => target.Kind == NeonTargetKind.Search);
         }
