@@ -63,7 +63,9 @@ The last rule looks at the disk, not only at the library. The library does not k
 
 **Same rules as the scanner.** The class takes the active roots and the bundled songs folder from the library, and uses what the scanner and the library already have: `FindContainingRoot`, `SongAuthors.ChartFilesOf`, `FindOwningSetDefDirectory` and `DTXChartParser.IsSupportedFile`, which also knows the Guitar Pro and MusicXML files.
 
-**Only what was confirmed.** The plan is a fixed list of files and folders, made when the prompt opens. Before the first file goes, and with the scan's slot held, it is made again and compared. If anything is different, such as a new chart or a folder that is now a link, nothing is deleted. The error box says so, and the player can press Delete again to see the new facts. Only files and folders on the list are removed, and a folder only once it is empty.
+**The scanned song, not a replacement at its path.** A chart file present at its scanned path must still have the scanned size and write time before Delete is offered. If it does not, the row can be a moved-away song whose path another chart reused; deletion is declined until a rescan. This uses the scanner's own fingerprint comparison, including its timezone-tolerant write-time reading.
+
+**Only what was confirmed.** The plan is a fixed list of files and folders, made when the prompt opens. Before the first file goes, and with the scan's slot held, it is made again and compared. If anything is different, such as a new chart or a folder that is now a link, nothing is deleted. The error box says so. Delete is offered again only while the row still matches the scan; a fingerprint mismatch needs a rescan before the path's new owner is known. Only files and folders on the list are removed, and a folder only once it is empty.
 
 **Order.** Other files go first, then the `set.def` and the chart files, the folder last. The first file that cannot be deleted ends it. So a song that was only partly deleted normally keeps its charts, stays in the list and can be deleted again.
 

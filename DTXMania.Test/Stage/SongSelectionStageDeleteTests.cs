@@ -2219,6 +2219,32 @@ public sealed class SongSelectionStageDeleteTests : IDisposable
     }
 
     [Fact]
+    public async Task ReplacementAfterFilesChanged_ShouldNotBeAcceptedOnRetry()
+    {
+        var chart = P("Solo", "basic.dtx");
+        WriteChart("SongA", "500", chart);
+        WriteChart("SongB", "500", P("Other", "b.dtx"));
+        using var library = await ScannedLibraryAsync();
+        using var screen = new Screen(library);
+
+        screen.OpenDeletePrompt("SongA");
+        File.WriteAllText(chart, "#TITLE: Replacement\n#ARTIST: Someone else\n#BPM: 120\n#DLEVEL: 500\nlonger body");
+        screen.ConfirmDelete();
+        screen.WaitForDeleteTakenIn();
+        Assert.NotNull(screen.ErrorBox);
+        Assert.Equal(SongDeletePrompt.FilesChangedText, screen.ErrorBox!.Message);
+        screen.Tap(Keys.Enter); // close the error box
+
+        // The database still carries SongA's scanned fingerprint. A retry must decline
+        // the replacement instead of treating it as the new baseline under SongA's title.
+        screen.Select("SongA");
+        screen.Tap(Keys.Delete);
+
+        Assert.Null(screen.DeletePrompt);
+        Assert.True(File.Exists(chart));
+    }
+
+    [Fact]
     public async Task AFailedDelete_WithAFailedRebuild_ShouldSayNothingAboutDeletion()
     {
         WriteChart("SongA", "500", "Solo", "a.dtx");

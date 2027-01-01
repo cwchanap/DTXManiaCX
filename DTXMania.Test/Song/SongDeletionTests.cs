@@ -144,6 +144,79 @@ public sealed class SongDeletionTests : IDisposable
     }
 
     [Fact]
+    public void ReplacementChartWithADifferentSize_ShouldNotOfferDeletion()
+    {
+        Dir("Solo");
+        var chart = P("Solo", "basic.dtx");
+        Write(chart, "first version of the chart");
+        var song = Song(chart);
+
+        Write(chart, "a different replacement chart with more bytes");
+
+        Assert.Null(Deletion().CreatePlan(song));
+        Assert.True(File.Exists(chart));
+    }
+
+    [Fact]
+    public void ReplacementChartWithTheSameSizeAndADifferentWriteTime_ShouldNotOfferDeletion()
+    {
+        Dir("Solo");
+        var chart = P("Solo", "basic.dtx");
+        Write(chart, "first");
+        var song = Song(chart);
+
+        Write(chart, "other");
+        File.SetLastWriteTime(chart, File.GetLastWriteTime(chart).AddMinutes(1));
+
+        Assert.Null(Deletion().CreatePlan(song));
+        Assert.True(File.Exists(chart));
+    }
+
+    [Fact]
+    public void ReplacementChartInASharedFolder_ShouldNotOfferChartOnlyDeletion()
+    {
+        Dir("Mix");
+        var chart = P("Mix", "basic.dtx");
+        Write(chart, "first version of the chart");
+        WriteDtx(P("Mix", "other.dtx"), "Other");
+        var song = Song(chart);
+
+        Write(chart, "a different replacement chart with more bytes");
+
+        Assert.Null(Deletion().CreatePlan(song));
+        Assert.True(File.Exists(chart));
+        Assert.True(File.Exists(P("Mix", "other.dtx")));
+    }
+
+    [Fact]
+    public void DirectoryAtTheChartPath_ShouldNotOfferDeletion()
+    {
+        Dir("Solo");
+        var chart = P("Solo", "basic.dtx");
+        WriteDtx(chart);
+        var song = Song(chart);
+
+        File.Delete(chart);
+        Directory.CreateDirectory(chart);
+
+        Assert.Null(Deletion().CreatePlan(song));
+        Assert.True(Directory.Exists(chart));
+    }
+
+    [Fact]
+    public void ChartWithoutAScannedFingerprint_ShouldNotOfferDeletion()
+    {
+        Dir("Solo");
+        var chart = P("Solo", "basic.dtx");
+        WriteDtx(chart);
+        var song = Song(chart);
+        song.DatabaseSong!.Charts.First().FileSize = 0;
+
+        Assert.Null(Deletion().CreatePlan(song));
+        Assert.True(File.Exists(chart));
+    }
+
+    [Fact]
     public async Task TwoSongsInOneFolder_ShouldDeleteOnlyTheChartsOfOne()
     {
         Dir("Both");
@@ -1325,7 +1398,16 @@ public sealed class SongDeletionTests : IDisposable
         {
             Title = "Song",
             Artist = "Artist",
-            Charts = chartPaths.Select(path => new SongChart { FilePath = path }).ToList(),
+            Charts = chartPaths.Select(path =>
+            {
+                var file = new FileInfo(path);
+                return new SongChart
+                {
+                    FilePath = path,
+                    FileSize = file.Exists ? file.Length : 0,
+                    LastModified = file.Exists ? file.LastWriteTime : default,
+                };
+            }).ToList(),
         },
     };
 

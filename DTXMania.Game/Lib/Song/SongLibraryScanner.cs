@@ -1787,7 +1787,7 @@ namespace DTXMania.Game.Lib.Song
         /// instant (e.g. a chart indexed at UTC+13:45 and read at UTC−8).
         /// A difference no real zone explains is a different file's mtime.
         /// </summary>
-        private bool IsFingerprintTimestamp(
+        internal static bool IsFingerprintTimestamp(
             FileInfo candidateInfo,
             DateTime storedReading)
         {
