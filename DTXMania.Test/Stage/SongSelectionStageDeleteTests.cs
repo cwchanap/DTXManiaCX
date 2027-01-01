@@ -225,7 +225,8 @@ public sealed class SongSelectionStageDeleteTests : IDisposable
             Func<ISound?, ISoundInstance?>? createPreviewInstance = null,
             Func<int, int>? randomCandidateIndex = null,
             RecordingLoggerFactory? loggerFactory = null,
-            Func<string, int, IFont?>? fontResolver = null)
+            Func<string, int, IFont?>? fontResolver = null,
+            IBackgroundAssetLoader? assetLoader = null)
         {
             Library = library;
             var keyboard = new ScriptedKeyboardStateProvider();
@@ -252,7 +253,7 @@ public sealed class SongSelectionStageDeleteTests : IDisposable
             SongSelectionTabs? tabs = null;
             SongSelectionLibraryIntake? intake = null;
             SongSelectionStage? stageLocal = null;
-            var loader = new ResourceManagerAssetLoader(() => stageLocal == null
+            var loader = assetLoader ?? new ResourceManagerAssetLoader(() => stageLocal == null
                 ? null
                 : GetPrivateField<IResourceManager>(stageLocal, "_resourceManager"));
             stageLocal = new HeadlessSongSelectionStage(
@@ -317,9 +318,6 @@ public sealed class SongSelectionStageDeleteTests : IDisposable
                 return snapshot;
             }
         }
-
-        public SongSelectionPreviewController Preview =>
-            GetPrivateField<SongSelectionPreviewController>(Stage, "_previewController")!;
 
         /// <summary>What the delete prompt was opened with.</summary>
         public SongDeletionPlan? DeletePlan => GetPrivateField<SongDeletionPlan>(Stage, "_deletePromptPlan");
@@ -576,6 +574,39 @@ public sealed class SongSelectionStageDeleteTests : IDisposable
         ISound? outSound = sound.Object;
         resourceManager.Setup(x => x.TryLoadSound(It.IsAny<string>(), out outSound)).Returns(true);
         return instance;
+    }
+
+    /// <summary>
+    /// The constructor-owned preview seams for stage tests: the asset loader records
+    /// ordinary preview requests for the test to complete, and every created playback
+    /// instance is an observable collaborator instead of the stage's private controller.
+    /// </summary>
+    private sealed class PreviewProbe
+    {
+        public FakeBackgroundAssetLoader Loader { get; } = new();
+        public List<Mock<ISoundInstance>> Instances { get; } = new();
+
+        public ISoundInstance? CreateInstance(ISound? sound)
+        {
+            var instance = new Mock<ISoundInstance>();
+            instance.SetupGet(x => x.State).Returns(SoundState.Playing);
+            Instances.Add(instance);
+            return instance.Object;
+        }
+
+        public Mock<ISound> NewSound()
+        {
+            var sound = new Mock<ISound>();
+            sound.SetupGet(x => x.Duration).Returns(TimeSpan.FromSeconds(1));
+            return sound;
+        }
+
+        public Mock<ISound> CompleteSound(int requestIndex)
+        {
+            var sound = NewSound();
+            Assert.True(Loader.SoundRequests[requestIndex].Complete(sound.Object));
+            return sound;
+        }
     }
 
     // ---------- Opening: the six tabs, a filtered list, level-folder counts ----------
@@ -951,19 +982,24 @@ public sealed class SongSelectionStageDeleteTests : IDisposable
         WriteDtx("SongA", "500", preview: "preview.wav", "Solo", "a.dtx");
         WriteChart("SongB", "500", "Other", "b.dtx");
         using var library = await ScannedLibraryAsync();
-        var screen = new Screen(library);
-        var instance = StubPreviewSounds(screen.ResourceManager);
+        var probe = new PreviewProbe();
+        var screen = new Screen(library,
+            createPreviewInstance: probe.CreateInstance,
+            assetLoader: probe.Loader);
+        var activatedRequests = probe.Loader.SoundRequests.Count;
         screen.Select("SongB");
         screen.Select("SongA");
-        screen.Settle();
-        Assert.True(screen.Preview.HasLoadedSound);
+        screen.WaitFor(() => probe.Loader.SoundRequests.Count > activatedRequests);
+        var sound = probe.CompleteSound(probe.Loader.SoundRequests.Count - 1);
+        var instance = Assert.Single(probe.Instances);
         instance.Verify(x => x.Play(), Times.Once);
 
         screen.Tap(Keys.Delete);
         screen.ConfirmDelete();
 
         instance.Verify(x => x.Stop(), Times.Once);
-        Assert.False(screen.Preview.HasLoadedSound);
+        instance.Verify(x => x.Dispose(), Times.Once);
+        sound.Verify(x => x.RemoveReference(), Times.Once);
         screen.WaitForDeleteTakenIn();
     }
 
@@ -973,21 +1009,25 @@ public sealed class SongSelectionStageDeleteTests : IDisposable
         WriteDtx("SongA", "500", preview: "preview.wav", "Solo", "a.dtx");
         WriteChart("SongB", "500", "Other", "b.dtx");
         using var library = await ScannedLibraryAsync();
-        var screen = new Screen(library);
-        var instance = StubPreviewSounds(screen.ResourceManager);
-        // Select and confirm before the rest wait elapses, so the load is still pending.
+        var probe = new PreviewProbe();
+        var screen = new Screen(library,
+            createPreviewInstance: probe.CreateInstance,
+            assetLoader: probe.Loader);
+        var activatedRequests = probe.Loader.SoundRequests.Count;
+        // Let the ordinary rest wait submit the decode, then confirm while it is in flight.
         screen.Select("SongB");
         screen.Select("SongA");
-        Assert.True(screen.Preview.IsWaitingForRest);
+        screen.WaitFor(() => probe.Loader.SoundRequests.Count > activatedRequests);
+        var requestIndex = probe.Loader.SoundRequests.Count - 1;
         screen.Tap(Keys.Delete);
         screen.ConfirmDelete();
 
-        Assert.False(screen.Preview.IsWaitingForRest);
+        Assert.False(probe.Loader.SoundRequests[requestIndex].Complete(probe.NewSound().Object));
         for (int frame = 0; frame < 120; frame++)
             screen.Frame();
 
-        Assert.False(screen.Preview.HasLoadedSound);
-        instance.Verify(x => x.Play(), Times.Never);
+        Assert.Equal(requestIndex + 1, probe.Loader.SoundRequests.Count);
+        Assert.Empty(probe.Instances);
         screen.WaitForDeleteTakenIn();
     }
 
@@ -1025,11 +1065,15 @@ public sealed class SongSelectionStageDeleteTests : IDisposable
         var (create, entered, release) = GatedDeletion("a.dtx");
         using var library = await ScannedLibraryAsync(createSongDeletion: create);
         // Random candidates walk the list in order: [SongA, SongB] — always SongA.
-        var screen = new Screen(library, randomCandidateIndex: _ => 0);
-        StubPreviewSounds(screen.ResourceManager);
+        var probe = new PreviewProbe();
+        var screen = new Screen(library,
+            randomCandidateIndex: _ => 0,
+            createPreviewInstance: probe.CreateInstance,
+            assetLoader: probe.Loader);
         screen.OpenDeletePrompt("SongA");
         screen.ConfirmDelete();
         await entered.Task.WaitAsync(TimeSpan.FromSeconds(10));
+        var requestsBeforeBlockedSelection = probe.Loader.SoundRequests.Count;
 
         // Enter does not start it, Random does not start it, and its preview does not load.
         screen.Select("SongA");
@@ -1043,7 +1087,7 @@ public sealed class SongSelectionStageDeleteTests : IDisposable
         screen.Settle();
         screen.Select("SongA");
         screen.Settle();
-        Assert.False(screen.Preview.IsWaitingForRest);
+        Assert.Equal(requestsBeforeBlockedSelection, probe.Loader.SoundRequests.Count);
 
         // Other songs start as usual.
         screen.Select("SongB");
@@ -1111,12 +1155,15 @@ public sealed class SongSelectionStageDeleteTests : IDisposable
     public async Task TheListCouldNotBeRefreshed_TheSongCannotStartOrPreviewUntilANewLibraryArrives()
     {
         WriteDtx("SongA", "500", preview: "preview.wav", "Solo", "a.dtx");
-        WriteChart("SongB", "500", "Other", "b.dtx");
+        WriteDtx("SongB", "500", preview: "preview.wav", "Other", "b.dtx");
         using var library = await ScannedLibraryAsync(
             prepareHierarchyFromDatabaseOnceAsync: _ => Task.FromResult<SongDatabaseHierarchy?>(null));
         // Random candidates walk the list in order: [SongA, SongB] — always SongB.
-        var screen = new Screen(library, randomCandidateIndex: count => count - 1);
-        StubPreviewSounds(screen.ResourceManager);
+        var probe = new PreviewProbe();
+        var screen = new Screen(library,
+            randomCandidateIndex: count => count - 1,
+            createPreviewInstance: probe.CreateInstance,
+            assetLoader: probe.Loader);
         screen.OpenDeletePrompt("SongB");
         screen.ConfirmDelete();
         screen.WaitForDeleteTakenIn();
@@ -1132,11 +1179,16 @@ public sealed class SongSelectionStageDeleteTests : IDisposable
         screen.Tap(Keys.Enter); // close the error box
         Assert.Null(screen.ErrorBox);
 
+        // Move to the unrestricted song first so selecting the blocked one is a real
+        // selection change; it must not submit another ordinary preview request.
+        screen.Select("SongA");
+        screen.Settle();
+        var requestsBeforeBlockedSelection = probe.Loader.SoundRequests.Count;
         screen.Select("SongB");
         screen.Tap(Keys.Enter);
         Assert.False(screen.StartedAnyPlay);
         screen.Settle();
-        Assert.False(screen.Preview.IsWaitingForRest);
+        Assert.Equal(requestsBeforeBlockedSelection, probe.Loader.SoundRequests.Count);
         screen.Select("Random Select"); // the gate's song is picked
         screen.Tap(Keys.Enter);
         Assert.False(screen.StartedAnyPlay);
@@ -1871,27 +1923,32 @@ public sealed class SongSelectionStageDeleteTests : IDisposable
     public async Task FailedDelete_WhenTheSongStaysSelected_ShouldRearmTheOrdinaryPreview()
     {
         WriteDtx("SongA", "500", preview: "preview.wav", "Solo", "a.dtx");
+        WriteChart("SongB", "500", "Other", "b.dtx");
         File.WriteAllBytes(P("Solo", "preview.wav"), Array.Empty<byte>());
-        using var library = await ScannedLibraryAsync();
-        var screen = new Screen(library);
-        StubPreviewSounds(screen.ResourceManager);
+        using var library = await ScannedLibraryAsync(createSongDeletion: roots => new SongDeletion(
+            roots, null,
+            deleteFile: _ => throw new InvalidOperationException("still playing")));
+        var probe = new PreviewProbe();
+        var screen = new Screen(library,
+            createPreviewInstance: probe.CreateInstance,
+            assetLoader: probe.Loader);
+        var activatedRequests = probe.Loader.SoundRequests.Count;
+        screen.Select("SongB");
         screen.Select("SongA");
-        screen.Settle();
-        var identity = SongSelectionCursorRule.StableIdentity(screen.Selected);
-        screen.Preview.Stop();
+        screen.WaitFor(() => probe.Loader.SoundRequests.Count > activatedRequests);
+        var firstRequestIndex = probe.Loader.SoundRequests.Count - 1;
+        probe.CompleteSound(firstRequestIndex);
+        var firstInstance = Assert.Single(probe.Instances);
+        firstInstance.Verify(x => x.Play(), Times.Once);
 
-        HarvestDelete(
-            screen,
-            identity,
-            songId: null,
-            new SongLibraryDeleteResult(
-                SongLibraryDeleteStatus.Executed,
-                SongDeletionOutcome.Failed,
-                FileName: P("Solo", "a.dtx"),
-                ListRefreshed: true,
-                HierarchyVersionBeforeRebuild: 0));
+        screen.Tap(Keys.Delete);
+        screen.ConfirmDelete();
 
-        Assert.True(screen.Preview.IsWaitingForRest);
+        firstInstance.Verify(x => x.Stop(), Times.Once);
+        screen.WaitFor(() => probe.Loader.SoundRequests.Count > firstRequestIndex + 1);
+        probe.CompleteSound(probe.Loader.SoundRequests.Count - 1);
+        Assert.Equal(2, probe.Instances.Count);
+        probe.Instances[1].Verify(x => x.Play(), Times.Once);
     }
 
     [Fact]
@@ -1902,10 +1959,17 @@ public sealed class SongSelectionStageDeleteTests : IDisposable
         File.WriteAllBytes(P("Solo", "preview.wav"), Array.Empty<byte>());
         File.WriteAllBytes(P("Other", "preview.wav"), Array.Empty<byte>());
         using var library = await ScannedLibraryAsync();
-        var screen = new Screen(library);
-        StubPreviewSounds(screen.ResourceManager);
+        var probe = new PreviewProbe();
+        var screen = new Screen(library,
+            createPreviewInstance: probe.CreateInstance,
+            assetLoader: probe.Loader);
+        var activatedRequests = probe.Loader.SoundRequests.Count;
         screen.Select("SongB");
-        screen.WaitFor(() => screen.Preview.HasLoadedSound);
+        screen.WaitFor(() => probe.Loader.SoundRequests.Count > activatedRequests);
+        probe.CompleteSound(probe.Loader.SoundRequests.Count - 1);
+        var instance = Assert.Single(probe.Instances);
+        instance.Verify(x => x.Play(), Times.Once);
+        var requestCount = probe.Loader.SoundRequests.Count;
         var deletedIdentity = SongSelectionCursorRule.StableIdentity(screen.Display.CurrentList.Single(row => row?.Title == "SongA"));
 
         HarvestDelete(
@@ -1919,8 +1983,11 @@ public sealed class SongSelectionStageDeleteTests : IDisposable
                 ListRefreshed: true,
                 HierarchyVersionBeforeRebuild: 0));
 
-        Assert.True(screen.Preview.HasLoadedSound);
-        Assert.False(screen.Preview.IsWaitingForRest);
+        Assert.Equal(requestCount, probe.Loader.SoundRequests.Count);
+        var onlyInstance = Assert.Single(probe.Instances);
+        onlyInstance.Verify(x => x.Play(), Times.Once);
+        onlyInstance.Verify(x => x.Stop(), Times.Never);
+        onlyInstance.Verify(x => x.Dispose(), Times.Never);
     }
 
     // ---------- Final review fixes (part B) ----------
