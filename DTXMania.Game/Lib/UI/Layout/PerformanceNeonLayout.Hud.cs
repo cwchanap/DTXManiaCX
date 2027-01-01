@@ -232,7 +232,7 @@ namespace DTXMania.Game.Lib.UI.Layout
 
         /// <summary>The colour a word is written in when its picture is lost.</summary>
         public static Color WordColour(JudgementType judgement) =>
-            judgement == JudgementType.Perfect ? Color.White : NeonPalette.ResultJudgement(judgement);
+            NeonPalette.ResultJudgement(judgement);
 
         private static Vector2 WordCentre(int lane) => new(
             Geometry.CentreX(lane), PerformanceUILayout.SpriteJudgementTextAssets.GetLaneTextCenterY(lane));

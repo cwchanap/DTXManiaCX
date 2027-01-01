@@ -38,6 +38,8 @@ namespace DTXMania.Game.Lib.Song.Import
         /// <summary>Drum level given to every imported chart (tabs carry none).</summary>
         internal const int ImportedDrumLevel = 50;
 
+        private static readonly object _settingsLock = new();
+
         private const int BpmChannel = 0x08;
 
         /// <summary>DTXChartParser reads three decimal bar digits, so bars 000-999.</summary>
@@ -100,7 +102,7 @@ namespace DTXMania.Game.Lib.Song.Import
         /// </exception>
         public static string ConvertToDtx(byte[] data, string fallbackTitle)
         {
-            var settings = new Settings();
+            var settings = CreateSettings();
             var score = ScoreLoader.LoadScoreFromBytes(data, settings);
 
             var drumTrack = score.Tracks.FirstOrDefault(t => t.Staves.Any(s => s.IsPercussion))
@@ -194,6 +196,16 @@ namespace DTXMania.Game.Lib.Song.Import
             }
 
             return dtx.ToString();
+        }
+
+        /// <summary>
+        /// The first <see cref="Settings"/> fills a table that AlphaTab shares between
+        /// threads without a lock, so two tabs read at once could both fail.
+        /// </summary>
+        private static Settings CreateSettings()
+        {
+            lock (_settingsLock)
+                return new Settings();
         }
 
         private static MidiFile GenerateMidi(AlphaTab.Model.Score score, Settings settings)

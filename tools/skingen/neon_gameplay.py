@@ -19,7 +19,7 @@ from typing import Callable, List, NamedTuple, Sequence, Tuple
 from PIL import Image, ImageChops, ImageFilter
 
 from neon_art import (
-    Art, Color, REPO_ROOT, SUPERSAMPLE, _blur, _font, _shift, _tinted, box_shadow,
+    Art, Color, Point, REPO_ROOT, SUPERSAMPLE, _blur, _font, _shift, _tinted, box_shadow,
     cast_shadow, drop_shadow, mix, rotate, skew, stroke, text_mask,
 )
 
@@ -120,6 +120,65 @@ def chips(lane_colors: Sequence[Color]) -> Image.Image:
     return sheet
 
 
+# --- hit effect -------------------------------------------------------------
+
+# The spark is drawn at 154 px at most and shrinks to a third, a star at 10 to 19 px. Both
+# are drawn here at their largest size, in solid colour and without glow, to stay crisp.
+# A hit adds two sparks over each other, so each holds a bit over half of its colour.
+SPARK_CELL = 160
+STAR_CELL = 20
+STAR_PITCH = STAR_CELL + 4
+
+
+def _spikes(cx: float, cy: float, radii: Sequence[float], waist: float,
+            turn: float = 0) -> List[Point]:
+    """A star with one point per radius and its sides drawn in to the waist."""
+    step = math.pi / len(radii)
+    points = []
+    for i, radius in enumerate(radii):
+        for r, angle in ((radius, 2 * i * step), (waist, (2 * i + 1) * step)):
+            angle += turn - math.pi / 2
+            points.append((cx + r * math.cos(angle), cy + r * math.sin(angle)))
+    return points
+
+
+def _bright(color: Color) -> Color:
+    """The lane's colour at full strength, as the effect is added to a dark screen."""
+    top = max(color[:3])
+    return tuple(round(c * 255 / top) for c in color[:3]) + (255,)
+
+
+def spark(color: Color) -> Image.Image:
+    art, mid = Art(0, 0, SPARK_CELL, SPARK_CELL), SPARK_CELL / 2
+    color = mix(_bright(color), 58)
+    for i in range(16):
+        # Rays outside the ring: long to the sides and corners, short in between.
+        angle, far = i * math.pi / 8, 66 if i % 4 == 0 else 60 if i % 2 == 0 else 52
+        across, along = (-math.sin(angle), math.cos(angle)), (math.cos(angle), math.sin(angle))
+        art.paint(color, art.polygon([
+            (mid + along[0] * r + across[0] * w, mid + along[1] * r + across[1] * w)
+            for r, w in ((43, 0), (47, 1.6), (far, 0), (47, -1.6))]))
+    art.paint(color, art.ring(mid - 38, mid - 38, 76, 76, 38, 3))
+    art.paint(color, art.polygon(_spikes(mid, mid, (34, 30, 34, 30), 6)))
+    art.paint("white", art.polygon(_spikes(mid, mid, (24, 20, 24, 20), 3.5)))
+    return art.finish()
+
+
+def hit_star(color: Color) -> Image.Image:
+    art, mid = Art(0, 0, STAR_CELL, STAR_CELL), STAR_CELL / 2
+    art.paint(_bright(color), art.polygon(_spikes(mid, mid, (9,) * 4, 2.8)))
+    return art.finish()
+
+
+def hits(lane_colors: Sequence[Color]) -> Image.Image:
+    """The ten lanes' sparks in a row, and their stars below."""
+    sheet = Image.new("RGBA", (SPARK_CELL * len(lane_colors), SPARK_CELL + STAR_PITCH))
+    for i, color in enumerate(lane_colors):
+        sheet.paste(spark(color), (i * SPARK_CELL, 0))
+        sheet.paste(hit_star(color), (i * STAR_PITCH + 2, SPARK_CELL + 2))
+    return sheet
+
+
 # --- judgment words ---------------------------------------------------------
 
 # The mockup's block letters: 10x16 units on a pitch of 12, holes cut even-odd.
@@ -139,8 +198,8 @@ GLYPHS = {
     "S": "M2 0H8L10 2V5H6.5V3.2H3.5V6L8.5 7.3L10 9V14L8 16H2L0 14V11H3.5V12.8H6.5V10L1.5 8.7L0 7V2Z",
 }
 WORDS = ("PERFECT", "GREAT", "GOOD", "POOR", "MISS")
-# The results screen's judgment colours (NeonPalette.ResultJudgement).
-WORD_COLORS = ("#54f6ff", "#ff87e1", "#80ffac", "#ffcc55", "#ff546f")
+# The judgment colours of DTXManiaNX's words (NeonPalette.ResultJudgement).
+WORD_COLORS = ("#ffd21e", "#3df252", "#3fb4ff", "#bd5cff", "#ff4057")
 
 
 class WordStyle(NamedTuple):
@@ -242,9 +301,9 @@ def judgement_word(rank: int, glow: bool, style: WordStyle = LANES_WORD) -> Imag
     dropped = _word_mask(art, word, left, top + style.drop, style.letter_scale)
     dark = ImageChops.lighter(*(_grow(mask, style.outline, style.round_corners)
                                 for mask in (letters, dropped)))
-    under, stops = "#481d46", [(0, color), (1, color)]
+    under, stops = mix(color, 35, "#02041a"), [(0, color), (1, color)]
     if rank == 0:
-        under, stops = "#2066ba", [(0, "white"), (.59, "white"), (.6, "#bfffff"), (1, "#48f6ff")]
+        stops = [(0, "#fff9c8"), (.4, "#ffe95c"), (1, "#ffb400")]
 
     layer = art.layer()
     art.paint("#02041a", dark, layer)
@@ -574,6 +633,7 @@ def pieces(lane_colors: Sequence[Color]) -> List[Tuple[str, Callable[[], Image.I
         ("pad_strip.png", lambda: pad_strip(lane_colors)),
         ("hit_line.png", hit_line),
         ("chips.png", lambda: chips(lane_colors)),
+        ("hits.png", lambda: hits(lane_colors)),
         ("judgements.png", judgements),
         ("combo.png", combo),
         ("left_panel.png", left_panel),

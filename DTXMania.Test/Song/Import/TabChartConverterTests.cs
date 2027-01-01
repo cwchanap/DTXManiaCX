@@ -1,8 +1,10 @@
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text;
+using System.Threading;
 using System.Threading.Tasks;
 using AlphaTab;
 using AlphaTab.Exporter;
@@ -45,6 +47,36 @@ namespace DTXMania.Test.Song.Import
 
             Assert.Equal("01", lines[$"001{channel}"]);
             Assert.Single(DrumLines(lines));
+        }
+
+        /// <summary>
+        /// AlphaTab sets itself up on first use, so this can only fail when it runs
+        /// before any other tab is read, such as on its own.
+        /// </summary>
+        [Fact]
+        public void ConvertToDtx_OnManyThreadsAtOnce_ShouldReadEveryTab()
+        {
+            const int threadCount = 12;
+            var tab = Bytes(DrumScore(Measure(Hit("whole", Snare))));
+            using var start = new Barrier(threadCount);
+            var errors = new ConcurrentQueue<Exception>();
+            var threads = Enumerable.Range(0, threadCount).Select(_ => new Thread(() =>
+            {
+                start.SignalAndWait();
+                try
+                {
+                    TabChartConverter.ConvertToDtx(tab, "fallback");
+                }
+                catch (Exception ex)
+                {
+                    errors.Enqueue(ex);
+                }
+            })).ToList();
+
+            threads.ForEach(thread => thread.Start());
+            threads.ForEach(thread => thread.Join());
+
+            Assert.Empty(errors);
         }
 
         [Fact]

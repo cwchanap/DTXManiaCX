@@ -14,6 +14,7 @@ namespace DTXMania.Game.Lib.Song.Components
 
         private readonly List<Note> _notes;
         private readonly List<MeasureLine> _measureLines;
+        private readonly List<BeatMarker> _beatLines;
         private readonly double _bpm;
         private int _lastActiveIndex = 0; // Optimization for sequential access
 
@@ -61,7 +62,8 @@ namespace DTXMania.Game.Lib.Song.Components
 
             _bpm = parsedChart.Bpm;
             _notes = new List<Note>(parsedChart.Notes);
-            _measureLines = new List<MeasureLine>(parsedChart.MeasureLines);
+            _measureLines = parsedChart.MeasureLines.OrderBy(line => line.TimeMs).ToList();
+            _beatLines = parsedChart.BeatMarkers.Where(beat => !beat.IsMeasureStart).OrderBy(beat => beat.TimeMs).ToList();
             DurationMs = parsedChart.DurationMs;
 
             // Sort notes by time for efficient access
@@ -78,13 +80,14 @@ namespace DTXMania.Game.Lib.Song.Components
         /// </summary>
         /// <param name="songTimeMs">Current song time in milliseconds</param>
         /// <param name="lookAheadMs">How far ahead to look for notes (in milliseconds)</param>
+        /// <param name="pastMs">How far back to look for notes (in milliseconds)</param>
         /// <returns>Notes that should be visible on screen</returns>
-        public IEnumerable<Note> GetActiveNotes(double songTimeMs, double lookAheadMs = 2000.0)
+        public IEnumerable<Note> GetActiveNotes(double songTimeMs, double lookAheadMs = 2000.0, double pastMs = 0.0)
         {
             if (_notes.Count == 0)
                 yield break;
 
-            var startTime = songTimeMs;
+            var startTime = songTimeMs - pastMs;
             var endTime = songTimeMs + lookAheadMs;
 
             // Optimization: start from last known position for sequential access
@@ -130,6 +133,23 @@ namespace DTXMania.Game.Lib.Song.Components
                     yield break;
 
                 yield return line;
+            }
+        }
+
+        /// <summary>
+        /// Gets the beats between measure lines within the active time window,
+        /// which the Lanes screens draw as beat lines.
+        /// </summary>
+        public IEnumerable<BeatMarker> GetActiveBeatLines(double songTimeMs, double lookAheadMs, double pastMs)
+        {
+            foreach (var beat in _beatLines)
+            {
+                if (beat.TimeMs < songTimeMs - pastMs)
+                    continue;
+                if (beat.TimeMs > songTimeMs + lookAheadMs)
+                    yield break;
+
+                yield return beat;
             }
         }
 

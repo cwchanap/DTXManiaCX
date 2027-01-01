@@ -3,13 +3,16 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Runtime.CompilerServices;
 using DTXMania.Game.Lib.Config;
 using DTXMania.Game.Lib.Resources;
+using DTXMania.Game.Lib.Song.Components;
 using DTXMania.Game.Lib.Song.Entities;
 using DTXMania.Game.Lib.Stage.Performance;
 using DTXMania.Game.Lib.UI.Layout;
 using DTXMania.Test.Helpers;
 using Microsoft.Xna.Framework;
+using Microsoft.Xna.Framework.Graphics;
 using Moq;
 using Xunit;
 
@@ -92,19 +95,20 @@ public class NeonLanesPlayfieldTests
         rig.Skin.AssertNothingHeld();
     }
 
-    [Fact]
-    public void Dispose_ShouldReleaseEverythingAndStopListeningForDeviceResets()
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Dispose_ShouldReleaseEverythingAndStopListeningForDeviceResets(bool followsNx)
     {
         var rig = new NeonPlayfieldRig();
         var optional = rig.OfferOptionalArt();
-        var playfield = rig.Create()!;
+        var playfield = rig.Create(followsNx: followsNx)!;
 
         playfield.Dispose();
         playfield.Dispose();
 
         rig.Skin.AssertNothingHeld();
         Assert.Contains(optional, art => art.Path == TexturePath.ResultDefaultPreview);
-        Assert.Contains(optional, art => art.Path == TexturePath.GetDrumChipFireLanePath(0));
         Assert.Contains(optional, art => art.Path == TexturePath.LagNumbers);
         Assert.All(optional, art => art.Texture.Verify(t => t.RemoveReference(), Times.Once, art.Path));
         rig.Skin.Graphics.VerifyRemove(g => g.DeviceReset -= It.IsAny<EventHandler>(), Times.Once);
@@ -264,15 +268,97 @@ public class NeonLanesPlayfieldTests
     [Theory]
     [InlineData(100)]
     [InlineData(400)]
-    public void DrawBase_AfterAMissedNotePassesTheHitLine_ShouldNotDrawItOverThePads(int scrollSpeed)
+    public void DrawBase_AfterAnUnjudgedNotePassesTheHitLine_ShouldLetItFallOnBehindLineAndPads(int scrollSpeed)
     {
         var rig = new NeonPlayfieldRig();
         using var playfield = rig.Create(new ConfigData { ScrollSpeed = scrollSpeed })!;
         var chart = NeonPlayfieldRig.Chart((0, 1000, 0x1A));
-        double pastGraceMs = (LaneScroll.GracePixels + 1) / LaneScroll.PixelsPerMs(scrollSpeed);
+        double leftMs = (PerformanceUILayout.LaneHeight + PerformanceNeonLayout.ChipCell(0).Height / 2.0 - 581)
+            / LaneScroll.PixelsPerMs(scrollSpeed);
 
-        Assert.Single(rig.Base(playfield, TexturePath.NeonPlayChips, chart, songMs: 1000));
-        Assert.Empty(rig.Base(playfield, TexturePath.NeonPlayChips, chart, songMs: 1000 + pastGraceMs));
+        var falling = Assert.Single(rig.Base(playfield, TexturePath.NeonPlayChips, chart, songMs: 999 + leftMs));
+        Assert.Empty(rig.Base(playfield, TexturePath.NeonPlayChips, chart, songMs: 1001 + leftMs));
+        // The batch draws larger depths first.
+        Assert.True(falling.Depth > Assert.Single(rig.Base(playfield, TexturePath.NeonPlayHitLine)).Depth);
+        Assert.All(
+            rig.Base(playfield, TexturePath.NeonPlayPadStrip), pad => Assert.True(falling.Depth > pad.Depth));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void DrawBase_ShouldTreatNotesAndLinesAsNxInGameplayOnly(bool followsNx)
+    {
+        var rig = new NeonPlayfieldRig();
+        using var playfield = rig.Create(new ConfigData { ScrollSpeed = 100 }, followsNx: followsNx)!;
+        var parsed = new ParsedChart("lines.dtx") { Bpm = 120, DurationMs = 66_000 };
+        // At song time 1000 ms these are 40 px past the hit line, and 50 px and 100 px before it.
+        double pxPerMs = LaneScroll.PixelsPerMs(100);
+        double past = 1000 - 40 / pxPerMs;
+        parsed.Notes.Add(new Note { Id = 1, LaneIndex = 0, TimeMs = past, Channel = 0x1A });
+        parsed.Notes.Add(new Note { Id = 2, LaneIndex = 1, TimeMs = 1000, Channel = 0x11 });
+        parsed.MeasureLines.Add(new MeasureLine { Bar = 0, TimeMs = past });
+        parsed.MeasureLines.Add(new MeasureLine { Bar = 1, TimeMs = 1000 + 50.5 / pxPerMs });
+        parsed.BeatMarkers.Add(new BeatMarker { TimeMs = 1000 + 100.5 / pxPerMs });
+        var chart = new ChartManager(parsed);
+
+        var chips = rig.Base(playfield, TexturePath.NeonPlayChips, chart, songMs: 1000);
+        var lines = rig.Base(playfield, "white", chart, songMs: 1000)
+            .Where(draw => draw.Destination.Height == 1).Select(draw => draw.Destination.Y).Order().ToList();
+
+        Assert.Equal(followsNx ? 2 : 1, chips.Count);
+        Assert.Equal(followsNx ? new[] { 480, 530, 621 } : new[] { 530 }, lines);
+        // The batch draws larger depths first: in gameplay chips pass behind the hit line and the pads.
+        float hitLine = Assert.Single(rig.Base(playfield, TexturePath.NeonPlayHitLine)).Depth;
+        float pad = rig.Base(playfield, TexturePath.PadCaps).Min(draw => draw.Depth);
+        Assert.All(chips, chip => Assert.True(followsNx ? chip.Depth > hitLine : chip.Depth < pad));
+    }
+
+    [Fact]
+    public void DrawBase_InOfflineRender_ShouldShowEachNoteUntilItsTimeWhetherJudgedOrNot()
+    {
+        var rig = new NeonPlayfieldRig();
+        using var playfield = rig.Create(new ConfigData { ScrollSpeed = 100 }, followsNx: false)!;
+        var chart = NeonPlayfieldRig.Chart((0, 990, 0x1A), (0, 1000, 0x1A));
+
+        playfield.OnJudgement(
+            new JudgementEvent(chart.AllNotes[1].Id, 0, 0, JudgementType.Perfect), default, false);
+
+        var chip = Assert.Single(rig.Base(playfield, TexturePath.NeonPlayChips, chart, songMs: 1000));
+        Assert.Equal(PerformanceNeonLayout.ChipBounds(0, 581), chip.Destination);
+    }
+
+    [Fact]
+    public void DrawBase_ShouldDrawNoLineBelowTheScreen()
+    {
+        var rig = new NeonPlayfieldRig();
+        using var playfield = rig.Create(new ConfigData { ScrollSpeed = 100 })!;
+        // The chart's measure line is at 500 ms; notes stay a little longer, until they have left entirely.
+        double bottomMs = 500 + (PerformanceUILayout.LaneHeight - 581) / LaneScroll.PixelsPerMs(100);
+        int Lines(double songMs) => rig.Base(playfield, "white", NeonPlayfieldRig.Chart(), songMs)
+            .Count(draw => draw.Destination.Height == 1);
+
+        Assert.Equal(1, Lines(bottomMs - 1));
+        Assert.Equal(0, Lines(bottomMs + 1));
+    }
+
+    [Theory]
+    [InlineData(JudgementType.Perfect)]
+    [InlineData(JudgementType.Poor)]
+    [InlineData(JudgementType.Miss)]
+    public void DrawBase_AfterAJudgement_ShouldDrawTheNoteNoMore(JudgementType judgement)
+    {
+        var rig = new NeonPlayfieldRig();
+        using var playfield = rig.Create(new ConfigData { ScrollSpeed = 200 })!;
+        var chart = NeonPlayfieldRig.Chart((0, 1000, 0x1A), (0, 1100, 0x1A));
+
+        playfield.OnJudgement(new JudgementEvent(chart.AllNotes[0].Id, 0, -20, judgement), default, false);
+
+        // 20 ms before the judged note's time only the second note is left.
+        var chip = Assert.Single(rig.Base(playfield, TexturePath.NeonPlayChips, chart, songMs: 980));
+        Assert.Equal(
+            PerformanceNeonLayout.ChipBounds(0, 581 - 120 * LaneScroll.PixelsPerMs(200)),
+            chip.Destination);
     }
 
     [Fact]
@@ -470,6 +556,50 @@ public class NeonLanesPlayfieldTests
         Assert.Equal(JudgementType.Miss, playfield.Word(5)!.Value.Judgement);
         Assert.Equal(JudgementType.Perfect, playfield.Word(9)!.Value.Judgement);
         Assert.Null(playfield.Word(8));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void HitEffect_ShouldUseTheSharpPicturesInGameplayOnly(bool followsNx)
+    {
+        var rig = new NeonPlayfieldRig();
+        var optional = rig.OfferOptionalArt();
+        using var playfield = rig.Create(followsNx: followsNx)!;
+
+        // One reference to the shared sheet, and none of the older pictures with it.
+        rig.Skin.Resources.Verify(
+            r => r.TryLoadTexture(TexturePath.NeonPlayHits, out It.Ref<ITexture>.IsAny),
+            followsNx ? Times.Once : Times.Never);
+        Assert.DoesNotContain(optional, art => art.Path == TexturePath.NeonPlayHits);
+        Assert.Equal(!followsNx, optional.Any(art => art.Path == TexturePath.GetDrumChipFireLanePath(0)));
+    }
+
+    [Fact]
+    public void TryCreate_InOfflineRenderWithoutTheSharpPictures_ShouldStillMakeThePlayfield()
+    {
+        var rig = new NeonPlayfieldRig { Skin = new NeonSkinMock { Missing = TexturePath.NeonPlayHits } };
+
+        using var playfield = rig.Create(followsNx: false);
+
+        Assert.NotNull(playfield);
+        Assert.Empty(rig.Skin.Log);
+    }
+
+    [Fact]
+    public void HitEffect_ForAnOpenHiHat_ShouldUseTheHiHatCellsOfTheSharpSheet()
+    {
+        // This theme does not set ChipSheetLayout=cx, so the NX chip sheet with its grey open hi-hat counts.
+        var rig = new NeonPlayfieldRig();
+        using var playfield = rig.Create()!;
+
+        playfield.OnJudgement(Judged(1, JudgementType.Perfect, channel: 0x18), Frame(), false);
+        playfield.DrawAdditive((SpriteBatch)RuntimeHelpers.GetUninitializedObject(typeof(SpriteBatch)));
+
+        var cells = NeonPlayfieldRig.Draws(rig.Skin.Loaded(TexturePath.NeonPlayHits))
+            .Select(draw => draw.Source).Distinct();
+        Assert.Equal(
+            new Rectangle?[] { PerformanceNeonLayout.HitSparkCell(1), PerformanceNeonLayout.HitStarCell(1) }, cells);
     }
 
     [Theory]

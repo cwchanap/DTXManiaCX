@@ -522,6 +522,11 @@ namespace DTXMania.Game.Lib.Resources
         /// </summary>
         public const string JudgeStringsXg = "Graphics/7_JudgeStrings_XG.png";
 
+        /// <summary>
+        /// NX judgement words as a sheet of animation frames (NX JudgeAnimeType 1). Only NX skins have it.
+        /// </summary>
+        public const string JudgeStringFrames = "Graphics/7_judge strings.png";
+
         private static readonly string[] DrumNxAssetLaneCodes =
         {
             "LC", "HH", "LP", "SD", "HT", "BD", "LT", "FT", "CY", "RD"
@@ -591,6 +596,11 @@ namespace DTXMania.Game.Lib.Resources
         /// Standard path for pad caps texture - can be customized per skin
         /// </summary>
         public const string PadCaps = "Graphics/7_pads.png";
+
+        /// <summary>
+        /// The lit pads of NX skins, in the same cells as <see cref="PadCaps"/>. The bundled skin has none.
+        /// </summary>
+        public const string PadFlush = "Graphics/ScreenPlayDrums pads flush.png";
 
         public const string ArcadeTitle = "Graphics/2_arcade.jpg";
         public const string ArcadeRankS = "Graphics/8_arcadeS.png";
@@ -765,6 +775,8 @@ namespace DTXMania.Game.Lib.Resources
         public const string NeonPlayHitLine = "Graphics/7_neon_hit_line.png";
         // 880x33: ten lane chips and the bass-coloured left pedal chip.
         public const string NeonPlayChips = "Graphics/7_neon_chips.png";
+        // 1600x184: the ten lanes' hit sparks and their stars.
+        public const string NeonPlayHits = "Graphics/7_neon_hits.png";
         // 410x46: the five words, plain and glowing.
         public const string NeonPlayJudgements = "Graphics/7_neon_judgements.png";
         // 1000x272: digit glows, digits and "COMBO".
@@ -1081,6 +1093,7 @@ namespace DTXMania.Game.Lib.Resources
                 NeonPlayPadStrip,
                 NeonPlayHitLine,
                 NeonPlayChips,
+                NeonPlayHits,
                 NeonPlayJudgements,
                 NeonPlayCombo,
                 NeonPlayLeftPanel,

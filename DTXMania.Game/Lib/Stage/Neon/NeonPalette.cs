@@ -149,14 +149,14 @@ namespace DTXMania.Game.Lib.Stage.Neon
         public static readonly Color ResultScoreGlow = Clear(237, 133, 0, 14);
         public static readonly Color ResultFailedScoreDrop = new(123, 30, 62);
 
-        /// <summary>A judgment's colour: its row tint, label, bar and glow.</summary>
+        /// <summary>A judgment's colour, as on DTXManiaNX's words: its word, row tint, label, bar and glow.</summary>
         public static Color ResultJudgement(JudgementType judgement) => judgement switch
         {
-            JudgementType.Perfect => new Color(84, 246, 255),
-            JudgementType.Great => new Color(255, 135, 225),
-            JudgementType.Good => new Color(128, 255, 172),
-            JudgementType.Poor => new Color(255, 204, 85),
-            _ => new Color(255, 84, 111)
+            JudgementType.Perfect => new Color(255, 210, 30),
+            JudgementType.Great => new Color(61, 242, 82),
+            JudgementType.Good => new Color(63, 180, 255),
+            JudgementType.Poor => new Color(189, 92, 255),
+            _ => new Color(255, 64, 87)
         };
 
         public static readonly Color ResultPercent = new(185, 204, 233);

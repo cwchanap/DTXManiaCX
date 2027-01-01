@@ -1169,11 +1169,9 @@ public class PerformancePlayfieldStageTests
         manager.Raise(x => x.ScrollSpeedChanged += null, new ScrollSpeedChangedEventArgs(200, 225));
         tab.Verify(x => x.OnScrollSpeedChanged(225), Times.Once);
         stage.DrawPlayfieldBase(null!);
-        stage.DrawPlayfieldOverlay(null!);
         stage.DrawPlayfieldHud(null!);
         stage.DrawPlayfieldAdditive(null!);
         tab.Verify(x => x.DrawBase(null!, It.IsAny<ChartManager?>(), It.IsAny<bool>(), It.IsAny<double>()), Times.Once);
-        tab.Verify(x => x.DrawOverlay(null!, It.IsAny<ChartManager?>(), It.IsAny<bool>(), It.IsAny<double>()), Times.Once);
         tab.Verify(x => x.DrawHud(null!, It.IsAny<PerformanceFrameState>()), Times.Once);
         tab.Verify(x => x.DrawAdditive(null!), Times.Once);
         stage.Deactivate();

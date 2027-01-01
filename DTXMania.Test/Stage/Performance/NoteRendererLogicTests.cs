@@ -129,30 +129,38 @@ public class NoteRendererLogicTests
     }
 
     [Fact]
-    public void GetNoteScreenY_AndShouldDropNote_ShouldUseConfiguredScrollSpeed()
+    public void GetNoteScreenY_ShouldUseConfiguredScrollSpeed()
     {
         var renderer = CreateRenderer();
         ReflectionHelpers.SetPrivateField(renderer, "_scrollPixelsPerMs", 0.5);
-        var note = new Note { TimeMs = 1000.0 };
 
         var y = renderer.GetNoteScreenY(1000.0, 900.0);
 
         Assert.Equal(renderer.JudgementY - 50.0, y, 3);
-        Assert.False(renderer.ShouldDropNote(note, 1000.0));
-        Assert.True(renderer.ShouldDropNote(note, 1200.0));
     }
 
     [Theory]
-    [InlineData(0.5, 40.0)]
-    [InlineData(0.25, 80.0)]
-    public void MeasureLinePastGraceMs_PositiveScroll_ShouldKeepTwentyPixels(
+    // From the line at 561 to half a chip below the screen: 191 px.
+    [InlineData(0.5, 382.0)]
+    [InlineData(0.25, 764.0)]
+    public void PastMs_PositiveScroll_ShouldLastUntilTheNoteLeavesTheScreen(
         double pixelsPerMs,
         double expectedMs)
     {
         var renderer = CreateRenderer();
         ReflectionHelpers.SetPrivateField(renderer, "_scrollPixelsPerMs", pixelsPerMs);
 
-        Assert.Equal(expectedMs, renderer.MeasureLinePastGraceMs, precision: 3);
+        Assert.Equal(expectedMs, renderer.PastMs, precision: 3);
+    }
+
+    [Fact]
+    public void PastMs_InOfflineRender_ShouldEndMeasureLines20PixelsBelowTheLine()
+    {
+        var renderer = CreateRenderer();
+        ReflectionHelpers.SetPrivateField(renderer, "_scrollPixelsPerMs", 0.5);
+        ReflectionHelpers.SetPrivateField(renderer, "_offlineLook", true);
+
+        Assert.Equal(40.0, renderer.PastMs);
     }
 
     [Theory]
@@ -172,13 +180,13 @@ public class NoteRendererLogicTests
     [Theory]
     [InlineData(0.0)]
     [InlineData(-0.5)]
-    public void MeasureLinePastGraceMs_NonPositiveScroll_ShouldReturnZero(
+    public void PastMs_NonPositiveScroll_ShouldReturnZero(
         double pixelsPerMs)
     {
         var renderer = CreateRenderer();
         ReflectionHelpers.SetPrivateField(renderer, "_scrollPixelsPerMs", pixelsPerMs);
 
-        Assert.Equal(0.0, renderer.MeasureLinePastGraceMs);
+        Assert.Equal(0.0, renderer.PastMs);
     }
 
     [Fact]
@@ -307,7 +315,7 @@ public class NoteRendererLogicTests
     [Fact]
     public void NoteAndOverlayCulling_ShouldKeepEdgesAndRejectOffscreenPositions()
     {
-        var bottom = PerformanceUILayout.JudgelineY + 20.0;
+        var bottom = PerformanceUILayout.LaneHeight + 32.0;
         Assert.False(NoteRenderer.IsNoteOutsideVisibleRange(-32));
         Assert.True(NoteRenderer.IsNoteOutsideVisibleRange(-32.001));
         Assert.False(NoteRenderer.IsNoteOutsideVisibleRange(bottom));

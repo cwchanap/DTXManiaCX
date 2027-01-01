@@ -10,7 +10,21 @@ namespace DTXMania.Game.Lib.Stage.Performance
 {
     public sealed class NxAttackEffectSettings
     {
+        /// <summary>The effect of chart videos made by the offline renderer.</summary>
         public static NxAttackEffectSettings Default { get; } = new NxAttackEffectSettings();
+
+        /// <summary>The effect of gameplay, which is DTXManiaNX's.</summary>
+        public static NxAttackEffectSettings Nx { get; } = new NxAttackEffectSettings { FollowsNx = true };
+
+        /// <summary>
+        /// Play DTXManiaNX's attack effect type A: nothing on a Poor hit, no wave rings, and
+        /// stars and chip pieces that move as <see cref="NxHitPiece"/> does and do not fade.
+        /// The star, chip and wave settings below are then unused.
+        /// </summary>
+        public bool FollowsNx { get; init; }
+
+        /// <summary>Pictures to use with <see cref="FollowsNx"/> instead of the skin's NX files.</summary>
+        internal NxHitArt? Art { get; init; }
 
         public double PrimaryFrameDurationSeconds { get; init; } =
             PerformanceUILayout.NxAttackEffectAssets.PrimarySparkFrameDurationSeconds;
@@ -79,16 +93,27 @@ namespace DTXMania.Game.Lib.Stage.Performance
         public float ChipVelocityYMax { get; init; } = -95f;
     }
 
+    /// <summary>Where a screen keeps its own pictures for the hit effect.</summary>
+    /// <param name="Sheet">The texture with every lane's spark and star; the screen keeps and releases it</param>
+    /// <param name="Spark">A lane's spark in the sheet</param>
+    /// <param name="Star">A lane's star in the sheet</param>
+    /// <param name="Chips">The texture the screen draws its chips from; the screen keeps and releases it</param>
+    /// <param name="ChipPiece">The piece thrown off a lane's chip; true for a left bass in its own colour</param>
+    internal sealed record NxHitArt(
+        ITexture Sheet, Func<int, Rectangle> Spark, Func<int, Rectangle> Star,
+        ITexture Chips, Func<int, bool, Rectangle> ChipPiece);
+
     public sealed class NxAttackEffectManager : IDisposable
     {
         internal static void PrepareFirstHit()
         {
             FirstHitWarmup.Compile<NxAttackEffectManager>(nameof(Spawn), nameof(SpawnStars), nameof(SpawnChipFragments),
-                nameof(SpawnWaves), nameof(GetArtLane), nameof(GetChipCell), nameof(GetChipFragmentSource),
-                nameof(DrawPrimarySpark), nameof(DrawParticle), nameof(CenteredDestination), nameof(RotationDrawDestination));
+                nameof(SpawnWaves), nameof(SpawnNxPieces), nameof(GetNxChipPieceSource), nameof(GetArtLane), nameof(GetChipCell), nameof(GetChipFragmentSource),
+                nameof(DrawPrimarySpark), nameof(DrawParticle), nameof(DrawNxPiece), nameof(CenteredDestination), nameof(RotationDrawDestination));
             FirstHitWarmup.Compile<PrimarySparkInstance>(nameof(PrimarySparkInstance.GetNxStaticFirePosition),
                 nameof(PrimarySparkInstance.GetNxStaticFireScale));
             FirstHitWarmup.Compile<ParticleInstance>(nameof(ParticleInstance.Update));
+            FirstHitWarmup.Compile<NxHitPiece>(nameof(NxHitPiece.Star), nameof(NxHitPiece.Chip), nameof(NxHitPiece.Update));
         }
 
         private const int ChipFragmentSourceY = 640;
@@ -103,6 +128,19 @@ namespace DTXMania.Game.Lib.Stage.Performance
         private const int OpenHiHatArtLane = PerformanceUILayout.LaneCount;
         private const int ArtLaneCount = PerformanceUILayout.LaneCount + 1;
 
+        // NX draws the chip pieces at a transparency of 120 out of 255.
+        private static readonly Color NxChipTint = Color.White * (120 / 255f);
+
+        // NX adds its art once by its alpha. Textures here are premultiplied, so
+        // BlendState.Additive would apply the alpha a second time and dim the soft parts.
+        private readonly BlendState _addPremultiplied = new()
+        {
+            ColorSourceBlend = Microsoft.Xna.Framework.Graphics.Blend.One,
+            AlphaSourceBlend = Microsoft.Xna.Framework.Graphics.Blend.One,
+            ColorDestinationBlend = Microsoft.Xna.Framework.Graphics.Blend.One,
+            AlphaDestinationBlend = Microsoft.Xna.Framework.Graphics.Blend.One
+        };
+
         private const int OpenHiHatChannel = 0x18;
         private const int LeftBassChannel = 0x1C;
 
@@ -112,9 +150,11 @@ namespace DTXMania.Game.Lib.Stage.Performance
         private readonly IResourceManager? _resourceManager;
         private readonly List<PrimarySparkInstance> _primarySparks = new List<PrimarySparkInstance>();
         private readonly List<ParticleInstance> _particles = new List<ParticleInstance>();
+        private readonly List<NxHitPiece> _nxPieces = new List<NxHitPiece>();
         private readonly ITexture?[] _laneSparkTextures = new ITexture?[ArtLaneCount];
         private readonly ITexture?[] _laneStarTextures = new ITexture?[ArtLaneCount];
         private readonly bool _nxChipSheet;
+        private readonly bool _greyOpenHiHat;
         private ITexture? _chipTexture;
         private ITexture? _waveTexture;
         private bool _disposed;
@@ -135,6 +175,12 @@ namespace DTXMania.Game.Lib.Stage.Performance
             _geometry = geometry ?? LaneGeometry.Classic;
             _resourceManager = resourceManager;
             _nxChipSheet = NoteRenderer.UsesNxChipSheet(resourceManager.CurrentTheme ?? SkinTheme.Empty);
+            // A screen's own sheet has a cell per lane and no grey one.
+            _greyOpenHiHat = _nxChipSheet && _settings.Art == null;
+
+            // With a screen's own pictures the fields below stay empty.
+            if (_settings.Art != null)
+                return;
 
             for (var lane = 0; lane < ArtLaneCount; lane++)
             {
@@ -144,8 +190,20 @@ namespace DTXMania.Game.Lib.Stage.Performance
             }
 
             _chipTexture = LoadOptionalTexture(resourceManager, TexturePath.DrumChips);
-            _waveTexture = LoadOptionalTexture(resourceManager, TexturePath.ChipWave);
+            if (!_settings.FollowsNx)
+                _waveTexture = LoadOptionalTexture(resourceManager, TexturePath.ChipWave);
         }
+
+        private ITexture? SparkTexture(int artLane) => _settings.Art?.Sheet ?? _laneSparkTextures[artLane];
+
+        private ITexture? StarTexture(int artLane) => _settings.Art?.Sheet ?? _laneStarTextures[artLane];
+
+        private ITexture? ChipTexture => _settings.Art?.Chips ?? _chipTexture;
+
+        /// <summary>How the batch given to <see cref="Draw"/> has to blend.</summary>
+        public BlendState Blend => _settings.FollowsNx ? _addPremultiplied : BlendState.Additive;
+
+        internal IReadOnlyList<NxHitPiece> ActiveNxPiecesForTesting => _nxPieces;
 
         internal IReadOnlyList<PrimarySparkInstance> ActivePrimarySparksForTesting => _primarySparks;
 
@@ -188,14 +246,19 @@ namespace DTXMania.Game.Lib.Stage.Performance
             if (_disposed
                 || lane < 0
                 || lane >= PerformanceUILayout.LaneCount
-                || judgementType == JudgementType.Miss)
+                || judgementType == JudgementType.Miss
+                || (_settings.FollowsNx && judgementType == JudgementType.Poor))
             {
                 return;
             }
 
-            var origin = new Vector2(_geometry.CentreX(lane), _geometry.HitLineY);
+            var origin = _settings.FollowsNx
+                ? new Vector2(
+                    _geometry.SparkX(lane),
+                    _geometry.HitLineY + PerformanceUILayout.NxAttackEffectAssets.NxSparkOffsetY)
+                : new Vector2(_geometry.CentreX(lane), _geometry.HitLineY);
             var artLane = GetArtLane(lane, channel, colorCodedLeftBass);
-            if (_laneSparkTextures[artLane] != null)
+            if (SparkTexture(artLane) != null)
             {
                 _primarySparks.RemoveAll(spark => spark.Lane == lane);
                 var baseAngle = NextFloat(0f, MathHelper.TwoPi);
@@ -213,6 +276,12 @@ namespace DTXMania.Game.Lib.Stage.Performance
                 }
             }
 
+            if (_settings.FollowsNx)
+            {
+                SpawnNxPieces(lane, artLane, channel, colorCodedLeftBass);
+                return;
+            }
+
             SpawnStars(artLane, origin);
             SpawnChipFragments(lane, channel, colorCodedLeftBass, origin);
             SpawnWaves(lane, origin);
@@ -221,7 +290,7 @@ namespace DTXMania.Game.Lib.Stage.Performance
         private int GetArtLane(int lane, int channel, bool colorCodedLeftBass) => channel switch
         {
             LeftBassChannel when colorCodedLeftBass => LeftBassArtLane,
-            OpenHiHatChannel when _nxChipSheet => OpenHiHatArtLane,
+            OpenHiHatChannel when _greyOpenHiHat => OpenHiHatArtLane,
             _ => lane
         };
 
@@ -248,6 +317,10 @@ namespace DTXMania.Game.Lib.Stage.Performance
                 if (_particles[i].IsExpired)
                     _particles.RemoveAt(i);
             }
+
+            foreach (var piece in _nxPieces)
+                piece.Update(safeDelta);
+            _nxPieces.RemoveAll(piece => piece.IsExpired);
         }
 
         public void Draw(SpriteBatch? spriteBatch)
@@ -265,6 +338,11 @@ namespace DTXMania.Game.Lib.Stage.Performance
             foreach (var particle in _particles)
             {
                 DrawParticle(spriteBatch, particle);
+            }
+
+            foreach (var piece in _nxPieces)
+            {
+                DrawNxPiece(spriteBatch, piece);
             }
         }
 
@@ -399,6 +477,7 @@ namespace DTXMania.Game.Lib.Stage.Performance
         {
             _primarySparks.Clear();
             _particles.Clear();
+            _nxPieces.Clear();
         }
 
         public void Dispose()
@@ -407,6 +486,7 @@ namespace DTXMania.Game.Lib.Stage.Performance
                 return;
 
             ClearAll();
+            _addPremultiplied.Dispose();
 
             _chipTexture?.RemoveReference();
             _chipTexture = null;
@@ -471,6 +551,40 @@ namespace DTXMania.Game.Lib.Stage.Performance
             }
         }
 
+        private void SpawnNxPieces(int lane, int artLane, int channel, bool colorCodedLeftBass)
+        {
+            float x = _geometry.SparkX(lane);
+            if (StarTexture(artLane) != null)
+            {
+                var centre = new Vector2(
+                    x, _geometry.HitLineY + PerformanceUILayout.NxAttackEffectAssets.NxStarOffsetY);
+                for (var i = 0; i < _settings.StarParticleCount; i++)
+                    _nxPieces.Add(NxHitPiece.Star(artLane, centre, _random.Next(360), 0.3f + _random.Next(30) / 100f));
+            }
+
+            var source = GetNxChipPieceSource(lane, channel, colorCodedLeftBass);
+            if (source == Rectangle.Empty)
+                return;
+
+            var (left, right) = PerformanceUILayout.NxAttackEffectAssets.NxChipPieceOffsetX[lane];
+            float y = _geometry.HitLineY + PerformanceUILayout.NxAttackEffectAssets.NxChipPieceOffsetY;
+            _nxPieces.Add(NxHitPiece.Chip(-1, new Vector2(x + left, y), source));
+            _nxPieces.Add(NxHitPiece.Chip(1, new Vector2(x + right, y), source));
+        }
+
+        // NX throws the left half of the chip to both sides.
+        private Rectangle GetNxChipPieceSource(int lane, int channel, bool colorCodedLeftBass)
+        {
+            if (_settings.Art is { } art)
+                return art.ChipPiece(lane, colorCodedLeftBass && channel == LeftBassChannel);
+            if (_chipTexture == null)
+                return Rectangle.Empty;
+
+            return GetChipCell(channel, colorCodedLeftBass, _nxChipSheet) is { } chipCell
+                ? GetChipFragmentSource(chipCell, 0, _chipTexture.Width, _chipTexture.Height)
+                : Rectangle.Empty;
+        }
+
         private void SpawnWaves(int lane, Vector2 origin)
         {
             if (_waveTexture == null)
@@ -489,7 +603,7 @@ namespace DTXMania.Game.Lib.Stage.Performance
 
         private void DrawPrimarySpark(SpriteBatch spriteBatch, PrimarySparkInstance spark)
         {
-            var texture = _laneSparkTextures[spark.ArtLane];
+            var texture = SparkTexture(spark.ArtLane);
             if (texture == null || texture.IsDisposed)
                 return;
 
@@ -501,7 +615,7 @@ namespace DTXMania.Game.Lib.Stage.Performance
             texture.Draw(
                 spriteBatch,
                 destination,
-                null,
+                _settings.Art?.Spark(spark.ArtLane),
                 Color.White,
                 0f,
                 Vector2.Zero,
@@ -573,6 +687,28 @@ namespace DTXMania.Game.Lib.Stage.Performance
                     SpriteEffects.None,
                     0f);
             }
+        }
+
+        private void DrawNxPiece(SpriteBatch spriteBatch, NxHitPiece piece)
+        {
+            var texture = piece.Source == null ? StarTexture(piece.ArtLane) : ChipTexture;
+            if (texture == null || texture.IsDisposed)
+                return;
+
+            var source = piece.Source ?? _settings.Art?.Star(piece.ArtLane);
+            var cell = source?.Size.ToVector2() ?? new Vector2(texture.Width, texture.Height);
+            var (size, color) = piece.Source != null
+                ? (cell, NxChipTint)
+                : (PerformanceUILayout.NxAttackEffectAssets.StarDrawSize, Color.White);
+            texture.Draw(
+                spriteBatch,
+                RotationDrawDestination(piece.Position, size, piece.Scale),
+                source,
+                color,
+                piece.Rotation,
+                cell / 2f,
+                SpriteEffects.None,
+                0f);
         }
 
         private static Rectangle CenteredDestination(Vector2 center, Vector2 size, float scale)
@@ -659,7 +795,7 @@ namespace DTXMania.Game.Lib.Stage.Performance
                 return LoadOptionalTexture(resourceManager, getPath(artLane));
 
             // Other skins colour the open hi-hat chip like the closed one, which plays the lane's art.
-            if (!_nxChipSheet)
+            if (!_greyOpenHiHat)
                 return null;
 
             var hiHat = LoadOptionalTexture(resourceManager, getPath((int)PerformanceUILayout.LaneType.HH));

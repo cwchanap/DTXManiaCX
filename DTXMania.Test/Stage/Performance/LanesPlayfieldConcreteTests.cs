@@ -267,24 +267,24 @@ public class LanesPlayfieldConcreteTests
     }
 
     [Fact]
-    public void BaseAndOverlay_ShouldQueryVisibleChartWindowsOnlyWhenTransportIsActive()
+    public void Base_ShouldQueryVisibleChartWindowsOnlyWhenTransportIsActive()
     {
         var resources = CreateResources(out _);
         var visuals = new RecordingVisuals(resources.Object);
         visuals.Notes.EffectiveLookAheadMs = 1000;
-        visuals.Notes.MeasureLinePastGraceMs = 100;
+        visuals.Notes.PastMs = 100;
         using var field = new LanesPlayfield(resources.Object, new ConfigData(), visuals);
         var chart = new ParsedChart("draw-windows.dtx") { Bpm = 120 };
         chart.Notes.Add(new Note { TimeMs = 1200, LaneIndex = 1 });
         chart.Notes.Add(new Note { TimeMs = 2201, LaneIndex = 2 });
         chart.MeasureLines.Add(new MeasureLine { TimeMs = 1100 });
         chart.MeasureLines.Add(new MeasureLine { TimeMs = 2201 });
+        chart.BeatMarkers.Add(new BeatMarker { TimeMs = 1100, IsMeasureStart = true });
+        chart.BeatMarkers.Add(new BeatMarker { TimeMs = 1600 });
         var manager = new ChartManager(chart);
 
         field.DrawBase(null!, manager, false, 1200);
-        field.DrawOverlay(null!, manager, false, 1200);
         field.DrawBase(null!, null, true, 1200);
-        field.DrawOverlay(null!, null, true, 1200);
 
         Assert.Empty(visuals.Notes.NoteDraws);
         Assert.Empty(visuals.Notes.OverlayDraws);
@@ -293,7 +293,6 @@ public class LanesPlayfieldConcreteTests
         Assert.Equal(2, visuals.Line.DrawCount);
 
         field.DrawBase(null!, manager, true, 1200);
-        field.DrawOverlay(null!, manager, true, 1200);
 
         var noteDraw = Assert.Single(visuals.Notes.NoteDraws);
         Assert.Equal(1200, noteDraw.Time);
@@ -304,6 +303,52 @@ public class LanesPlayfieldConcreteTests
         var measureDraw = Assert.Single(visuals.Notes.MeasureDraws);
         Assert.Equal(1200, measureDraw.Time);
         Assert.Equal(new[] { 1100.0 }, measureDraw.Times);
+        var beatDraw = Assert.Single(visuals.Notes.BeatDraws);
+        Assert.Equal(1200, beatDraw.Time);
+        Assert.Equal(new[] { 1600.0 }, beatDraw.Times);
+    }
+
+    [Fact]
+    public void Base_ShouldDropNotesOnceJudgedAndLetUnjudgedOnesFallOn()
+    {
+        var resources = CreateResources(out _);
+        var visuals = new RecordingVisuals(resources.Object);
+        visuals.Notes.EffectiveLookAheadMs = 1000;
+        visuals.Notes.PastMs = 100;
+        using var field = new LanesPlayfield(resources.Object, new ConfigData(), visuals);
+        var chart = new ParsedChart("hit-notes.dtx") { Bpm = 120 };
+        foreach (var ms in new[] { 1000.0, 1010, 1020, 1100, 1110 })
+            chart.Notes.Add(new Note { TimeMs = ms, LaneIndex = 1 });
+        var manager = new ChartManager(chart);
+        var ids = manager.AllNotes.Select(note => note.Id).ToArray();
+
+        field.OnJudgement(new JudgementEvent(ids[0], 1, 50, JudgementType.Good), default, false);
+        field.OnJudgement(new JudgementEvent(ids[1], 1, 50, JudgementType.Miss), default, false);
+        field.OnJudgement(new JudgementEvent(ids[3], 1, -40, JudgementType.Perfect), default, false);
+        field.DrawBase(null!, manager, true, 1060);
+
+        Assert.Equal(new[] { 1020.0, 1110 }, Assert.Single(visuals.Notes.NoteDraws).Times);
+        Assert.Equal(new[] { 1020.0, 1110 }, Assert.Single(visuals.Notes.OverlayDraws).Times);
+    }
+
+    [Fact]
+    public void Base_InOfflineRender_ShouldShowEachNoteUntilItsTimeWhetherJudgedOrNot()
+    {
+        var resources = CreateResources(out _);
+        var visuals = new RecordingVisuals(resources.Object);
+        visuals.Notes.EffectiveLookAheadMs = 1000;
+        visuals.Notes.PastMs = 100;
+        using var field = new LanesPlayfield(resources.Object, new ConfigData(), visuals, followsNx: false);
+        var chart = new ParsedChart("offline-notes.dtx") { Bpm = 120 };
+        foreach (var ms in new[] { 990.0, 1000, 1010 })
+            chart.Notes.Add(new Note { TimeMs = ms, LaneIndex = 1 });
+        var manager = new ChartManager(chart);
+
+        field.OnJudgement(new JudgementEvent(manager.AllNotes[1].Id, 1, 0, JudgementType.Perfect), default, false);
+        field.DrawBase(null!, manager, true, 1000);
+
+        Assert.Equal(new[] { 1000.0, 1010 }, Assert.Single(visuals.Notes.NoteDraws).Times);
+        Assert.Equal(new[] { 1000.0, 1010 }, Assert.Single(visuals.Notes.OverlayDraws).Times);
     }
 
     [Fact]
@@ -316,10 +361,12 @@ public class LanesPlayfieldConcreteTests
         var chart = new ParsedChart("hidden-line.dtx");
         chart.Notes.Add(new Note { TimeMs = 1000, LaneIndex = 0 });
         chart.MeasureLines.Add(new MeasureLine { TimeMs = 1000 });
+        chart.BeatMarkers.Add(new BeatMarker { TimeMs = 1000 });
 
         field.DrawBase(null!, new ChartManager(chart), true, 1000);
 
         Assert.Empty(visuals.Notes.MeasureDraws);
+        Assert.Empty(visuals.Notes.BeatDraws);
         Assert.Single(visuals.Notes.NoteDraws);
         Assert.Equal(1, visuals.Pads.DrawCount);
         Assert.Equal(0, visuals.Line.DrawCount);
@@ -373,7 +420,6 @@ public class LanesPlayfieldConcreteTests
         field.OnJudgement(new JudgementEvent(1, 2, -12, JudgementType.Great), default, true);
 
         field.DrawBase(batch, manager, true, 1000);
-        field.DrawOverlay(batch, manager, true, 1000);
 
         Assert.Equal(0, DrawCallCount(spriteTexture));
         Assert.Equal(0, DrawCallCount(timingTexture));
@@ -406,7 +452,6 @@ public class LanesPlayfieldConcreteTests
         Assert.Equal(1, visuals.FontPopups.ActivePopupCount);
 
         field.DrawBase(batch, null, true, 0);
-        field.DrawOverlay(batch, null, true, 0);
 
         Assert.Equal(0, DrawStringCallCount(font));
 
@@ -578,7 +623,7 @@ public class LanesPlayfieldConcreteTests
     public void LanesVisualFactoryWhenWhitePixelIsNull_ShouldReturnNoOpJudgementLine()
     {
         var device = (GraphicsDevice)System.Runtime.Serialization.FormatterServices.GetUninitializedObject(typeof(GraphicsDevice));
-        var factory = new LanesVisualFactory(device, new Mock<IResourceManager>().Object, null, null);
+        var factory = new LanesVisualFactory(device, new Mock<IResourceManager>().Object, null, null, followsNx: true);
 
         using var line = factory.CreateLine();
 
@@ -697,9 +742,10 @@ public class LanesPlayfieldConcreteTests
         public readonly List<(double Time, double[] Times)> NoteDraws = new();
         public readonly List<(double Time, double[] Times)> OverlayDraws = new();
         public readonly List<(double Time, double[] Times)> MeasureDraws = new();
+        public readonly List<(double Time, double[] Times)> BeatDraws = new();
         public int UpdateCount;
         public double EffectiveLookAheadMs { get; set; } = 1200;
-        public double MeasureLinePastGraceMs { get; set; } = 100;
+        public double PastMs { get; set; } = 100;
         public void SetBpm(double bpm) => Bpms.Add(bpm);
         public void SetScrollSpeed(int speed) => Speeds.Add(speed);
         public void TriggerLaneFlash(int lane) => Flashes.Add(lane);
@@ -708,6 +754,8 @@ public class LanesPlayfieldConcreteTests
             NoteDraws.Add((time, notes.Select(n => n.TimeMs).ToArray()));
         public void DrawMeasureLines(SpriteBatch batch, IEnumerable<MeasureLine> lines, double time) =>
             MeasureDraws.Add((time, lines.Select(l => l.TimeMs).ToArray()));
+        public void DrawBeatLines(SpriteBatch batch, IEnumerable<BeatMarker> beats, double time) =>
+            BeatDraws.Add((time, beats.Select(b => b.TimeMs).ToArray()));
         public void DrawNoteOverlays(SpriteBatch batch, IEnumerable<Note> notes, double time) =>
             OverlayDraws.Add((time, notes.Select(n => n.TimeMs).ToArray()));
         public void Dispose() => disposals.Add("notes");

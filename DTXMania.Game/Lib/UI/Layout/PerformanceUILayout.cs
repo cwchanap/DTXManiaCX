@@ -1311,6 +1311,9 @@ namespace DTXMania.Game.Lib.UI.Layout
             public const float Depth = 0.78f;
             public static readonly Color Color = new Color(169, 169, 169);
 
+            /// <summary>NX's beat line: one darker pixel between two measure lines.</summary>
+            public static readonly Color BeatColor = new Color(96, 95, 98);
+
             public static Rectangle GetDestinationRect(double centerY)
             {
                 var top = (int)Math.Floor(centerY - (Height / 2.0));
@@ -1320,6 +1323,9 @@ namespace DTXMania.Game.Lib.UI.Layout
                     HitBar.Bounds.Width,
                     Height);
             }
+
+            public static Rectangle GetBeatDestinationRect(double centerY) =>
+                new(HitBar.Bounds.X, (int)Math.Floor(centerY), HitBar.Bounds.Width, 1);
         }
 
         /// <summary>
@@ -1350,7 +1356,7 @@ namespace DTXMania.Game.Lib.UI.Layout
             /// Sprite sheet layout (left to right, top to bottom):
             ///   Row 0: LC, HH, CY, RD
             ///   Row 1: SN, HT, LT, FT
-            ///   Row 2: LP, BD, (unused), (unused)
+            ///   Row 2: BD, LP, (unused), (unused)
             /// </summary>
             /// <param name="laneIndex">Lane index (0-based)</param>
             /// <returns>Tuple of (columnIndex, rowIndex), or (-1, -1) if no mapping</returns>
@@ -1362,10 +1368,10 @@ namespace DTXMania.Game.Lib.UI.Layout
                 {
                     0 => (0, 0), // LC (Left Crash) -> Row 0, Col 0
                     1 => (1, 0), // HH (Hi-Hat) -> Row 0, Col 1
-                    2 => (0, 2), // LP (Left Pedal) -> Row 2, Col 0
+                    2 => (1, 2), // LP (Left Pedal) -> Row 2, Col 1
                     3 => (0, 1), // SN (Snare) -> Row 1, Col 0
                     4 => (1, 1), // HT (High Tom) -> Row 1, Col 1
-                    5 => (1, 2), // BD (Bass Drum) -> Row 2, Col 1
+                    5 => (0, 2), // BD (Bass Drum) -> Row 2, Col 0
                     6 => (2, 1), // LT (Low Tom) -> Row 1, Col 2
                     7 => (3, 1), // FT (Floor Tom) -> Row 1, Col 3
                     8 => (2, 0), // CY (Right Cymbal) -> Row 0, Col 2
@@ -1435,6 +1441,25 @@ namespace DTXMania.Game.Lib.UI.Layout
             public const double StarLifetimeSeconds = 0.34;
             public const double ChipFragmentLifetimeSeconds = 0.44;
             public const double WaveLifetimeSeconds = 0.42;
+
+            /// <summary>
+            /// Where NX centres each lane's effect (nレーンの中央X座標 + 320, lane type A with RC
+            /// then RD), up to 6px beside <see cref="LaneCenterX"/>: LC, HH, LP, SN, HT, BD, LT,
+            /// FT, CY, RD.
+            /// </summary>
+            public static readonly int[] NxSparkX = { 327, 391, 444, 496, 550, 613, 669, 718, 784, 834 };
+
+            // NX centres the spark, the stars and the chip pieces at these heights from the
+            // judgement line's top.
+            public const int NxSparkOffsetY = 4;
+            public const int NxStarOffsetY = -6;
+            public const int NxChipPieceOffsetY = 3;
+
+            /// <summary>Where NX starts the left and right chip piece of each lane, from the effect's centre.</summary>
+            public static readonly (int Left, int Right)[] NxChipPieceOffsetX =
+            {
+                (6, 6), (8, -12), (0, -10), (6, -4), (-2, -12), (2, 2), (-2, -12), (-2, -12), (2, 2), (0, -10)
+            };
         }
 
         /// <summary>
@@ -1589,6 +1614,42 @@ namespace DTXMania.Game.Lib.UI.Layout
                 var x = GetLaneX(laneIndex) - source.Width / 2f;
                 var y = GetLaneTextCenterY(laneIndex) - source.Height / 2f;
                 return new Vector2(x, y);
+            }
+
+            // NX's frame sheet: one column per judgement, one row per animation frame
+            // (CActPerfDrumsJudgementString with JudgeAnimeType 1 and its default sizes).
+            public const int FrameWidth = 250;
+            public const int FrameHeight = 170;
+            public const int FrameCount = 24;
+            public const double FrameSeconds = 0.014;
+            public const int FrameSheetWidth = FrameWidth * 6;
+            public const int FrameSheetHeight = FrameHeight * FrameCount;
+
+            public static Rectangle GetFrameSource(JudgementType judgementType, int frame)
+            {
+                int column = judgementType switch
+                {
+                    JudgementType.Perfect => 0,
+                    JudgementType.Great => 1,
+                    JudgementType.Good => 2,
+                    JudgementType.Poor => 3,
+                    JudgementType.Miss => 4,
+                    _ => throw new ArgumentOutOfRangeException(nameof(judgementType), judgementType, "Unknown judgement type.")
+                };
+                return new Rectangle(column * FrameWidth, frame * FrameHeight, FrameWidth, FrameHeight);
+            }
+
+            /// <summary>
+            /// Where NX centers each lane's word (stレーンサイズ x + w / 2, lane type A), in CX lane order.
+            /// A few pixels off the CX lane centers, and further right on the ride.
+            /// </summary>
+            private static readonly int[] NxTextCenterX = { 330, 390, 442, 497, 551, 612, 668, 717, 780, 855 };
+
+            /// <summary>Top left of a frame, which NX hangs 122 px left of and 87 px above the word's spot.</summary>
+            public static Vector2 GetFramePosition(int laneIndex)
+            {
+                int centerY = GetLaneTextCenterY(laneIndex);
+                return new Vector2(NxTextCenterX[laneIndex] - 122, centerY - 87);
             }
 
             private static int MaxRight(params Rectangle[] rectangles)

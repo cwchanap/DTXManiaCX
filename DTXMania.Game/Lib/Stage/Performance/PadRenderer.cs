@@ -42,6 +42,22 @@ namespace DTXMania.Game.Lib.Stage.Performance
         private const double PressDurationJudged = 90.0;
 
         /// <summary>
+        /// NX (CActPerfDrumsPad) moves a hit pad in steps of 8 ms: 2 px down a step to 11 px,
+        /// then 1 px up a step.
+        /// </summary>
+        private const double NxDipStepMs = 8.0;
+        private const int NxDipDepth = 11;
+        private const int NxDipDownSteps = 6;
+        private const double NxPressDuration = (NxDipDownSteps + NxDipDepth) * NxDipStepMs;
+
+        /// <summary>
+        /// NX starts the lit pad at brightness 6, loses 1 each 18 ms and draws 50 alpha for each.
+        /// </summary>
+        private const double NxFlushStepMs = 18.0;
+        private const int NxFlushSteps = 6;
+        private const int NxFlushAlphaPerStep = 50;
+
+        /// <summary>
         /// Expected sprite sheet rows (3 rows: cymbals, toms, pedals)
         /// </summary>
         private const int SpriteSheetRows = 3;
@@ -51,6 +67,9 @@ namespace DTXMania.Game.Lib.Stage.Performance
         /// </summary>
         private const int SpriteSheetColumns = 4;
 
+        /// <summary>The batch sorts by depth, so the lit pad is a little in front of the pad.</summary>
+        private const float FlushDepthStep = 0.001f;
+
         #endregion
 
         #region Private Fields
@@ -59,8 +78,10 @@ namespace DTXMania.Game.Lib.Stage.Performance
         private readonly IResourceManager _resourceManager;
         private readonly PadVisual[] _padVisuals;
         private readonly int _padOffsetY;
+        private readonly bool _followsNx;
 
         private ITexture? _padSpriteSheet;
+        private ITexture? _padFlushSheet;
         private int _cellWidth;
         private int _cellHeight;
         private int _spriteColumns;
@@ -84,7 +105,8 @@ namespace DTXMania.Game.Lib.Stage.Performance
         /// </summary>
         /// <param name="graphicsDevice">Graphics device for rendering</param>
         /// <param name="resourceManager">Resource manager for loading textures</param>
-        public PadRenderer(GraphicsDevice graphicsDevice, IResourceManager resourceManager)
+        /// <param name="followsNx">A hit pad dips and lights up as in DTXManiaNX, if the skin has the lit pads</param>
+        public PadRenderer(GraphicsDevice graphicsDevice, IResourceManager resourceManager, bool followsNx = false)
         {
             _graphicsDevice = graphicsDevice ?? throw new ArgumentNullException(nameof(graphicsDevice));
             _resourceManager = resourceManager ?? throw new ArgumentNullException(nameof(resourceManager));
@@ -99,6 +121,8 @@ namespace DTXMania.Game.Lib.Stage.Performance
             }
 
             LoadPadTexture();
+            if (followsNx) LoadPadFlushTexture();
+            _followsNx = _padFlushSheet != null;
         }
 
         #endregion
@@ -133,7 +157,7 @@ namespace DTXMania.Game.Lib.Stage.Performance
                     pad.TimePressed += deltaTime * 1000.0; // Convert to milliseconds
 
                     // Check if press duration has elapsed
-                    if (pad.TimePressed >= PressDurationJudged)
+                    if (pad.TimePressed >= (_followsNx ? NxPressDuration : PressDurationJudged))
                     {
                         pad.State = PadState.Idle;
                         pad.TimePressed = 0.0;
@@ -163,7 +187,7 @@ namespace DTXMania.Game.Lib.Stage.Performance
         #region Virtual Hooks
 
         [ExcludeFromCodeCoverage]
-        protected virtual void DrawPadSpriteCore(ITexture texture, SpriteBatch spriteBatch, Rectangle destRect, Rectangle sourceRect, Color tint)
+        protected virtual void DrawPadSpriteCore(ITexture texture, SpriteBatch spriteBatch, Rectangle destRect, Rectangle sourceRect, Color tint, float depth)
         {
             texture.Draw(
                 spriteBatch,
@@ -173,7 +197,7 @@ namespace DTXMania.Game.Lib.Stage.Performance
                 0f,
                 Vector2.Zero,
                 SpriteEffects.None,
-                BaseDepth);
+                depth);
         }
 
         [ExcludeFromCodeCoverage]
@@ -228,6 +252,42 @@ namespace DTXMania.Game.Lib.Stage.Performance
                 // Failed to load pad texture, pads won't be rendered
                 _padSpriteSheet = null;
             }
+        }
+
+        /// <summary>Loads the skin's lit pads; a skin without them keeps the plain press effect.</summary>
+        private void LoadPadFlushTexture()
+        {
+            if (_padSpriteSheet == null)
+                return;
+
+            try
+            {
+                if (_resourceManager.TryLoadTexture(TexturePath.PadFlush, out _padFlushSheet) && _padFlushSheet != null)
+                    return;
+                // A miss leaves the uncached 1x1 fallback, which only Dispose frees.
+                _padFlushSheet?.Dispose();
+            }
+            catch (Exception)
+            {
+                // Optional picture
+            }
+            _padFlushSheet = null;
+        }
+
+        /// <summary>How far down a pad is, in pixels, this long after the hit.</summary>
+        internal static int NxDip(double msSinceHit)
+        {
+            int step = (int)(msSinceHit / NxDipStepMs);
+            return step <= NxDipDownSteps
+                ? Math.Min(NxDipDepth, step * 2)
+                : Math.Max(0, NxDipDepth - (step - NxDipDownSteps));
+        }
+
+        /// <summary>How visible the lit pad is (0 to 1), this long after the hit.</summary>
+        internal static float NxFlushAlpha(double msSinceHit)
+        {
+            int brightness = Math.Max(0, NxFlushSteps - (int)(msSinceHit / NxFlushStepMs));
+            return Math.Min(255, brightness * NxFlushAlphaPerStep) / 255f;
         }
 
         /// <summary>
@@ -300,12 +360,30 @@ namespace DTXMania.Game.Lib.Stage.Performance
                 _cellHeight
             );
 
+            if (_followsNx)
+            {
+                DrawNxPad(spriteBatch, pad, destRect, sourceRect);
+                return true;
+            }
+
             // Use color tinting to show pressed state (brighter when pressed)
             Color tint = pad.State == PadState.Pressed ? Color.White * 1.5f : Color.White;
 
             // Draw with point sampling and alpha blending at configured depth
-            DrawPadSpriteCore(spriteSheet, spriteBatch, destRect, sourceRect, tint);
+            DrawPadSpriteCore(spriteSheet, spriteBatch, destRect, sourceRect, tint, BaseDepth);
             return true;
+        }
+
+        private void DrawNxPad(SpriteBatch spriteBatch, PadVisual pad, Rectangle destRect, Rectangle sourceRect)
+        {
+            bool pressed = pad.State == PadState.Pressed;
+            if (pressed)
+                destRect.Y += NxDip(pad.TimePressed);
+            DrawPadSpriteCore(_padSpriteSheet!, spriteBatch, destRect, sourceRect, Color.White, BaseDepth);
+            float alpha = pressed ? NxFlushAlpha(pad.TimePressed) : 0f;
+            if (alpha > 0f)
+                DrawPadSpriteCore(_padFlushSheet!, spriteBatch, destRect, sourceRect, Color.White * alpha,
+                    BaseDepth - FlushDepthStep);
         }
 
         /// <summary>
@@ -352,6 +430,8 @@ namespace DTXMania.Game.Lib.Stage.Performance
             {
                 _padSpriteSheet?.RemoveReference();
                 _padSpriteSheet = null;
+                _padFlushSheet?.RemoveReference();
+                _padFlushSheet = null;
 
                 _fallbackTextureResource?.RemoveReference();
                 _fallbackTextureResource = null;

@@ -19,7 +19,7 @@ namespace DTXMania.Test.Stage.Performance
     [Trait("Category", "Performance")]
     public class PadRendererTests
     {
-        private sealed record SpriteSheetDrawCall(Rectangle Destination, Rectangle Source, Color Tint);
+        private sealed record SpriteSheetDrawCall(Rectangle Destination, Rectangle Source, Color Tint, ITexture Texture, float Depth);
         private sealed record FallbackDrawCall(Rectangle Destination, Color Color);
 
         private sealed class TestablePadRenderer : PadRenderer
@@ -27,14 +27,14 @@ namespace DTXMania.Test.Stage.Performance
             public List<SpriteSheetDrawCall> SpriteSheetDrawCalls { get; } = new();
             public List<FallbackDrawCall> FallbackDrawCalls { get; } = new();
 
-            public TestablePadRenderer(GraphicsDevice graphicsDevice, IResourceManager resourceManager)
-                : base(graphicsDevice, resourceManager)
+            public TestablePadRenderer(GraphicsDevice graphicsDevice, IResourceManager resourceManager, bool followsNx = false)
+                : base(graphicsDevice, resourceManager, followsNx)
             {
             }
 
-            protected override void DrawPadSpriteCore(ITexture texture, SpriteBatch spriteBatch, Rectangle destination, Rectangle source, Color tint)
+            protected override void DrawPadSpriteCore(ITexture texture, SpriteBatch spriteBatch, Rectangle destination, Rectangle source, Color tint, float depth)
             {
-                SpriteSheetDrawCalls.Add(new SpriteSheetDrawCall(destination, source, tint));
+                SpriteSheetDrawCalls.Add(new SpriteSheetDrawCall(destination, source, tint, texture, depth));
             }
 
             protected override void DrawFallbackTextureCore(SpriteBatch spriteBatch, Texture2D texture, Rectangle destination, Color color)
@@ -218,10 +218,10 @@ namespace DTXMania.Test.Stage.Performance
         [Theory]
         [InlineData(0, 0, 0)]
         [InlineData(1, 1, 0)]
-        [InlineData(2, 0, 2)]
+        [InlineData(2, 1, 2)]
         [InlineData(3, 0, 1)]
         [InlineData(4, 1, 1)]
-        [InlineData(5, 1, 2)]
+        [InlineData(5, 0, 2)]
         [InlineData(6, 2, 1)]
         [InlineData(7, 3, 1)]
         [InlineData(8, 2, 0)]
@@ -309,6 +309,81 @@ namespace DTXMania.Test.Stage.Performance
             renderer.Draw(spriteBatch);
 
             Assert.Equal(expectedDestinations, renderer.SpriteSheetDrawCalls.Select(call => call.Destination).ToArray());
+        }
+
+        private static (TestablePadRenderer Renderer, Mock<ITexture> Pads, Mock<ITexture> Flush) CreateNxRenderer(
+            bool followsNx = true, bool hasFlush = true)
+        {
+            var pads = new Mock<ITexture>();
+            pads.SetupGet(x => x.Width).Returns(384);
+            pads.SetupGet(x => x.Height).Returns(288);
+            var flush = new Mock<ITexture>();
+            var resources = new Mock<IResourceManager>();
+            var padsResult = pads.Object;
+            var flushResult = flush.Object;
+            resources.Setup(x => x.TryLoadTexture(TexturePath.PadCaps, out padsResult)).Returns(true);
+            resources.Setup(x => x.TryLoadTexture(TexturePath.PadFlush, out flushResult)).Returns(hasFlush);
+            return (new TestablePadRenderer(CreateGraphicsDeviceStub(), resources.Object, followsNx), pads, flush);
+        }
+
+        [Fact]
+        public void Draw_NxHitPad_ShouldDipAndLightUpInTheLaneColor()
+        {
+            var (renderer, pads, flush) = CreateNxRenderer();
+            var batch = (SpriteBatch)RuntimeHelpers.GetUninitializedObject(typeof(SpriteBatch));
+
+            renderer.TriggerPadPress(5);
+            renderer.Update(0.048);
+            renderer.Draw(batch);
+
+            var lit = Assert.Single(renderer.SpriteSheetDrawCalls, call => call.Texture == flush.Object);
+            var pad = Assert.Single(renderer.SpriteSheetDrawCalls,
+                call => call.Texture == pads.Object && call.Source == lit.Source);
+            Assert.Equal(new Rectangle(565, 570 + 11, 96, 96), pad.Destination);
+            Assert.Equal(pad.Destination, lit.Destination);
+            Assert.Equal(new Rectangle(0, 192, 96, 96), lit.Source);
+            Assert.Equal(Color.White, pad.Tint);
+            Assert.Equal(Color.White * (200 / 255f), lit.Tint);
+            Assert.True(lit.Depth < pad.Depth);
+
+            renderer.SpriteSheetDrawCalls.Clear();
+            renderer.Update(0.1);
+            renderer.Draw(batch);
+
+            Assert.Equal(PerformanceUILayout.LaneCount, renderer.SpriteSheetDrawCalls.Count);
+            Assert.All(renderer.SpriteSheetDrawCalls, call => Assert.Equal(570, call.Destination.Y));
+        }
+
+        [Theory]
+        [InlineData(false, true)]
+        [InlineData(true, false)]
+        public void Draw_OfflineOrSkinWithoutLitPads_ShouldKeepThePlainPress(bool followsNx, bool hasFlush)
+        {
+            var (renderer, pads, flush) = CreateNxRenderer(followsNx, hasFlush);
+            var batch = (SpriteBatch)RuntimeHelpers.GetUninitializedObject(typeof(SpriteBatch));
+
+            renderer.TriggerPadPress(0);
+            renderer.Update(0.048);
+            renderer.Draw(batch);
+
+            Assert.All(renderer.SpriteSheetDrawCalls, call => Assert.Same(pads.Object, call.Texture));
+            Assert.Equal(Color.White * 1.5f, renderer.SpriteSheetDrawCalls[0].Tint);
+            Assert.Equal(570, renderer.SpriteSheetDrawCalls[0].Destination.Y);
+            flush.Verify(x => x.Dispose(), followsNx ? Times.Once : Times.Never);
+        }
+
+        [Theory]
+        [InlineData(0, 0, 1)]
+        [InlineData(8, 2, 1)]
+        [InlineData(40, 10, 200 / 255f)]
+        [InlineData(48, 11, 200 / 255f)]
+        [InlineData(56, 10, 150 / 255f)]
+        [InlineData(108, 4, 0)]
+        [InlineData(136, 0, 0)]
+        public void NxPadMotion_ShouldFollowNxSteps(double ms, int dip, float alpha)
+        {
+            Assert.Equal(dip, PadRenderer.NxDip(ms));
+            Assert.Equal(alpha, PadRenderer.NxFlushAlpha(ms), 3);
         }
 
         [Fact]

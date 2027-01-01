@@ -153,10 +153,9 @@ public sealed class PerformanceNeonHudLayoutTests
     }
 
     [Fact]
-    public void WordColour_ShouldBeWhiteForPerfectAndTheResultColoursOtherwise()
+    public void WordColour_ShouldBeTheResultColours()
     {
-        Assert.Equal(Color.White, Layout.WordColour(JudgementType.Perfect));
-        Assert.All(Words.Skip(1), w => Assert.Equal(NeonPalette.ResultJudgement(w), Layout.WordColour(w)));
+        Assert.All(Words, w => Assert.Equal(NeonPalette.ResultJudgement(w), Layout.WordColour(w)));
     }
 
     // --- numbers ------------------------------------------------------------

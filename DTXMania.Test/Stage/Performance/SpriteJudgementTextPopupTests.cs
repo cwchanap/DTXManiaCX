@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Linq;
 using System.Reflection;
 using System.Runtime.CompilerServices;
 using DTXMania.Game.Lib.Resources;
@@ -700,6 +701,75 @@ public class SpriteJudgementTextPopupTests
     {
         Assert.Throws<ArgumentNullException>(() =>
             new SpriteJudgementTextPopupManager(null!));
+    }
+
+    [Theory]
+    [InlineData(JudgementType.Perfect, 0)]
+    [InlineData(JudgementType.Great, 250)]
+    [InlineData(JudgementType.Good, 500)]
+    [InlineData(JudgementType.Poor, 750)]
+    [InlineData(JudgementType.Miss, 1000)]
+    public void FollowsNx_WhenSkinHasFrameSheet_ShouldPlayItsRowsEvery14Ms(JudgementType type, int x)
+    {
+        var resources = CreateResourceManager(new MutableTexture());
+        AddFrameSheet(resources, FrameSheet());
+        using var manager = new SpriteJudgementTextPopupManager(resources.Object, followsNx: true);
+
+        manager.SpawnPopup(new JudgementEvent(1, 4, 0.0, type));
+
+        var popup = Assert.Single(manager.ActivePopupsForTesting);
+        Assert.Equal(new Rectangle(x, 0, 250, 170), popup.SourceRectangle);
+        Assert.Equal(new Vector2(551 - 122, 348 - 87), popup.Position);
+        manager.Update(0.015);
+        Assert.Equal(new Rectangle(x, 170, 250, 170), popup.SourceRectangle);
+        manager.Update(0.300);
+        Assert.Equal(new Rectangle(x, 22 * 170, 250, 170), popup.SourceRectangle);
+        Assert.Equal(1f, popup.Scale);
+        Assert.Equal(1f, popup.Alpha);
+        manager.Update(0.010);
+        Assert.Empty(manager.ActivePopupsForTesting);
+    }
+
+    [Fact]
+    public void FollowsNx_WhenLaneIsJudgedAgain_ShouldReplaceOnlyThatLanesWord()
+    {
+        var resources = CreateResourceManager(new MutableTexture());
+        AddFrameSheet(resources, FrameSheet());
+        using var manager = new SpriteJudgementTextPopupManager(resources.Object, followsNx: true);
+
+        manager.SpawnPopup(new JudgementEvent(1, 4, 0.0, JudgementType.Perfect));
+        manager.SpawnPopup(new JudgementEvent(2, 5, 0.0, JudgementType.Great));
+        manager.SpawnPopup(new JudgementEvent(3, 4, 0.0, JudgementType.Miss));
+
+        Assert.Equal(
+            new[] { JudgementType.Great, JudgementType.Miss },
+            manager.ActivePopupsForTesting.Select(popup => popup.JudgementType));
+    }
+
+    [Theory]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    public void XgWords_ShouldStayWithoutFollowsNxOrWithoutAUsableFrameSheet(bool followsNx, bool fullSize)
+    {
+        var frames = fullSize ? FrameSheet() : new MutableTexture { Width = 1500, Height = 2000 };
+        var resources = CreateResourceManager(new MutableTexture());
+        AddFrameSheet(resources, frames);
+        using var manager = new SpriteJudgementTextPopupManager(resources.Object, followsNx: followsNx);
+
+        manager.SpawnPopup(new JudgementEvent(1, 4, 0.0, JudgementType.Perfect));
+
+        Assert.Equal(
+            PerformanceUILayout.SpriteJudgementTextAssets.PerfectSource,
+            Assert.Single(manager.ActivePopupsForTesting).SourceRectangle);
+        Assert.Equal(followsNx ? 1 : 0, frames.RemoveReferenceCount);
+    }
+
+    private static MutableTexture FrameSheet() => new() { Width = 1500, Height = 4080 };
+
+    private static void AddFrameSheet(Mock<IResourceManager> resources, ITexture sheet)
+    {
+        resources.Setup(x => x.ResourceExists(TexturePath.JudgeStringFrames)).Returns(true);
+        resources.Setup(x => x.LoadTexture(TexturePath.JudgeStringFrames)).Returns(sheet);
     }
 
     private sealed class ThrowingDrawTexture : MutableTexture

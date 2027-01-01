@@ -3323,6 +3323,13 @@
       },
       "width": 504
     },
+    "Graphics/7_judge strings.png": {
+      "height": null,
+      "note": "NX skin art: the judgement words' animation frames for the classic Lanes screen; the XG word sheet is used when absent, and CX Neon draws its own words",
+      "optional": true,
+      "recipe": null,
+      "width": null
+    },
     "Graphics/7_judge.png": {
       "height": null,
       "note": "pre-existing NX gap: not present under this filename in the System/ reference pack (no equivalent asset found); optional until CX Neon art is authored and target dimensions are set",
@@ -3406,6 +3413,15 @@
         "type": "copy"
       },
       "width": 702
+    },
+    "Graphics/7_neon_hits.png": {
+      "height": 184,
+      "optional": false,
+      "recipe": {
+        "source": "7_neon_hits.png",
+        "type": "copy"
+      },
+      "width": 1600
     },
     "Graphics/7_neon_icons.png": {
       "height": 28,
@@ -4445,6 +4461,13 @@
         "type": "copy"
       },
       "width": 8
+    },
+    "Graphics/ScreenPlayDrums pads flush.png": {
+      "height": null,
+      "note": "NX skin art: the lit pads the classic Lanes screen shows on a hit; skipped when absent, and CX Neon draws its own pads",
+      "optional": true,
+      "recipe": null,
+      "width": null
     },
     "Graphics/ScreenResult Excellent.png": {
       "height": 190,

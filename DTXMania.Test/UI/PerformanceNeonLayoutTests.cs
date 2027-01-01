@@ -107,6 +107,26 @@ public class PerformanceNeonLayoutTests
     }
 
     [Fact]
+    public void HitCells_ShouldHoldEveryLanesSparkAndStar()
+    {
+        var cells = PerformanceNeonLayout.SheetCells(TexturePath.NeonPlayHits).ToArray();
+
+        Assert.Equal(20, cells.Length);
+        AssertSeparateCellsInside(TexturePath.NeonPlayHits, cells);
+        Assert.All(cells, cell => Assert.Equal(cell.Width, cell.Height));
+    }
+
+    [Theory]
+    [InlineData(2, false, 2)]
+    [InlineData(2, true, 10)]
+    public void ChipPiece_ShouldBeTheLeftHalfOfTheChipsBody(int lane, bool bassColour, int cell)
+    {
+        var chip = PerformanceNeonLayout.ChipCell(cell);
+
+        Assert.Equal(new Rectangle(chip.X + 9, 9, 31, 15), PerformanceNeonLayout.ChipPiece(lane, bassColour));
+    }
+
+    [Fact]
     public void JudgementCells_ShouldHoldEveryWordPlainAndGlowingWithinTheWordBox()
     {
         var cells = Enum.GetValues<JudgementType>()

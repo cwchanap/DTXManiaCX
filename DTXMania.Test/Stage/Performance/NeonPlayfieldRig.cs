@@ -27,12 +27,13 @@ internal sealed class NeonPlayfieldRig
     public NeonSkinMock Skin { get; init; } = new();
 
     public NeonLanesPlayfield? Create(
-        ConfigData? config = null, Func<NeonLabel, Vector2, NeonGradientText?>? renderTitle = null)
+        ConfigData? config = null, Func<NeonLabel, Vector2, NeonGradientText?>? renderTitle = null,
+        bool followsNx = true)
     {
         config ??= new ConfigData();
         return NeonLanesPlayfield.TryCreate(
             Skin.Resources.Object, null, Skin.Graphics.Object, Node(), 0, config,
-            config.ShowCombo, config.AutoPlayLanes, Skin.Logger, renderTitle);
+            config.ShowCombo, config.AutoPlayLanes, followsNx, Skin.Logger, renderTitle);
     }
 
     /// <param name="chart">Finalized; null plays <see cref="TabChart"/> without notes.</param>

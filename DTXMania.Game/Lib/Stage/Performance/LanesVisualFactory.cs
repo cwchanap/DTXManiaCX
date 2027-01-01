@@ -10,13 +10,14 @@ namespace DTXMania.Game.Lib.Stage.Performance
     internal interface ILanesNoteRenderer : IDisposable
     {
         double EffectiveLookAheadMs { get; }
-        double MeasureLinePastGraceMs { get; }
+        double PastMs { get; }
         void SetBpm(double bpm);
         void SetScrollSpeed(int speed);
         void TriggerLaneFlash(int lane);
         void Update(double deltaTime);
         void DrawNotes(SpriteBatch batch, IEnumerable<Note> notes, double time);
         void DrawMeasureLines(SpriteBatch batch, IEnumerable<MeasureLine> lines, double time);
+        void DrawBeatLines(SpriteBatch batch, IEnumerable<BeatMarker> beats, double time);
         void DrawNoteOverlays(SpriteBatch batch, IEnumerable<Note> notes, double time);
         /// <summary>Draws left bass chips apart from LP chips (NX LBDGraphics type B).</summary>
         void SetColorCodedLeftBass(bool colorCoded) { }
@@ -87,9 +88,10 @@ namespace DTXMania.Game.Lib.Stage.Performance
         public void Dispose() { }
     }
 
+    /// <param name="followsNx">Hits, notes, lines, pads and words as in DTXManiaNX; false for offline render</param>
     internal sealed class LanesVisualFactory(
         GraphicsDevice device, IResourceManager resources, Texture2D? whitePixel,
-        SongChart? chart) : ILanesVisualFactory
+        SongChart? chart, bool followsNx) : ILanesVisualFactory
     {
         public LaneBackgroundRenderer CreateBackground() => new(resources);
         public ILanesJudgementLine CreateLine()
@@ -101,11 +103,12 @@ namespace DTXMania.Game.Lib.Stage.Performance
         public ILanesComboDisplay CreateCombo() => new ComboDisplay(resources, device);
         public ILanesSkillPanel CreateSkillPanel() => new SkillPanelDisplay(resources, device, chart);
         public ILanesSkillMeter CreateSkillMeter() => new SkillMeterDisplay(resources, device);
-        public ILanesNoteRenderer CreateNotes() => new NoteRenderer(device, resources);
-        public NxAttackEffectManager CreateEffects() => new(resources);
+        public ILanesNoteRenderer CreateNotes() => new NoteRenderer(device, resources, followsNx);
+        public NxAttackEffectManager CreateEffects() => new(resources, followsNx ? NxAttackEffectSettings.Nx : NxAttackEffectSettings.Default);
         public JudgementTextPopupManager CreateFontPopups() => new(device, resources);
-        public SpriteJudgementTextPopupManager CreateSpritePopups(Action<JudgementEvent> fallback) => new(resources, fallback);
+        public SpriteJudgementTextPopupManager CreateSpritePopups(Action<JudgementEvent> fallback) =>
+            new(resources, fallback, followsNx);
         public HitTimingFeedbackDisplay CreateTiming() => new(resources);
-        public ILanesPadRenderer CreatePads() => new PadRenderer(device, resources);
+        public ILanesPadRenderer CreatePads() => new PadRenderer(device, resources, followsNx);
     }
 }

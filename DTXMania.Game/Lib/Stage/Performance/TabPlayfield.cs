@@ -100,7 +100,6 @@ namespace DTXMania.Game.Lib.Stage.Performance
             _hud?.DrawKeyFlashes(batch);
         }
 
-        public void DrawOverlay(SpriteBatch batch, ChartManager? chart, bool transportActive, double songTimeMs) { }
         public void DrawHud(SpriteBatch batch, PerformanceFrameState frame) => _hud?.Draw(batch, frame, _hideCombo);
         public void DrawAdditive(SpriteBatch batch) => _effects?.Draw(batch);
 

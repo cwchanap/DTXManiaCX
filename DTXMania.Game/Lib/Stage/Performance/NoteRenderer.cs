@@ -40,6 +40,13 @@ namespace DTXMania.Game.Lib.Stage.Performance
         /// </summary>
         private static readonly Vector2 DefaultNoteSize = new Vector2(32, 16);
 
+        // As in NX the judgement line (0.6) and the pads (0.1) cover the chips.
+        internal const float NoteDepth = 0.66f;
+        internal const float NoteOverlayDepth = 0.65f;
+
+        // Offline render keeps its chips in front of the line and the pads.
+        private const float OfflineNoteDepth = 0.06f;
+        private const float OfflineNoteOverlayDepth = 0.05f;
 
 
         #endregion
@@ -75,6 +82,11 @@ namespace DTXMania.Game.Lib.Stage.Performance
         private readonly bool _nxChipSheet;
         private bool _colorCodedLeftBass;
 
+        // Offline render keeps its own look: measure lines end just below the judgement line, without beat lines.
+        private readonly bool _offlineLook;
+        private float ChipDepth => _offlineLook ? OfflineNoteDepth : NoteDepth;
+        private float ChipOverlayDepth => _offlineLook ? OfflineNoteOverlayDepth : NoteOverlayDepth;
+
         public void SetColorCodedLeftBass(bool colorCoded) => _colorCodedLeftBass = colorCoded;
 
         #endregion
@@ -108,12 +120,12 @@ namespace DTXMania.Game.Lib.Stage.Performance
         public double ScrollPixelsPerMs => _scrollPixelsPerMs;
 
         /// <summary>
-        /// Grace period below the judgement line for measure lines, in milliseconds.
+        /// How long notes and measure lines stay on the screen after their time, in milliseconds.
         /// </summary>
-        public double MeasureLinePastGraceMs =>
-            _scrollPixelsPerMs > 0
-                ? LaneScroll.GracePixels / _scrollPixelsPerMs
-                : 0.0;
+        public double PastMs =>
+            _scrollPixelsPerMs <= 0 ? 0.0
+            : _offlineLook ? LaneScroll.OfflinePastMs(_scrollPixelsPerMs)
+            : LaneScroll.PastMs(JudgementY, _scrollPixelsPerMs, DrumChipsSpriteHeight);
 
         /// <summary>
         /// Current effective look-ahead time in milliseconds (for GetActiveNotes consistency)
@@ -129,8 +141,10 @@ namespace DTXMania.Game.Lib.Stage.Performance
         /// </summary>
         /// <param name="graphicsDevice">Graphics device for rendering</param>
         /// <param name="resourceManager">Resource manager for loading textures</param>
-        public NoteRenderer(GraphicsDevice graphicsDevice, IResourceManager resourceManager)
+        /// <param name="followsNx">Treat notes and lines as NX does; false for offline render</param>
+        public NoteRenderer(GraphicsDevice graphicsDevice, IResourceManager resourceManager, bool followsNx = true)
         {
+            _offlineLook = !followsNx;
             _graphicsDevice = graphicsDevice ?? throw new ArgumentNullException(nameof(graphicsDevice));
             _resourceManager = resourceManager ?? throw new ArgumentNullException(nameof(resourceManager));
             var theme = resourceManager.CurrentTheme ?? SkinTheme.Empty;
@@ -214,7 +228,7 @@ namespace DTXMania.Game.Lib.Stage.Performance
                 DrawNote(spriteBatch, note, currentSongTimeMs);
             }
 
-            // Note: Overlays will be drawn in the effects pass for proper layering
+            // The overlays follow in DrawNoteOverlays, one layer in front.
 
             // Draw lane flash effects on top of everything
             DrawLaneFlashEffects(spriteBatch);
@@ -237,25 +251,49 @@ namespace DTXMania.Game.Lib.Stage.Performance
 
             foreach (var line in measureLines)
             {
-                var lineY = GetNoteScreenY(line.TimeMs, currentSongTimeMs);
-                var destination =
-                    PerformanceUILayout.MeasureLine.GetDestinationRect(lineY);
-                if (destination.Bottom <= 0 ||
-                    LaneScroll.IsPastHitLine(lineY, JudgementY))
-                {
-                    continue;
-                }
-
-                spriteBatch.Draw(
-                    _whiteTexture,
-                    destination,
-                    null,
-                    PerformanceUILayout.MeasureLine.Color,
-                    0f,
-                    Vector2.Zero,
-                    SpriteEffects.None,
-                    PerformanceUILayout.MeasureLine.Depth);
+                DrawLine(
+                    spriteBatch,
+                    PerformanceUILayout.MeasureLine.GetDestinationRect(GetNoteScreenY(line.TimeMs, currentSongTimeMs)),
+                    PerformanceUILayout.MeasureLine.Color);
             }
+        }
+
+        /// <summary>
+        /// Renders the darker lines NX draws on the beats between measure lines.
+        /// </summary>
+        [ExcludeFromCodeCoverage]
+        public void DrawBeatLines(
+            SpriteBatch spriteBatch,
+            IEnumerable<BeatMarker> beats,
+            double currentSongTimeMs)
+        {
+            if (_offlineLook || !IsReady || spriteBatch == null || beats == null)
+                return;
+
+            foreach (var beat in beats)
+            {
+                DrawLine(
+                    spriteBatch,
+                    PerformanceUILayout.MeasureLine.GetBeatDestinationRect(GetNoteScreenY(beat.TimeMs, currentSongTimeMs)),
+                    PerformanceUILayout.MeasureLine.BeatColor);
+            }
+        }
+
+        [ExcludeFromCodeCoverage]
+        private void DrawLine(SpriteBatch spriteBatch, Rectangle destination, Color color)
+        {
+            if (destination.Bottom <= 0 || destination.Top >= PerformanceUILayout.LaneHeight)
+                return;
+
+            spriteBatch.Draw(
+                _whiteTexture,
+                destination,
+                null,
+                color,
+                0f,
+                Vector2.Zero,
+                SpriteEffects.None,
+                PerformanceUILayout.MeasureLine.Depth);
         }
 
         /// <summary>
@@ -296,14 +334,14 @@ namespace DTXMania.Game.Lib.Stage.Performance
                 && GetNxChipCell(note.Channel, _colorCodedLeftBass) is { } nxCell)
             {
                 // NX tUpdateAndDraw_Chip_PatternOnly_Drums: every chip's animated pattern
-                // (pedal foot, cymbal, tom ring...) from rows 2-9; its bar follows in the
-                // overlay pass.
+                // (pedal foot, cymbal, tom ring...) from rows 2-9; its bar follows in
+                // DrawNoteOverlays.
                 int patternRow = BaseAnimationStartRow + GetNxPatternFrame(_animationTimeMs);
                 var position = new Vector2(GetNxChipLeftX(note.LaneIndex, note.Channel),
                     GetCenteredTopY(noteY, DrumChipsSpriteHeight));
                 spriteBatch.Draw(_drumChipsTexture.Texture, position,
                     new Rectangle(nxCell.X, patternRow * DrumChipsSpriteHeight, nxCell.Width, nxCell.Height),
-                    Color.White, 0f, Vector2.Zero, Vector2.One, SpriteEffects.None, 0.05f);
+                    Color.White, 0f, Vector2.Zero, Vector2.One, SpriteEffects.None, ChipDepth);
             }
             else if (_drumChipsTexture != null && _drumChipsTexture.Texture != null && !_drumChipsTexture.Texture.IsDisposed)
             {
@@ -329,7 +367,7 @@ namespace DTXMania.Game.Lib.Stage.Performance
                         var overlayFrameIndex = (int)(_animationTimeMs / AnimationFrameDurationMs) % OverlayAnimationRows.Length;
                         var overlayRow = OverlayAnimationRows[overlayFrameIndex];
                         var overlaySourceRect = new Rectangle(sourceRect.X, overlayRow * DrumChipsSpriteHeight, sourceRect.Width, sourceRect.Height);
-                        spriteBatch.Draw(_drumChipsTexture.Texture, spritePosition, overlaySourceRect, Color.White, 0f, Vector2.Zero, Vector2.One, SpriteEffects.None, 0.05f);
+                        spriteBatch.Draw(_drumChipsTexture.Texture, spritePosition, overlaySourceRect, Color.White, 0f, Vector2.Zero, Vector2.One, SpriteEffects.None, ChipDepth);
                     }
                     else
                     {
@@ -339,7 +377,7 @@ namespace DTXMania.Game.Lib.Stage.Performance
                         var baseAnimationFrame = (int)(_animationTimeMs / AnimationFrameDurationMs) % BaseAnimationFrameCount;
                         var baseRow = BaseAnimationStartRow + baseAnimationFrame;
                         var baseSourceRect = new Rectangle(sourceRect.X, baseRow * DrumChipsSpriteHeight, sourceRect.Width, sourceRect.Height);
-                        spriteBatch.Draw(_drumChipsTexture.Texture, spritePosition, baseSourceRect, Color.White, 0f, Vector2.Zero, Vector2.One, SpriteEffects.None, 0.05f);
+                        spriteBatch.Draw(_drumChipsTexture.Texture, spritePosition, baseSourceRect, Color.White, 0f, Vector2.Zero, Vector2.One, SpriteEffects.None, ChipDepth);
 
 
                         // TODO: Add overlay rendering for hit effects when needed
@@ -382,7 +420,7 @@ namespace DTXMania.Game.Lib.Stage.Performance
         }
 
         /// <summary>
-        /// Renders overlay animation for a single note (effects pass)
+        /// Renders overlay animation for a single note
         /// </summary>
         /// <param name="spriteBatch">SpriteBatch for drawing</param>
         /// <param name="note">Note to render overlay for</param>
@@ -403,7 +441,7 @@ namespace DTXMania.Game.Lib.Stage.Performance
 
             var noteY = GetNoteScreenY(note.TimeMs, currentSongTimeMs);
 
-            // Skip notes that have passed the drop grace period or are entirely above screen
+            // Skip notes that are entirely below or above the screen
             if (IsNoteOutsideVisibleRange(noteY))
                 return;
 
@@ -419,7 +457,7 @@ namespace DTXMania.Game.Lib.Stage.Performance
                 var barPosition = new Vector2(GetNxChipLeftX(note.LaneIndex, note.Channel),
                     GetCenteredTopY(noteY, DrumChipsSpriteHeight));
                 spriteBatch.Draw(_drumChipsTexture.Texture, barPosition, cell, Color.White,
-                    0f, Vector2.Zero, Vector2.One, SpriteEffects.None, 0.05f);
+                    0f, Vector2.Zero, Vector2.One, SpriteEffects.None, ChipOverlayDepth);
                 return;
             }
 
@@ -441,7 +479,7 @@ namespace DTXMania.Game.Lib.Stage.Performance
             var overlayFrameIndex = (int)(_animationTimeMs / AnimationFrameDurationMs) % OverlayAnimationRows.Length;
             var overlayRow = OverlayAnimationRows[overlayFrameIndex];
             var overlaySourceRect = new Rectangle(sourceRect.X, overlayRow * DrumChipsSpriteHeight, sourceRect.Width, sourceRect.Height);
-            spriteBatch.Draw(_drumChipsTexture.Texture, spritePosition, overlaySourceRect, Color.White, 0f, Vector2.Zero, Vector2.One, SpriteEffects.None, 0.05f);
+            spriteBatch.Draw(_drumChipsTexture.Texture, spritePosition, overlaySourceRect, Color.White, 0f, Vector2.Zero, Vector2.One, SpriteEffects.None, ChipOverlayDepth);
         }
 
         /// <summary>
@@ -482,18 +520,6 @@ namespace DTXMania.Game.Lib.Stage.Performance
         internal static int GetCenteredTopY(double centerY, double height)
         {
             return (int)Math.Floor(centerY - (height / 2.0));
-        }
-
-        /// <summary>
-        /// Checks if a note has passed the judgement line and should be dropped
-        /// </summary>
-        /// <param name="note">Note to check</param>
-        /// <param name="currentSongTimeMs">Current song time in milliseconds</param>
-        /// <returns>True if the note should be dropped</returns>
-        public bool ShouldDropNote(Note note, double currentSongTimeMs)
-        {
-            var noteY = GetNoteScreenY(note.TimeMs, currentSongTimeMs);
-            return LaneScroll.IsPastHitLine(noteY, JudgementY);
         }
 
         /// <summary>
@@ -540,7 +566,7 @@ namespace DTXMania.Game.Lib.Stage.Performance
         #endregion
 
         internal static bool IsNoteOutsideVisibleRange(double noteY) =>
-            LaneScroll.IsPastHitLine(noteY, LaneGeometry.Classic.HitLineY) || noteY < -DrumChipsSpriteHeight / 2.0;
+            LaneScroll.IsBelowScreen(noteY, DrumChipsSpriteHeight) || noteY < -DrumChipsSpriteHeight / 2.0;
 
         #region Private Methods
 
