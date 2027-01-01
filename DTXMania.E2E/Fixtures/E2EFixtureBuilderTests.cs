@@ -74,6 +74,7 @@ public sealed class E2EFixtureBuilderTests
             Assert.Equal(fixture.DtxRoot, seededRows["SongRoot.0"]);
             Assert.Equal(fixture.SkinRoot, seededRows["SkinPath"]);
             Assert.Equal(fixture.SkinRoot, seededRows["SystemSkinRoot"]);
+            Assert.Equal("", seededRows["LibraryUrl"]);
 
             var chart = File.ReadAllText(fixture.ChartPath);
             Assert.Contains("#TITLE: E2E AutoPlay Smoke", chart);
@@ -106,6 +107,7 @@ public sealed class E2EFixtureBuilderTests
             Assert.Equal(fixture.DtxRoot, configManager.Config.SongRoots[0]);
             Assert.Equal(fixture.SkinRoot, configManager.Config.SkinPath);
             Assert.Equal(fixture.SkinRoot, configManager.Config.SystemSkinRoot);
+            Assert.Equal("", configManager.Config.LibraryUrl);
 
             var parsedChart = await DTXChartParser.ParseAsync(fixture.ChartPath);
             var (song, songChart) = await DTXChartParser.ParseSongEntitiesAsync(fixture.ChartPath);

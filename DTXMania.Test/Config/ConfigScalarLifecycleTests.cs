@@ -223,7 +223,7 @@ namespace DTXMania.Test.Config
         }
 
         [Fact]
-        public void ConfigData_ShouldRetainThe31LiveScalarProperties()
+        public void ConfigData_ShouldRetainThe32LiveScalarProperties()
         {
             var expected = new[]
             {
@@ -234,14 +234,14 @@ namespace DTXMania.Test.Config
                 "AutoAddGauge", "LaneDisplayMode", "NoteDisplayStyle", "ShowTabPadNames", "ColorTabNotes",
                 "ShowJudgementLine", "EnableLaneFlush", "ShowCombo",
                 "ShowHitTimingFeedback", "ShareCymbalLanes", "ColorCodeLeftBass", "InputAdjustMs",
-                "EnableGameApi", "GameApiPort", "GameApiKey",
+                "EnableGameApi", "GameApiPort", "GameApiKey", "LibraryUrl",
             };
 
             foreach (var name in expected)
             {
                 Assert.NotNull(typeof(ConfigData).GetProperty(name));
             }
-            Assert.Equal(31, expected.Length);
+            Assert.Equal(32, expected.Length);
         }
     }
 }

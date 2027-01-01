@@ -2,6 +2,7 @@ using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.Linq;
+using System.Net.Http;
 using System.Reflection;
 using System.Runtime.Serialization;
 using System.Threading;
@@ -18,7 +19,9 @@ using DTXMania.Game.Lib.Offline;
 using DTXMania.Game.Lib.Resources;
 using DTXMania.Game.Lib.Song;
 using DTXMania.Game.Lib.Song.Entities;
+using DTXMania.Game.Lib.Song.Online;
 using DTXMania.Game.Lib.Stage;
+using DTXMania.Test.Helpers;
 using DTXMania.Test.TestData;
 using Microsoft.Data.Sqlite;
 using Microsoft.Extensions.Hosting;
@@ -906,6 +909,87 @@ namespace DTXMania.Test
 
             Assert.Equal(0, game.QueueGameApiStartupCallCount);
             Assert.Null(ReflectionHelpers.GetPrivateField<Task>(game, "_gameApiStartTask"));
+        }
+
+        [Fact]
+        public async Task LoadContent_WhenLive_ShouldExposeOnlineLibraryAndStartFirstRequest()
+        {
+            var folder = Path.Combine(
+                Path.GetTempPath(), "DTXManiaCX_Tests", "BaseGameTests", "previews_" + Guid.NewGuid().ToString("N"));
+            var handler = new FakeHttpHandler();
+            var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            var release = new TaskCompletionSource<HttpResponseMessage>(TaskCreationOptions.RunContinuationsAsynchronously);
+            handler.Respond = async (_, _, _) =>
+            {
+                started.TrySetResult();
+                return await release.Task;
+            };
+            var library = new OnlineLibrary(
+                new OnlineLibraryClient(new HttpClient(handler)),
+                () => "http://library.test",
+                folder);
+            try
+            {
+                var game = CreateGameForLoadContent(
+                    new ConfigData { EnableGameApi = false },
+                    new Mock<IResourceManager>().Object,
+                    new Mock<IStageManager>().Object,
+                    ReflectionHelpers.CreateUninitialized<SpriteBatch>(),
+                    library);
+
+                game.InvokeLoadContent();
+                await started.Task.WaitAsync(TimeSpan.FromSeconds(2));
+
+                Assert.Same(library, game.OnlineLibrary);
+                Assert.Same(library, ((IStageGame)game).OnlineLibrary);
+                Assert.Equal(1, handler.RequestCount);
+                Assert.Equal("http://library.test/library/songs", handler.Requests[0].Url);
+                release.SetResult(new HttpResponseMessage(System.Net.HttpStatusCode.OK)
+                {
+                    Content = new StringContent("{\"songs\":[]}")
+                });
+            }
+            finally
+            {
+                library.Dispose();
+                if (Directory.Exists(folder))
+                    Directory.Delete(Path.GetDirectoryName(folder)!, recursive: true);
+            }
+        }
+
+        [Fact]
+        public async Task LoadContent_WhenOfflineRender_ShouldMakeNoOnlineLibraryRequest()
+        {
+            var folder = Path.Combine(
+                Path.GetTempPath(), "DTXManiaCX_Tests", "BaseGameTests", "previews_" + Guid.NewGuid().ToString("N"));
+            var handler = new FakeHttpHandler();
+            handler.Respond = (_, _, _) => Task.FromResult(new HttpResponseMessage(System.Net.HttpStatusCode.OK));
+            var library = new OnlineLibrary(
+                new OnlineLibraryClient(new HttpClient(handler)),
+                () => "http://library.test",
+                folder);
+            try
+            {
+                var game = CreateGameForLoadContent(
+                    new ConfigData { EnableGameApi = false },
+                    new Mock<IResourceManager>().Object,
+                    new Mock<IStageManager>().Object,
+                    ReflectionHelpers.CreateUninitialized<SpriteBatch>(),
+                    library);
+                ReflectionHelpers.SetPrivateField(game, "_fixedFrameClock", new FixedFrameClock());
+
+                game.InvokeLoadContent();
+                await Task.Delay(100);
+
+                Assert.Equal(0, handler.RequestCount);
+                Assert.Null(library.Current);
+            }
+            finally
+            {
+                library.Dispose();
+                if (Directory.Exists(folder))
+                    Directory.Delete(Path.GetDirectoryName(folder)!, recursive: true);
+            }
         }
 
         [Fact]
@@ -1818,13 +1902,15 @@ namespace DTXMania.Test
             ConfigData config,
             IResourceManager resourceManager,
             IStageManager stageManager,
-            SpriteBatch spriteBatch)
+            SpriteBatch spriteBatch,
+            OnlineLibrary? onlineLibrary = null)
         {
             var game = ReflectionHelpers.CreateUninitialized<LoadContentTestableBaseGame>();
 
             SetCrashDiagnostics(game, new TestGameCrashDiagnostics());
             ReflectionHelpers.SetPrivateField(game, "<ConfigManager>k__BackingField", CreateConfigManager(config));
-            game.LoadContentServicesToReturn = new BaseGame.LoadContentServices(spriteBatch, resourceManager, stageManager, NullSongLibrary(), NullSongAuthorStore());
+            game.LoadContentServicesToReturn = new BaseGame.LoadContentServices(
+                spriteBatch, resourceManager, stageManager, NullSongLibrary(), NullSongAuthorStore(), onlineLibrary);
 
             return game;
         }

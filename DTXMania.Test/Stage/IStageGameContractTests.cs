@@ -177,6 +177,14 @@ namespace DTXMania.Test.Stage
         }
 
         [Fact]
+        public void IStageGame_OnlineLibrary_ShouldReturnNull_WhenImplementationDoesNotOverrideIt()
+        {
+            IStageGame stageGame = new MinimalStageGameStub();
+
+            Assert.Null(stageGame.OnlineLibrary);
+        }
+
+        [Fact]
         public void BaseGame_SongLibrary_ShouldBeNullBeforeLoadContentCreatesIt()
         {
             // The game-owned library is constructed in CreateLoadContentServices (before
