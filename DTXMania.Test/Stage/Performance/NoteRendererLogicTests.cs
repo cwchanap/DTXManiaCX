@@ -153,6 +153,16 @@ public class NoteRendererLogicTests
         Assert.Equal(expectedMs, renderer.PastMs, precision: 3);
     }
 
+    [Fact]
+    public void PastMs_InOfflineRender_ShouldEndNotesAndLines20PixelsBelowTheLine()
+    {
+        var renderer = CreateRenderer();
+        ReflectionHelpers.SetPrivateField(renderer, "_scrollPixelsPerMs", 0.5);
+        ReflectionHelpers.SetPrivateField(renderer, "_offlineLook", true);
+
+        Assert.Equal(40.0, renderer.PastMs);
+    }
+
     [Theory]
     [InlineData(561.0)]
     [InlineData(300.4)]

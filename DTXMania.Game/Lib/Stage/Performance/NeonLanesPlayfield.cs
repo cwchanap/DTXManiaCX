@@ -57,6 +57,7 @@ namespace DTXMania.Game.Lib.Stage.Performance
         private const float FlashDepth = 0.80f;
         private const float MeasureLineDepth = 0.70f;
         private const float ChipDepth = 0.65f;
+        private const float OfflineChipDepth = 0.30f;
         private const float HitLineDepth = 0.60f;
         private const float PadBoxDepth = 0.50f;
         private const float PadBoxGlowDepth = 0.49f;
@@ -87,7 +88,7 @@ namespace DTXMania.Game.Lib.Stage.Performance
         private readonly NeonCanvas _canvas;
         private readonly NeonLanesHud _hud;
         private readonly NeonJudgementText _words;
-        private readonly bool _showLaneBackground, _showMeasureLines, _showHitLine, _laneFlash, _colorCodedLeftBass;
+        private readonly bool _showLaneBackground, _showMeasureLines, _followsNx, _showHitLine, _laneFlash, _colorCodedLeftBass;
         private readonly bool _allAutoPlay;
         private readonly double[] _padMs = new double[PerformanceUILayout.LaneCount];
         private readonly float[] _flash = new float[PerformanceUILayout.LaneCount];
@@ -112,6 +113,7 @@ namespace DTXMania.Game.Lib.Stage.Performance
             _jacket = jacket;
             _showLaneBackground = config.LaneDisplayMode.ShowsLaneBackground();
             _showMeasureLines = config.LaneDisplayMode.ShowsMeasureLines();
+            _followsNx = hitEffect.FollowsNx;
             _showHitLine = config.ShowJudgementLine;
             _laneFlash = config.EnableLaneFlush;
             _colorCodedLeftBass = config.ColorCodeLeftBass;
@@ -355,14 +357,21 @@ namespace DTXMania.Game.Lib.Stage.Performance
             }
         }
 
+        // Notes and lines fall on past the hit line as in NX; in offline render they end just below it.
+        private double PastMs(double speed, int chipHeight) =>
+            _followsNx ? LaneScroll.PastMs(Layout.HitLineY, speed, chipHeight) : LaneScroll.OfflinePastMs(speed);
+
         private void DrawMeasureLines(SpriteBatch batch, ChartManager chart, double songTimeMs)
         {
             double speed = LaneScroll.PixelsPerMs(_scrollSpeedPercent);
             int chipHeight = Layout.ChipCell(0).Height;
             double lookAhead = LaneScroll.LookAheadMs(Layout.HitLineY, speed, chipHeight);
-            double past = LaneScroll.PastMs(Layout.HitLineY, speed, chipHeight);
-            foreach (var beat in chart.GetActiveBeatLines(songTimeMs, lookAhead, past))
-                DrawLine(beat.TimeMs, BeatLineColor);
+            double past = PastMs(speed, chipHeight);
+            if (_followsNx)
+            {
+                foreach (var beat in chart.GetActiveBeatLines(songTimeMs, lookAhead, past))
+                    DrawLine(beat.TimeMs, BeatLineColor);
+            }
             foreach (var line in chart.GetActiveMeasureLines(songTimeMs, lookAhead, past))
                 DrawLine(line.TimeMs, MeasureLineColor);
 
@@ -412,7 +421,7 @@ namespace DTXMania.Game.Lib.Stage.Performance
             double speed = LaneScroll.PixelsPerMs(_scrollSpeedPercent);
             int chipHeight = Layout.ChipCell(0).Height;
             double lookAhead = LaneScroll.LookAheadMs(Layout.HitLineY, speed, chipHeight);
-            double past = LaneScroll.PastMs(Layout.HitLineY, speed, chipHeight);
+            double past = PastMs(speed, chipHeight);
             foreach (var note in _judgedNotes.StillShown(chart, songTimeMs, lookAhead, past))
             {
                 double y = LaneScroll.NoteY(Layout.HitLineY, speed, note.TimeMs, songTimeMs);
@@ -422,7 +431,7 @@ namespace DTXMania.Game.Lib.Stage.Performance
                 var cell = _colorCodedLeftBass && note.Channel == 0x1C
                     ? Layout.ChipBassCell
                     : Layout.ChipCell(note.LaneIndex);
-                Draw(batch, chips, Layout.ChipBounds(note.LaneIndex, y), cell, ChipDepth);
+                Draw(batch, chips, Layout.ChipBounds(note.LaneIndex, y), cell, _followsNx ? ChipDepth : OfflineChipDepth);
             }
         }
 
