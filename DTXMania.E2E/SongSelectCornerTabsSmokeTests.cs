@@ -35,8 +35,7 @@ namespace DTXMania.E2E;
 public sealed class SongSelectCornerTabsSmokeTests
 {
     // GM high floor tom note, seeded as MIDI.<note> -> lane 7 (floor tom), the
-    // pad that cycles song-select tabs like the Tab key. Hits stay more than
-    // the stage's 0.5 s double-hit window apart so each one cycles exactly once.
+    // pad that cycles song-select tabs like the Tab key.
     private const int FloorTomNote = 43;
     private const int FloorTomLaneIndex = 7;
 

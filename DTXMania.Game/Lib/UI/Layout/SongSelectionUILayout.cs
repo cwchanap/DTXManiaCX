@@ -727,6 +727,10 @@ namespace DTXMania.Game.Lib.UI.Layout
             // Active vs. inactive label tint.
             public static readonly Color ActiveColor = Color.White;
             public static readonly Color InactiveColor = new Color(150, 150, 150);
+            // Dark band behind the labels: the footer art of NX's own skin starts at x 190,
+            // and without it "All Songs" is white on a light background.
+            public const int BackingHeight = GameConstants.Display.VirtualHeight - Y;
+            public static readonly Color BackingColor = Color.Black * 0.8f;
 
             /// <summary>The rows of ui_icons.png song select draws: the last one has the By artist and By author icons.</summary>
             public const int IconRows = 6;
