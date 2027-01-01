@@ -102,7 +102,7 @@ namespace DTXMania.Game.Lib.Stage.Performance
         public ILanesComboDisplay CreateCombo() => new ComboDisplay(resources, device);
         public ILanesSkillPanel CreateSkillPanel() => new SkillPanelDisplay(resources, device, chart);
         public ILanesSkillMeter CreateSkillMeter() => new SkillMeterDisplay(resources, device);
-        public ILanesNoteRenderer CreateNotes() => new NoteRenderer(device, resources);
+        public ILanesNoteRenderer CreateNotes() => new NoteRenderer(device, resources, hitEffect.FollowsNx);
         public NxAttackEffectManager CreateEffects() => new(resources, hitEffect);
         public JudgementTextPopupManager CreateFontPopups() => new(device, resources);
         public SpriteJudgementTextPopupManager CreateSpritePopups(Action<JudgementEvent> fallback) =>
