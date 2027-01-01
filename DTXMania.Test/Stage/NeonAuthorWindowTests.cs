@@ -4,16 +4,20 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
 using DTXMania.Game.Lib.Resources;
 using DTXMania.Game.Lib.Song;
 using DTXMania.Game.Lib.Song.Components;
 using DTXMania.Game.Lib.Song.Entities;
 using DTXMania.Game.Lib.Stage.Neon;
+using DTXMania.Game.Lib.Stage;
 using DTXMania.Game.Lib.Stage.SongSelection;
 using DTXMania.Game.Lib.UI.Layout;
 using DTXMania.Test.Helpers;
 using DTXMania.Test.TestData;
 using Microsoft.Xna.Framework;
+using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Xna.Framework.Graphics;
 using Moq;
 using Xunit;
@@ -127,14 +131,81 @@ public class NeonAuthorWindowTests
     }
 
 
+
+
     [Fact]
-    public void Open_WhenTheChartPictureIsMissing_ShouldAskForNothing()
+    public async Task Open_WhenChartPictureLookupBlocks_ShouldReturnBeforeTheLookupIsReleased()
+    {
+        var scope = new StageBackgroundWorkScope();
+        var loader = new StageAssetLoader(() => scope, () => null, NullLogger.Instance);
+        var fonts = NeonFontSet.TryLoad(
+            _skin.Resources.Object, null, Enum.GetValues<NeonFace>(), "song select")!;
+        var view = new NeonAuthorWindow(fonts, loader, new PreviewImagePanel());
+        var lookupStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var releaseLookup = new ManualResetEventSlim(false);
+        view.PreviewImageFileExists = path =>
+        {
+            lookupStarted.TrySetResult();
+            releaseLookup.Wait(TimeSpan.FromSeconds(5));
+            return File.Exists(path);
+        };
+        try
+        {
+            var update = Task.Run(() => view.Update(Window()));
+            Assert.True(
+                await Task.WhenAny(update, Task.Delay(TimeSpan.FromSeconds(5))) == update,
+                "Opening the author window blocked on the chart-picture lookup.");
+            await lookupStarted.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            Assert.False(releaseLookup.IsSet);
+
+            releaseLookup.Set();
+            await update;
+            Assert.True(SpinWait.SpinUntil(
+                () => scope.WaitForPending(TimeSpan.Zero), TimeSpan.FromSeconds(5)));
+            scope.Drain();
+        }
+        finally
+        {
+            releaseLookup.Set();
+            scope.Retire();
+        }
+    }
+
+    [Fact]
+    public void Open_WhenChartPictureIsParentRelative_ShouldResolveAboveTheChartDirectory()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "dtx-author-parent-" + Guid.NewGuid().ToString("N"));
+        var charts = Path.Combine(root, "song", "charts");
+        Directory.CreateDirectory(charts);
+        try
+        {
+            var cover = Path.Combine(root, "song", "cover.png");
+            File.WriteAllBytes(cover, Array.Empty<byte>());
+            var chart = _songs[2].DatabaseChart!;
+            chart.FilePath = Path.Combine(charts, "1.dtx");
+            chart.PreviewImage = "../cover.png";
+
+            var view = View();
+            view.Update(Window());
+
+            var request = Assert.Single(_loader.TextureRequests);
+            Assert.Equal(Path.GetFullPath(cover), request.ResolvePath());
+        }
+        finally
+        {
+            Directory.Delete(root, true);
+        }
+    }
+
+    [Fact]
+    public void Open_WhenTheChartPictureIsMissing_ShouldResolveToNothing()
     {
         _songs[2].DatabaseChart!.PreviewImage = "missing.png";
 
         View().Update(Window());
 
-        Assert.Empty(_loader.TextureRequests);
+        var request = Assert.Single(_loader.TextureRequests);
+        Assert.Null(request.ResolvePath());
     }
 
     [Fact]

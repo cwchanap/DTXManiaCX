@@ -5,16 +5,20 @@ using System.IO;
 using System.Linq;
 using System.Reflection;
 using System.Runtime.CompilerServices;
+using System.Threading;
+using System.Threading.Tasks;
 using DTXMania.Game.Lib.Resources;
 using DTXMania.Game.Lib.Song;
 using DTXMania.Game.Lib.Song.Components;
 using DTXMania.Game.Lib.Song.Entities;
+using DTXMania.Game.Lib.Stage;
 using DTXMania.Game.Lib.UI;
 using DTXMania.Game.Lib.UI.Layout;
 using DTXMania.Game.Lib.Utilities;
 using DTXMania.Test.Helpers;
 using DTXMania.Test.TestData;
 using Microsoft.Xna.Framework;
+using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Xna.Framework.Graphics;
 using Moq;
 using Xunit;
@@ -1549,8 +1553,111 @@ public class SongListDisplayLogicTests
     }
 
 
+
+
     [Fact]
-    public void UpdateBarCache_WhenChartPictureIsMissing_ShouldKeepDefaultWithoutAsking()
+    public async Task UpdateBarCache_WhenChartPictureLookupBlocks_ShouldReturnBeforeTheLookupIsReleased()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "dtx-row-blocking-lookup-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(root);
+        try
+        {
+            var picture = Path.Combine(root, "jacket.png");
+            File.WriteAllBytes(picture, Array.Empty<byte>());
+            var scope = new StageBackgroundWorkScope();
+            var loader = new StageAssetLoader(() => scope, () => null, NullLogger.Instance);
+            var display = new SongListDisplay { AssetLoader = loader };
+            var lookupStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            using var releaseLookup = new ManualResetEventSlim(false);
+            display.PreviewImageFileExists = path =>
+            {
+                lookupStarted.TrySetResult();
+                releaseLookup.Wait(TimeSpan.FromSeconds(5));
+                return File.Exists(path);
+            };
+            display.CurrentList = new List<SongListNode>
+            {
+                new()
+                {
+                    Type = NodeType.Score,
+                    Title = "Song",
+                    DatabaseChart = new SongChart
+                    {
+                        FilePath = Path.Combine(root, "1.dtx"),
+                        PreviewImage = "jacket.png"
+                    }
+                }
+            };
+            display.Activate();
+            try
+            {
+                var update = Task.Run(() => display.Update(0));
+                Assert.True(
+                    await Task.WhenAny(update, Task.Delay(TimeSpan.FromSeconds(5))) == update,
+                    "The list update blocked on the chart-picture lookup.");
+                await lookupStarted.Task.WaitAsync(TimeSpan.FromSeconds(5));
+                Assert.False(releaseLookup.IsSet);
+
+                releaseLookup.Set();
+                await update;
+                Assert.True(SpinWait.SpinUntil(
+                    () => scope.WaitForPending(TimeSpan.Zero), TimeSpan.FromSeconds(5)));
+                scope.Drain();
+                Assert.Contains(
+                    Path.GetFullPath(picture),
+                    GetField<HashSet<string>>(display, "_failedPreviewImagePaths"));
+            }
+            finally
+            {
+                releaseLookup.Set();
+                scope.Retire();
+            }
+        }
+        finally
+        {
+            Directory.Delete(root, true);
+        }
+    }
+
+    [Fact]
+    public void UpdateBarCache_WhenChartPictureIsParentRelative_ShouldResolveItAboveTheChartDirectory()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "dtx-row-parent-" + Guid.NewGuid().ToString("N"));
+        var charts = Path.Combine(root, "song", "charts");
+        Directory.CreateDirectory(charts);
+        try
+        {
+            var cover = Path.Combine(root, "song", "cover.png");
+            File.WriteAllBytes(cover, Array.Empty<byte>());
+            var loader = new FakeBackgroundAssetLoader();
+            var display = new SongListDisplay { AssetLoader = loader };
+            display.CurrentList = new List<SongListNode>
+            {
+                new()
+                {
+                    Type = NodeType.Score,
+                    Title = "Song",
+                    DatabaseChart = new SongChart
+                    {
+                        FilePath = Path.Combine(charts, "1.dtx"),
+                        PreviewImage = "../cover.png"
+                    }
+                }
+            };
+
+            InvokePrivate<object?>(display, "UpdateBarCache");
+
+            var request = Assert.Single(loader.TextureRequests);
+            Assert.Equal(Path.GetFullPath(cover), request.ResolvePath());
+        }
+        finally
+        {
+            Directory.Delete(root, true);
+        }
+    }
+
+    [Fact]
+    public void UpdateBarCache_WhenChartPictureIsMissing_ShouldResolveToNothingAndKeepDefault()
     {
         var loader = new FakeBackgroundAssetLoader();
         var display = new SongListDisplay { AssetLoader = loader };
@@ -1560,7 +1667,8 @@ public class SongListDisplayLogicTests
 
         InvokePrivate<object?>(display, "UpdateBarCache");
 
-        Assert.Empty(loader.TextureRequests);
+        var request = Assert.Single(loader.TextureRequests);
+        Assert.Null(request.ResolvePath());
         Assert.Null(display.GetCachedBar(songs[0])!.PreviewImage);
     }
 
