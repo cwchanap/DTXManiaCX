@@ -114,6 +114,21 @@ public sealed class SongSelectionStageDeleteTests : IDisposable
         File.WriteAllLines(path, new[] { $"#TITLE: {Path.GetFileName(Path.GetDirectoryName(path)!)}" });
     }
 
+    /// <summary>A confirmed delete whose completion the test controls through the stage's
+    /// constructor seam; the production input path still starts and harvests it.</summary>
+    private static (Func<SongListNode, SongDeletionPlan, Task<SongLibraryDeleteResult>> DeleteSongAsync,
+        TaskCompletionSource Started,
+        TaskCompletionSource<SongLibraryDeleteResult> Completion) ControlledDelete()
+    {
+        var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var completion = new TaskCompletionSource<SongLibraryDeleteResult>(TaskCreationOptions.RunContinuationsAsynchronously);
+        return ((_, _) =>
+        {
+            started.TrySetResult();
+            return completion.Task;
+        }, started, completion);
+    }
+
     /// <summary>A delete-file seam the test gates: it enters, waits, then deletes.</summary>
     private (Func<string[], SongDeletion> Create, TaskCompletionSource Entered, TaskCompletionSource Release)
         GatedDeletion(params string[] gatedFileNames)
@@ -144,12 +159,14 @@ public sealed class SongSelectionStageDeleteTests : IDisposable
                 Microsoft.Extensions.Logging.ILogger, SongSelectionTabs> createTabs,
             IBackgroundAssetLoader assetLoader,
             Func<Microsoft.Xna.Framework.Input.MouseState>? mouseStateProvider,
-            Func<int, int>? randomCandidateIndex)
+            Func<int, int>? randomCandidateIndex,
+            Func<SongListNode, SongDeletionPlan, Task<SongLibraryDeleteResult>>? deleteSongAsync)
             : base(game, createPreviewInstance,
                 createTabs: createTabs,
                 assetLoader: assetLoader,
                 mouseStateProvider: mouseStateProvider,
-                randomCandidateIndex: randomCandidateIndex)
+                randomCandidateIndex: randomCandidateIndex,
+                deleteSongAsync: deleteSongAsync)
         {
         }
 
@@ -226,7 +243,8 @@ public sealed class SongSelectionStageDeleteTests : IDisposable
             Func<int, int>? randomCandidateIndex = null,
             RecordingLoggerFactory? loggerFactory = null,
             Func<string, int, IFont?>? fontResolver = null,
-            IBackgroundAssetLoader? assetLoader = null)
+            IBackgroundAssetLoader? assetLoader = null,
+            Func<SongListNode, SongDeletionPlan, Task<SongLibraryDeleteResult>>? deleteSongAsync = null)
         {
             Library = library;
             var keyboard = new ScriptedKeyboardStateProvider();
@@ -269,7 +287,8 @@ public sealed class SongSelectionStageDeleteTests : IDisposable
                 },
                 loader,
                 () => new Microsoft.Xna.Framework.Input.MouseState(),
-                randomCandidateIndex);
+                randomCandidateIndex,
+                deleteSongAsync);
             Stage = stageLocal;
             Tabs = tabs!;
             Intake = intake!;
@@ -471,19 +490,6 @@ public sealed class SongSelectionStageDeleteTests : IDisposable
             Stage.Dispose();
             Input.Dispose();
         }
-    }
-
-    /// <summary>Harvests one already-finished delete through the stage's real end-of-update path.</summary>
-    private static void HarvestDelete(
-        Screen screen,
-        string? songIdentity,
-        int? songId,
-        SongLibraryDeleteResult result)
-    {
-        SetPrivateField(screen.Stage, "_deletingSongIdentity", songIdentity);
-        SetPrivateField(screen.Stage, "_deletingSongId", songId);
-        SetPrivateField(screen.Stage, "_runningDelete", Task.FromResult(result));
-        InvokePrivateMethod(screen.Stage, "HarvestFinishedDelete");
     }
 
     /// <summary>The private start gate for the selected row, without any overlay policy.</summary>
@@ -822,10 +828,11 @@ public sealed class SongSelectionStageDeleteTests : IDisposable
     {
         WriteChart("SongA", "500", "Solo", "a.dtx");
         using var library = await ScannedLibraryAsync();
-        using var screen = new Screen(library);
-        var completion = new TaskCompletionSource<SongLibraryDeleteResult>(
-            TaskCreationOptions.RunContinuationsAsynchronously);
-        SetPrivateField(screen.Stage, "_runningDelete", completion.Task);
+        var (deleteSongAsync, started, completion) = ControlledDelete();
+        using var screen = new Screen(library, deleteSongAsync: deleteSongAsync);
+        screen.OpenDeletePrompt("SongA");
+        screen.ConfirmDelete();
+        await started.Task.WaitAsync(TimeSpan.FromSeconds(10));
 
         var disposal = Task.Run(() => screen.Dispose());
         await Task.Delay(150);
@@ -1203,7 +1210,6 @@ public sealed class SongSelectionStageDeleteTests : IDisposable
         var scan = await library.EnumerateAndImportSongsAsync(new[] { SongsRoot });
         Assert.Equal(SongEnumerationOutcome.ImportedAndPublished, scan.Outcome);
         screen.WaitFor(() => !screen.Titles.Contains("SongB"));
-        Assert.Empty(GetPrivateField<Dictionary<string, long>>(screen.Stage, "_deleteLimits"));
     }
 
     [Fact]
@@ -1830,40 +1836,41 @@ public sealed class SongSelectionStageDeleteTests : IDisposable
     }
 
     [Fact]
-    public async Task Deleted_WhenTheAppliedSnapshotStillOffersTheSong_ShouldRestrictDespiteListRefreshed()
+    public async Task Deleted_WhenTheAppliedSnapshotStillOffersTheSong_ShouldRestrictUntilANewerHierarchy()
     {
         WriteChart("SongA", "500", "Solo", "a.dtx");
         using var library = await ScannedLibraryAsync();
-        using var screen = new Screen(library);
+        var (deleteSongAsync, started, completion) = ControlledDelete();
+        using var screen = new Screen(library, deleteSongAsync: deleteSongAsync);
+        var hierarchyVersion = screen.Intake.AppliedSnapshot!.HierarchyVersion;
+
+        screen.OpenDeletePrompt("SongA");
+        screen.ConfirmDelete();
+        await started.Task.WaitAsync(TimeSpan.FromSeconds(10));
+        completion.SetResult(new SongLibraryDeleteResult(
+            SongLibraryDeleteStatus.Executed,
+            SongDeletionOutcome.Deleted,
+            FileName: null,
+            ListRefreshed: true,
+            HierarchyVersionBeforeRebuild: hierarchyVersion));
+        screen.WaitForDeleteTakenIn();
+
+        // The applied snapshot is still the pre-delete one, so the row cannot start.
         screen.Select("SongA");
-        var identity = SongSelectionCursorRule.StableIdentity(screen.Selected);
+        screen.Tap(Keys.Enter);
+        Assert.False(screen.StartedAnyPlay);
 
-        HarvestDelete(
-            screen,
-            identity,
-            songId: null,
-            new SongLibraryDeleteResult(
-                SongLibraryDeleteStatus.Executed,
-                SongDeletionOutcome.Deleted,
-                FileName: null,
-                ListRefreshed: true,
-                HierarchyVersionBeforeRebuild: 1));
-
-        var limits = GetPrivateField<Dictionary<string, long>>(screen.Stage, "_deleteLimits")!;
-        Assert.Contains(identity, limits.Keys);
-
-        // A later successful reconciliation that drops the song still prunes it.
-        var intake = screen.Intake;
-        var applied = intake.AppliedSnapshot!;
-        intake.Install(new SongLibrarySnapshot(
+        // Once this stage has a newer hierarchy, the same row may start again.
+        var applied = screen.Intake.AppliedSnapshot!;
+        screen.Intake.Install(new SongLibrarySnapshot(
             applied.Version + 1,
-            Array.Empty<SongListNode>(),
+            applied.RootSongs,
             applied.ActiveRoots,
-            enumeratedFileCount: 0,
-            discoveredScoreCount: 0,
+            applied.EnumeratedFileCount,
+            applied.DiscoveredScoreCount,
             hierarchyVersion: applied.HierarchyVersion + 1));
-        InvokePrivateMethod(screen.Stage, "PruneResolvedDeleteLimits");
-        Assert.Empty(limits);
+        screen.Tap(Keys.Enter);
+        Assert.Equal("SongA", screen.StartedTitle);
     }
 
     [Fact]
@@ -1871,25 +1878,25 @@ public sealed class SongSelectionStageDeleteTests : IDisposable
     {
         WriteChart("SongA", "500", "Solo", "a.dtx");
         using var library = await ScannedLibraryAsync();
-        using var screen = new Screen(library);
-        screen.Select("SongA");
-        var identity = SongSelectionCursorRule.StableIdentity(screen.Selected);
+        var (deleteSongAsync, started, completion) = ControlledDelete();
+        using var screen = new Screen(library, deleteSongAsync: deleteSongAsync);
+        var hierarchyVersion = screen.Intake.AppliedSnapshot!.HierarchyVersion;
+
+        screen.OpenDeletePrompt("SongA");
+        screen.ConfirmDelete();
+        await started.Task.WaitAsync(TimeSpan.FromSeconds(10));
         screen.Intake.Reset();
+        completion.SetResult(new SongLibraryDeleteResult(
+            SongLibraryDeleteStatus.Executed,
+            SongDeletionOutcome.Deleted,
+            FileName: null,
+            ListRefreshed: true,
+            HierarchyVersionBeforeRebuild: hierarchyVersion));
+        screen.WaitForDeleteTakenIn();
 
-        HarvestDelete(
-            screen,
-            identity,
-            songId: null,
-            new SongLibraryDeleteResult(
-                SongLibraryDeleteStatus.Executed,
-                SongDeletionOutcome.Deleted,
-                FileName: null,
-                ListRefreshed: true,
-                HierarchyVersionBeforeRebuild: 1));
-
-        Assert.Contains(
-            identity,
-            GetPrivateField<Dictionary<string, long>>(screen.Stage, "_deleteLimits")!.Keys);
+        screen.Select("SongA");
+        screen.Tap(Keys.Enter);
+        Assert.False(screen.StartedAnyPlay);
     }
 
     [Fact]
@@ -1897,31 +1904,34 @@ public sealed class SongSelectionStageDeleteTests : IDisposable
     {
         WriteChart("SongA", "500", "Solo", "a.dtx");
         using var library = await ScannedLibraryAsync();
-        using var screen = new Screen(library);
-        screen.Select("SongA");
-        var identity = SongSelectionCursorRule.StableIdentity(screen.Selected);
-        var intake = screen.Intake;
-        var applied = intake.AppliedSnapshot!;
-        intake.Install(new SongLibrarySnapshot(
+        var (deleteSongAsync, started, completion) = ControlledDelete();
+        using var screen = new Screen(library, deleteSongAsync: deleteSongAsync);
+        var applied = screen.Intake.AppliedSnapshot!;
+        var hierarchyVersion = applied.HierarchyVersion;
+
+        screen.OpenDeletePrompt("SongA");
+        screen.ConfirmDelete();
+        await started.Task.WaitAsync(TimeSpan.FromSeconds(10));
+        screen.Intake.Install(new SongLibrarySnapshot(
             applied.Version + 1,
-            Array.Empty<SongListNode>(),
+            applied.RootSongs,
             applied.ActiveRoots,
-            enumeratedFileCount: 0,
-            discoveredScoreCount: 0,
-            hierarchyVersion: applied.HierarchyVersion + 1));
+            applied.EnumeratedFileCount,
+            applied.DiscoveredScoreCount,
+            hierarchyVersion: applied.HierarchyVersion + 2));
+        completion.SetResult(new SongLibraryDeleteResult(
+            SongLibraryDeleteStatus.Executed,
+            SongDeletionOutcome.Deleted,
+            FileName: null,
+            ListRefreshed: false,
+            HierarchyVersionBeforeRebuild: hierarchyVersion + 1));
+        screen.WaitForDeleteTakenIn();
 
-        HarvestDelete(
-            screen,
-            identity,
-            songId: null,
-            new SongLibraryDeleteResult(
-                SongLibraryDeleteStatus.Executed,
-                SongDeletionOutcome.Deleted,
-                FileName: null,
-                ListRefreshed: false,
-                HierarchyVersionBeforeRebuild: 1));
-
-        Assert.Empty(GetPrivateField<Dictionary<string, long>>(screen.Stage, "_deleteLimits")!);
+        screen.WaitFor(() => screen.ErrorBox != null);
+        screen.Tap(Keys.Enter); // close the error box
+        Assert.Null(screen.ErrorBox);
+        screen.Tap(Keys.Enter);
+        Assert.Equal("SongA", screen.StartedTitle);
     }
 
     [Fact]
@@ -1964,29 +1974,35 @@ public sealed class SongSelectionStageDeleteTests : IDisposable
         File.WriteAllBytes(P("Solo", "preview.wav"), Array.Empty<byte>());
         File.WriteAllBytes(P("Other", "preview.wav"), Array.Empty<byte>());
         using var library = await ScannedLibraryAsync();
+        var (deleteSongAsync, started, completion) = ControlledDelete();
         var probe = new PreviewProbe();
         using var screen = new Screen(library,
             createPreviewInstance: probe.CreateInstance,
-            assetLoader: probe.Loader);
+            assetLoader: probe.Loader,
+            deleteSongAsync: deleteSongAsync);
         var activatedRequests = probe.Loader.SoundRequests.Count;
+
+        screen.OpenDeletePrompt("SongA");
+        screen.ConfirmDelete();
+        await started.Task.WaitAsync(TimeSpan.FromSeconds(10));
+
+        // While SongA's delete runs, the player moves to SongB and its ordinary
+        // preview owns the single preview voice.
         screen.Select("SongB");
         screen.WaitFor(() => probe.Loader.SoundRequests.Count > activatedRequests);
         probe.CompleteSound(probe.Loader.SoundRequests.Count - 1);
         var instance = Assert.Single(probe.Instances);
         instance.Verify(x => x.Play(), Times.Once);
         var requestCount = probe.Loader.SoundRequests.Count;
-        var deletedIdentity = SongSelectionCursorRule.StableIdentity(screen.Display.CurrentList.Single(row => row?.Title == "SongA"));
 
-        HarvestDelete(
-            screen,
-            deletedIdentity,
-            songId: null,
-            new SongLibraryDeleteResult(
-                SongLibraryDeleteStatus.Executed,
-                SongDeletionOutcome.Failed,
-                FileName: P("Solo", "a.dtx"),
-                ListRefreshed: true,
-                HierarchyVersionBeforeRebuild: 0));
+        completion.SetResult(new SongLibraryDeleteResult(
+            SongLibraryDeleteStatus.Executed,
+            SongDeletionOutcome.Failed,
+            FileName: P("Solo", "a.dtx"),
+            ListRefreshed: true,
+            HierarchyVersionBeforeRebuild: screen.Intake.AppliedSnapshot!.HierarchyVersion));
+        screen.WaitForDeleteTakenIn();
+        screen.Settle();
 
         Assert.Equal(requestCount, probe.Loader.SoundRequests.Count);
         var onlyInstance = Assert.Single(probe.Instances);
@@ -2061,7 +2077,6 @@ public sealed class SongSelectionStageDeleteTests : IDisposable
         var scan = await library.EnumerateAndImportSongsAsync(new[] { SongsRoot });
         Assert.Equal(SongEnumerationOutcome.ImportedAndPublished, scan.Outcome);
         screen.WaitFor(() => !screen.Titles.Contains("SongA") && !screen.Titles.Contains("SongB"));
-        Assert.Empty(GetPrivateField<Dictionary<string, long>>(screen.Stage, "_deleteLimits"));
     }
 
     [Fact]
@@ -2109,7 +2124,6 @@ public sealed class SongSelectionStageDeleteTests : IDisposable
         screen.Select("SongB");
         screen.Tap(Keys.Enter);
         Assert.False(screen.StartedAnyPlay);
-        Assert.NotEmpty(GetPrivateField<Dictionary<string, long>>(screen.Stage, "_deleteLimits"));
 
         // A successful hierarchy replacement is enough even when the surviving song
         // is still in it: the list now matches the disk, so the restriction ends.
@@ -2122,7 +2136,6 @@ public sealed class SongSelectionStageDeleteTests : IDisposable
         screen.Select("SongB");
         screen.Tap(Keys.Enter);
         Assert.Equal("SongB", screen.StartedTitle);
-        Assert.Empty(GetPrivateField<Dictionary<string, long>>(screen.Stage, "_deleteLimits"));
     }
 
     [Fact]
@@ -2280,9 +2293,6 @@ public sealed class SongSelectionStageDeleteTests : IDisposable
         screen.Select("SongB");
         screen.Tap(Keys.Enter);
         Assert.False(screen.StartedAnyPlay);
-        Assert.Contains(
-            GetPrivateField<Dictionary<string, long>>(screen.Stage, "_deleteLimits")!.Keys,
-            identity => identity.StartsWith("song:", StringComparison.Ordinal));
 
         // The other song still starts.
         screen.Select("SongA");
@@ -2341,7 +2351,6 @@ public sealed class SongSelectionStageDeleteTests : IDisposable
         screen.Select("SongB");
         screen.Tap(Keys.Enter);
         Assert.Equal("SongB", screen.StartedTitle);
-        Assert.Empty(GetPrivateField<Dictionary<string, long>>(screen.Stage, "_deleteLimits"));
     }
 
     [Fact]
@@ -2394,7 +2403,6 @@ public sealed class SongSelectionStageDeleteTests : IDisposable
         var scan = await library.EnumerateAndImportSongsAsync(new[] { SongsRoot });
         Assert.Equal(SongEnumerationOutcome.ImportedAndPublished, scan.Outcome);
         screen.WaitFor(() => !screen.Titles.Contains("SongA"));
-        Assert.Empty(GetPrivateField<Dictionary<string, long>>(screen.Stage, "_deleteLimits"));
     }
 
     [Fact]
