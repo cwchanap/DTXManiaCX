@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Reflection;
 using System.Threading;
 using System.Threading.Tasks;
@@ -1215,6 +1216,154 @@ public class PreviewImagePanelTests
         finally
         {
             Directory.Delete(dir, true);
+        }
+    }
+
+
+    [Fact]
+    public void UpdateSelectedSong_WhenChartPictureIsParentRelative_ShouldResolveAboveTheChartDirectory()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "dtx-panel-parent-" + Guid.NewGuid().ToString("N"));
+        var charts = Path.Combine(root, "song", "charts");
+        Directory.CreateDirectory(charts);
+        try
+        {
+            var cover = Path.Combine(root, "song", "cover.png");
+            File.WriteAllBytes(cover, Array.Empty<byte>());
+            var chart = new SongChart
+            {
+                FilePath = Path.Combine(charts, "1.dtx"),
+                PreviewImage = "../cover.png"
+            };
+            var node = new SongListNode
+            {
+                Type = NodeType.Score,
+                Title = "Song",
+                ExistingCharts = new[] { chart },
+                DatabaseChart = chart,
+                DirectoryPath = Path.Combine(root, "song")
+            };
+            var loader = new FakeBackgroundAssetLoader();
+            var panel = new PreviewImagePanel { AssetLoader = loader };
+
+            panel.UpdateSelectedSong(node);
+            panel.Update(PreviewImageWait);
+
+            var request = Assert.Single(loader.TextureRequests);
+            Assert.Equal(Path.GetFullPath(cover), request.ResolvePath());
+        }
+        finally
+        {
+            Directory.Delete(root, true);
+        }
+    }
+
+    [Fact]
+    public void UpdateSelectedSong_OnAViewExcludingThePrimaryChart_ShouldResolveTheSameChartAsTheRow()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "dtx-panel-view-" + Guid.NewGuid().ToString("N"));
+        var dirA = Path.Combine(root, "folderA");
+        var dirB = Path.Combine(root, "folderB");
+        Directory.CreateDirectory(dirA);
+        Directory.CreateDirectory(dirB);
+        try
+        {
+            var pictureA = Path.Combine(dirA, "a.png");
+            var pictureB = Path.Combine(dirB, "b.png");
+            File.WriteAllBytes(pictureA, Array.Empty<byte>());
+            File.WriteAllBytes(pictureB, Array.Empty<byte>());
+            var chartA = new SongChart
+            {
+                FilePath = Path.Combine(dirA, "1.dtx"),
+                PreviewImage = "a.png",
+                DrumLevel = 300
+            };
+            var chartB = new SongChart
+            {
+                FilePath = Path.Combine(dirB, "2.dtx"),
+                PreviewImage = "b.png",
+                DrumLevel = 500
+            };
+            var song = new SongEntity { Title = "Song", Charts = new List<SongChart> { chartA, chartB } };
+            chartA.Song = song;
+            chartB.Song = song;
+            var libraryNode = new SongListNode
+            {
+                Type = NodeType.Score,
+                Title = "Song",
+                DatabaseSong = song,
+                DatabaseChart = chartA,
+                ExistingCharts = new[] { chartA, chartB },
+                DirectoryPath = root
+            };
+            var view = SongGroupBuilder.CreateView(
+                libraryNode, new[] { chartA, chartB }, new[] { 1 });
+
+            var rowLoader = new FakeBackgroundAssetLoader();
+            var display = new SongListDisplay { AssetLoader = rowLoader };
+            display.CurrentList = new List<SongListNode> { view };
+            InvokePrivate<object?>(display, "UpdateBarCache");
+            var rowPath = Assert.Single(rowLoader.TextureRequests).ResolvePath();
+
+            var panelLoader = new FakeBackgroundAssetLoader();
+            var panel = new PreviewImagePanel { AssetLoader = panelLoader };
+            panel.UpdateSelectedSong(view);
+            panel.Update(PreviewImageWait);
+            var panelPath = Assert.Single(panelLoader.TextureRequests).ResolvePath();
+
+            Assert.Equal(Path.GetFullPath(pictureA), rowPath);
+            Assert.Equal(rowPath, panelPath);
+        }
+        finally
+        {
+            Directory.Delete(root, true);
+        }
+    }
+
+
+    [Fact]
+    public void UpdateSelectedSong_WhenRootedChartPictureCaseDiffers_ShouldUseLookupFallback()
+    {
+        var directory = Path.GetFullPath(
+            Path.Combine(Path.GetTempPath(), "dtx-panel-rooted-case-" + Guid.NewGuid().ToString("N")));
+        var pictureDirectory = Path.Combine(directory, "art");
+        var authored = Path.Combine(pictureDirectory, "cover.png");
+        var actual = Path.Combine(pictureDirectory, "Cover.PNG");
+        var files = new HashSet<string>(StringComparer.Ordinal) { actual };
+        var chart = new SongChart
+        {
+            FilePath = Path.Combine(directory, "song.dtx"),
+            PreviewImage = authored
+        };
+        var node = new SongListNode
+        {
+            Type = NodeType.Score,
+            Title = "Song",
+            DatabaseChart = chart,
+            ExistingCharts = new[] { chart },
+            DirectoryPath = directory
+        };
+        try
+        {
+            var loader = new FakeBackgroundAssetLoader();
+            var panel = new PreviewImagePanel
+            {
+                AssetLoader = loader,
+                PreviewImageFileExists = path => files.Contains(path),
+                PreviewImageDirectoryEntries = dir => files.Where(file =>
+                    string.Equals(Path.GetDirectoryName(file), dir, StringComparison.Ordinal))
+            };
+
+            panel.UpdateSelectedSong(node);
+            panel.Update(PreviewImageWait);
+
+            var request = Assert.Single(loader.TextureRequests);
+            Assert.Equal(actual, request.ResolvePath());
+        }
+        finally
+        {
+            if (Directory.Exists(directory))
+                Directory.Delete(directory, true);
         }
     }
 

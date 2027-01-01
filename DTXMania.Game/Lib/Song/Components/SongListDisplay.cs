@@ -12,6 +12,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 using System.Threading;
+using System.Threading.Tasks;
 using DTXMania.Game.Lib.Song.Online;
 
 namespace DTXMania.Game.Lib.Song.Components
@@ -184,6 +185,7 @@ namespace DTXMania.Game.Lib.Song.Components
         // a missing or guard-rejected file is not listed, so it is tried again once
         // its bar leaves the cache window and comes back.
         private readonly HashSet<string> _failedPreviewImagePaths = new(AppPaths.SkinPathComparer);
+        private readonly HashSet<string> _failedPreviewImageReferences = new(StringComparer.Ordinal);
         // Per-frame scratch, reused so the update pass allocates nothing.
         private readonly HashSet<SongListNode> _windowNodes = new(ReferenceEqualityComparer.Instance);
         private readonly List<SongListNode> _evictedNodes = new();
@@ -439,6 +441,10 @@ namespace DTXMania.Game.Lib.Song.Components
         /// <summary>Fetches pictures of not-downloaded Latest songs rows (DTXCX-85).</summary>
         internal OnlineLibrary? OnlineLibrary { get; set; }
 
+        /// <summary>Test seams for chart-picture lookups; null uses the file system.</summary>
+        internal Func<string, bool>? PreviewImageFileExists { get; set; }
+        internal Func<string, IEnumerable<string>>? PreviewImageDirectoryEntries { get; set; }
+
         #endregion
 
         #region Events
@@ -570,6 +576,7 @@ namespace DTXMania.Game.Lib.Song.Components
         {
             ReleaseBarCache();
             _failedPreviewImagePaths.Clear();
+            _failedPreviewImageReferences.Clear();
             InvalidateOnlineRequests();
         }
 
@@ -2144,19 +2151,29 @@ namespace DTXMania.Game.Lib.Song.Components
 
         private void LoadJacket(SongBarInfo barInfo, SongListNode song, int size, bool mipmaps, Action<ITexture> onLoaded)
         {
-            var path = SongBarRenderer.GetResolvedPreviewImagePath(song);
-            if (path == null || _failedPreviewImagePaths.Contains(path))
+            var reference = SongBarRenderer.GetPreviewImageReference(song);
+            if (reference == null || _failedPreviewImageReferences.Contains(reference))
                 return;
 
+            // Resolving #PREIMAGE touches the disk (File.Exists / directory listing),
+            // so it runs in the loader's async path step, never on the update thread.
+            var fileExists = PreviewImageFileExists;
+            var listEntries = PreviewImageDirectoryEntries;
             AssetLoader!.LoadTexture(
-                () => path,
+                _ => Task.FromResult(SongBarRenderer.GetResolvedPreviewImagePath(song, fileExists, listEntries)),
                 () => !barInfo.Released,
                 result =>
                 {
                     if (result.Texture != null)
+                    {
                         onLoaded(result.Texture);
+                    }
                     else if (result.CacheableFailure)
-                        _failedPreviewImagePaths.Add(path);
+                    {
+                        if (result.Path != null)
+                            _failedPreviewImagePaths.Add(result.Path);
+                        _failedPreviewImageReferences.Add(reference);
+                    }
                 },
                 size,
                 mipmaps);

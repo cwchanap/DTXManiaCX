@@ -5,7 +5,9 @@ using DTXMania.Game.Lib.UI;
 using DTXMania.Game.Lib.UI.Layout;
 using DTXMania.Game.Lib.Resources;
 using System;
+using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using SongRank = DTXMania.Game.Lib.Song.Entities.SongRank;
 
 namespace DTXMania.Game.Lib.Song.Components
@@ -252,7 +254,10 @@ namespace DTXMania.Game.Lib.Song.Components
         /// null when the chart names none, the named file is missing, or the reference
         /// is unusable. Shared by song rows, the Chart author window and the big picture.
         /// </summary>
-        internal static string? GetResolvedPreviewImagePath(SongListNode? songNode)
+        internal static string? GetResolvedPreviewImagePath(
+            SongListNode? songNode,
+            Func<string, bool>? fileExists = null,
+            Func<string, IEnumerable<string>>? listEntries = null)
         {
             var chart = songNode?.DatabaseChart;
             var filePath = chart?.FilePath;
@@ -269,7 +274,25 @@ namespace DTXMania.Game.Lib.Song.Components
                 return null;
             }
 
-            return ResolvePreviewImagePath(songDirectory, chart.PreviewImage);
+            return ResolvePreviewImagePath(songDirectory, chart.PreviewImage, fileExists, listEntries);
+        }
+
+        /// <summary>
+        /// Stable pure-string identity of a node's chart picture reference for negative
+        /// caching; null when the chart carries no usable #PREIMAGE reference.
+        /// </summary>
+        internal static string? GetPreviewImageReference(SongListNode? songNode)
+        {
+            var chart = songNode?.DatabaseChart;
+            if (chart == null
+                || string.IsNullOrEmpty(chart.FilePath)
+                || string.IsNullOrEmpty(chart.PreviewImage)
+                || chart.PreviewImage.IndexOf('\0') >= 0)
+            {
+                return null;
+            }
+
+            return chart.FilePath + "\0" + chart.PreviewImage;
         }
 
         /// <summary>
@@ -279,30 +302,104 @@ namespace DTXMania.Game.Lib.Song.Components
         /// callers fall through to the conventional preview/jacket/banner names or the
         /// default picture.
         /// </summary>
-        internal static string? ResolvePreviewImagePath(string? songDirectory, string? previewImage)
+        internal static string? ResolvePreviewImagePath(
+            string? songDirectory,
+            string? previewImage,
+            Func<string, bool>? fileExists = null,
+            Func<string, IEnumerable<string>>? listEntries = null)
         {
-            if (string.IsNullOrEmpty(songDirectory) || string.IsNullOrEmpty(previewImage))
+            if (string.IsNullOrEmpty(previewImage))
                 return null;
 
+            var exists = fileExists ?? File.Exists;
+            var list = listEntries ?? Directory.EnumerateFileSystemEntries;
             try
             {
                 var normalized = previewImage
                     .Replace('\\', Path.DirectorySeparatorChar)
                     .Replace('/', Path.DirectorySeparatorChar);
                 if (Path.IsPathRooted(normalized) || IsDriveLetterRooted(normalized))
-                    return File.Exists(normalized) ? Path.GetFullPath(normalized) : null;
+                {
+                    var fullPath = Path.GetFullPath(normalized);
+                    if (exists(fullPath))
+                        return fullPath;
+                    return FindUniqueCaseInsensitiveFile(
+                        Path.GetDirectoryName(fullPath), Path.GetFileName(fullPath), exists, list);
+                }
 
-                return SongFileLookup.Resolve(
-                    songDirectory,
-                    previewImage,
-                    File.Exists,
-                    Directory.EnumerateFileSystemEntries);
+                if (string.IsNullOrEmpty(songDirectory))
+                    return null;
+
+                if (HasParentDirectorySegment(normalized))
+                {
+                    // #PREIMAGE may point above the chart directory (e.g. ../cover.png),
+                    // as the old Path.Combine resolution allowed; resolve the combined path
+                    // instead of sending it through the contained-path lookup.
+                    var combined = Path.GetFullPath(Path.Combine(songDirectory, normalized));
+                    if (exists(combined))
+                        return combined;
+                    return FindUniqueCaseInsensitiveFile(
+                        Path.GetDirectoryName(combined), Path.GetFileName(combined), exists, list);
+                }
+
+                return SongFileLookup.Resolve(songDirectory, previewImage, exists, list);
             }
             catch (Exception)
             {
                 // A #PREIMAGE value with platform-invalid characters must not fail the load.
                 return null;
             }
+        }
+
+        private static bool HasParentDirectorySegment(string normalized) =>
+            normalized
+                .Split(Path.DirectorySeparatorChar, StringSplitOptions.RemoveEmptyEntries)
+                .Any(segment => string.Equals(segment, "..", StringComparison.Ordinal));
+
+        private static string? FindUniqueCaseInsensitiveFile(
+            string? directory,
+            string? fileName,
+            Func<string, bool> fileExists,
+            Func<string, IEnumerable<string>> listEntries)
+        {
+            if (string.IsNullOrEmpty(directory) || string.IsNullOrEmpty(fileName))
+                return null;
+
+            string? match = null;
+            try
+            {
+                foreach (var entry in listEntries(directory))
+                {
+                    string name;
+                    try
+                    {
+                        name = Path.GetFileName(entry);
+                    }
+                    catch (Exception)
+                    {
+                        continue;
+                    }
+
+                    if (string.IsNullOrEmpty(name)
+                        || !string.Equals(name, fileName, StringComparison.OrdinalIgnoreCase))
+                    {
+                        continue;
+                    }
+
+                    if (match != null)
+                        return null;
+
+                    match = Path.Combine(directory, name);
+                }
+            }
+            catch (Exception exception) when (
+                exception is IOException or UnauthorizedAccessException
+                    or ArgumentException or NotSupportedException or PathTooLongException)
+            {
+                return null;
+            }
+
+            return match != null && fileExists(match) ? match : null;
         }
 
         private static bool IsDriveLetterRooted(string normalized) =>

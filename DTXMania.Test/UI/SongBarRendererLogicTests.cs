@@ -1,4 +1,7 @@
 using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
 using System.Runtime.CompilerServices;
 using DTXMania.Game.Lib.Config;
 using DTXMania.Game.Lib.Resources;
@@ -251,6 +254,72 @@ public class SongBarRendererLogicTests
         finally
         {
             System.IO.Directory.Delete(dir, true);
+        }
+    }
+
+
+
+    [Fact]
+    public void ResolvePreviewImagePath_WhenRootedNameCaseDiffers_ShouldFindUniqueCaseInsensitiveFile()
+    {
+        var directory = Path.GetFullPath(
+            Path.Combine(Path.GetTempPath(), "dtx-rooted-case-" + Guid.NewGuid().ToString("N")));
+        var authored = Path.Combine(directory, "cover.png");
+        var actual = Path.Combine(directory, "Cover.PNG");
+        var files = new HashSet<string>(StringComparer.Ordinal) { actual };
+        Func<string, bool> fileExists = path => files.Contains(path);
+        Func<string, IEnumerable<string>> listEntries = dir => files.Where(file =>
+            string.Equals(Path.GetDirectoryName(file), dir, StringComparison.Ordinal));
+
+        var resolved = SongBarRenderer.ResolvePreviewImagePath(
+            "/unused", authored, fileExists, listEntries);
+
+        Assert.Equal(actual, resolved);
+    }
+
+    [Fact]
+    public void ResolvePreviewImagePath_WhenRootedNameMatchIsAmbiguous_ShouldReturnNull()
+    {
+        var directory = Path.GetFullPath(
+            Path.Combine(Path.GetTempPath(), "dtx-rooted-ambiguous-" + Guid.NewGuid().ToString("N")));
+        var authored = Path.Combine(directory, "cover.png");
+        var files = new HashSet<string>(StringComparer.Ordinal)
+        {
+            Path.Combine(directory, "Cover.PNG"),
+            Path.Combine(directory, "COVER.png")
+        };
+        Func<string, bool> fileExists = path => files.Contains(path);
+        Func<string, IEnumerable<string>> listEntries = dir => files.Where(file =>
+            string.Equals(Path.GetDirectoryName(file), dir, StringComparison.Ordinal));
+
+        Assert.Null(SongBarRenderer.ResolvePreviewImagePath("/unused", authored, fileExists, listEntries));
+    }
+
+    [Fact]
+    public void GetResolvedPreviewImagePath_WhenPreviewIsParentRelative_ShouldResolveAboveChartDirectory()
+    {
+        var root = System.IO.Path.Combine(
+            System.IO.Path.GetTempPath(), "dtx-bar-parent-" + Guid.NewGuid().ToString("N"));
+        var charts = System.IO.Path.Combine(root, "song", "charts");
+        System.IO.Directory.CreateDirectory(charts);
+        try
+        {
+            var cover = System.IO.Path.Combine(root, "song", "cover.png");
+            System.IO.File.WriteAllBytes(cover, Array.Empty<byte>());
+            var node = new SongListNode
+            {
+                DatabaseChart = new SongChart
+                {
+                    FilePath = System.IO.Path.Combine(charts, "1.dtx"),
+                    PreviewImage = "../cover.png"
+                }
+            };
+
+            Assert.Equal(cover, SongBarRenderer.GetResolvedPreviewImagePath(node));
+        }
+        finally
+        {
+            System.IO.Directory.Delete(root, true);
         }
     }
 

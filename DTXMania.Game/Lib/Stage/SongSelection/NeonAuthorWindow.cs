@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 using System.Threading;
+using System.Threading.Tasks;
 using DTXMania.Game.Lib.Resources;
 using DTXMania.Game.Lib.Song;
 using DTXMania.Game.Lib.Song.Components;
@@ -60,6 +61,10 @@ namespace DTXMania.Game.Lib.Stage.SongSelection
         private readonly NeonFontSet _fonts;
         private readonly IBackgroundAssetLoader? _loader;
         private readonly PreviewImagePanel _preview;
+
+        /// <summary>Test seams for chart-picture lookups; null uses the file system.</summary>
+        internal Func<string, bool>? PreviewImageFileExists { get; set; }
+        internal Func<string, IEnumerable<string>>? PreviewImageDirectoryEntries { get; set; }
         private readonly NeonLabel? _heading;
         private readonly NeonLabel? _close;
         private readonly NeonLabel? _fieldHint;
@@ -119,12 +124,16 @@ namespace DTXMania.Game.Lib.Stage.SongSelection
             _pictures = pictures;
             for (int i = 0; i < songs.Count; i++)
             {
-                if (SongBarRenderer.GetResolvedPreviewImagePath(songs[i]) is not { } path)
+                var song = songs[i];
+                if (SongBarRenderer.GetPreviewImageReference(song) == null)
                     continue;
 
                 int index = i;
+                // Resolving #PREIMAGE happens in the loader's worker path step.
+                var fileExists = PreviewImageFileExists;
+                var listEntries = PreviewImageDirectoryEntries;
                 _loader?.LoadTexture(
-                    () => path,
+                    _ => Task.FromResult(SongBarRenderer.GetResolvedPreviewImagePath(song, fileExists, listEntries)),
                     () => !pictures.Released,
                     result => pictures.Jackets[index] = result.Texture,
                     isFolder ? FolderPictureSize : SongPictureSize,
