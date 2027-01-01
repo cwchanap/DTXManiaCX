@@ -26,13 +26,15 @@ namespace DTXMania.Game.Lib.Stage.SongSelection
         public const string CutMark = "...";
         public const string UndoLine = "This can't be undone.";
 
-        // The error box (spec section 5, Error): the same box, one OK button, and the
-        // line about what the list now shows under every case's own text.
+        // The error box (spec section 5, Error): the same box and one OK button. Cases
+        // whose list still matches the disk say what it shows; the refresh failure after
+        // deletion does not, because the old list is still on screen.
         public const string ErrorTitle = "COULD NOT DELETE THE SONG";
+        public const string RefreshErrorTitle = "COULD NOT REFRESH THE LIST";
         public const string ErrorButtonLabel = "OK";
         public const string ListShowsWhatIsLeft = "The list shows what is left.";
         public const string FilesChangedText = "The song's files changed and nothing was deleted.\n" + ListShowsWhatIsLeft;
-        public const string ListNotRefreshedText = "The song was deleted, but the list could not be refreshed.\n" + ListShowsWhatIsLeft;
+        public const string ListNotRefreshedText = "The song was deleted, but the list could not be refreshed.";
 
         /// <summary>The body for a delete whose list could not be refreshed while
         /// whether the song's files went is not known (a delete that failed, files

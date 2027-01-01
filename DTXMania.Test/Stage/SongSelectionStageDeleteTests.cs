@@ -798,7 +798,7 @@ public sealed class SongSelectionStageDeleteTests : IDisposable
             SongDeletionOutcome.Deleted,
             FileName: null,
             ListRefreshed: true,
-            RefreshedPublicationVersion: null));
+            HierarchyVersionBeforeRebuild: 1));
         await disposal.WaitAsync(TimeSpan.FromSeconds(10));
     }
 
@@ -1119,9 +1119,9 @@ public sealed class SongSelectionStageDeleteTests : IDisposable
         // that removal fact (finding 10).
         Assert.Contains("SongB", screen.Titles);
         Assert.NotNull(screen.ErrorBox);
-        Assert.Equal(SongDeletePrompt.ErrorTitle, screen.ErrorBox!.Title);
+        Assert.Equal(SongDeletePrompt.RefreshErrorTitle, screen.ErrorBox!.Title);
         Assert.Equal(SongDeletePrompt.ListNotRefreshedText, screen.ErrorBox.Message);
-        Assert.Contains(SongDeletePrompt.ListShowsWhatIsLeft, screen.ErrorBox.Message);
+        Assert.DoesNotContain(SongDeletePrompt.ListShowsWhatIsLeft, screen.ErrorBox.Message);
         screen.Tap(Keys.Enter); // close the error box
         Assert.Null(screen.ErrorBox);
 
@@ -1783,7 +1783,7 @@ public sealed class SongSelectionStageDeleteTests : IDisposable
                 SongDeletionOutcome.Deleted,
                 FileName: null,
                 ListRefreshed: true,
-                RefreshedPublicationVersion: null));
+                HierarchyVersionBeforeRebuild: 1));
 
         var limits = GetPrivateField<Dictionary<string, long>>(screen.Stage, "_deleteLimits")!;
         Assert.Contains(identity, limits.Keys);
@@ -1796,7 +1796,8 @@ public sealed class SongSelectionStageDeleteTests : IDisposable
             Array.Empty<SongListNode>(),
             applied.ActiveRoots,
             enumeratedFileCount: 0,
-            discoveredScoreCount: 0));
+            discoveredScoreCount: 0,
+            hierarchyVersion: applied.HierarchyVersion + 1));
         InvokePrivateMethod(screen.Stage, "PruneResolvedDeleteLimits");
         Assert.Empty(limits);
     }
@@ -1820,7 +1821,7 @@ public sealed class SongSelectionStageDeleteTests : IDisposable
                 SongDeletionOutcome.Deleted,
                 FileName: null,
                 ListRefreshed: true,
-                RefreshedPublicationVersion: null));
+                HierarchyVersionBeforeRebuild: 1));
 
         Assert.Contains(
             identity,
@@ -1828,7 +1829,7 @@ public sealed class SongSelectionStageDeleteTests : IDisposable
     }
 
     [Fact]
-    public async Task Deleted_WhenTheAppliedSnapshotAlreadyDroppedTheSong_ShouldNotRestrictEvenWithoutARefresh()
+    public async Task Deleted_WhenANewerHierarchyWasAlreadyApplied_ShouldNotRestrictEvenWithoutARefresh()
     {
         WriteChart("SongA", "500", "Solo", "a.dtx");
         using var library = await ScannedLibraryAsync();
@@ -1842,7 +1843,8 @@ public sealed class SongSelectionStageDeleteTests : IDisposable
             Array.Empty<SongListNode>(),
             applied.ActiveRoots,
             enumeratedFileCount: 0,
-            discoveredScoreCount: 0));
+            discoveredScoreCount: 0,
+            hierarchyVersion: applied.HierarchyVersion + 1));
 
         HarvestDelete(
             screen,
@@ -1853,7 +1855,7 @@ public sealed class SongSelectionStageDeleteTests : IDisposable
                 SongDeletionOutcome.Deleted,
                 FileName: null,
                 ListRefreshed: false,
-                RefreshedPublicationVersion: null));
+                HierarchyVersionBeforeRebuild: 1));
 
         Assert.Empty(GetPrivateField<Dictionary<string, long>>(screen.Stage, "_deleteLimits")!);
     }
@@ -1880,7 +1882,7 @@ public sealed class SongSelectionStageDeleteTests : IDisposable
                 SongDeletionOutcome.Failed,
                 FileName: P("Solo", "a.dtx"),
                 ListRefreshed: true,
-                RefreshedPublicationVersion: null));
+                HierarchyVersionBeforeRebuild: 0));
 
         Assert.True(screen.Preview.IsWaitingForRest);
     }
@@ -1908,7 +1910,7 @@ public sealed class SongSelectionStageDeleteTests : IDisposable
                 SongDeletionOutcome.Failed,
                 FileName: P("Solo", "a.dtx"),
                 ListRefreshed: true,
-                RefreshedPublicationVersion: null));
+                HierarchyVersionBeforeRebuild: 0));
 
         Assert.True(screen.Preview.HasLoadedSound);
         Assert.False(screen.Preview.IsWaitingForRest);

@@ -66,6 +66,8 @@ public sealed class SongLibraryDeleteSongTests : IDisposable
         Assert.DoesNotContain(after.RootSongs, node => node.Type == NodeType.Box);
         Assert.False(Directory.Exists(Path.Combine(SongsRoot, "Box", "SongA")));
         Assert.Equal(before.Version + 1, after.Version);
+        Assert.Equal(before.HierarchyVersion, result.HierarchyVersionBeforeRebuild);
+        Assert.Equal(before.HierarchyVersion + 1, after.HierarchyVersion);
     }
 
     [Fact]

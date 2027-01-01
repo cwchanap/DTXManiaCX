@@ -1082,6 +1082,65 @@ public sealed class SongDeletionTests : IDisposable
         Assert.True(Directory.Exists(P("Pack")));
     }
 
+    // ---------- Plan entry content hashes and read-only attributes ----------
+
+    [Fact]
+    public void SmallMediaFiles_ShouldNotBeContentHashed()
+    {
+        Dir("Song");
+        Write(P("Song", "set.def"), """
+            #TITLE: Song
+            #L1FILE song.dtx
+            """);
+        WriteDtx(P("Song", "song.dtx"));
+        Write(P("Song", "audio.wav"), new string('x', 500 * 1024));
+
+        var plan = Deletion().CreatePlan(Song(P("Song", "song.dtx")));
+
+        Assert.NotNull(plan);
+        var entries = plan!.Entries.ToDictionary(entry => entry.Path, StringComparer.Ordinal);
+        Assert.Null(entries[P("Song", "audio.wav")].ContentHash);
+        Assert.NotNull(entries[P("Song", "song.dtx")].ContentHash);
+        Assert.NotNull(entries[P("Song", "set.def")].ContentHash);
+    }
+
+    [Fact]
+    public async Task ReadOnlyFileAndFolder_ShouldBeClearedBeforeRemoval()
+    {
+        Dir("Song", "Sub");
+        WriteDtx(P("Song", "song.dtx"));
+        Write(P("Song", "audio.wav"));
+        var file = P("Song", "audio.wav");
+        var folder = P("Song", "Sub");
+        File.SetAttributes(file, File.GetAttributes(file) | FileAttributes.ReadOnly);
+        File.SetAttributes(folder, File.GetAttributes(folder) | FileAttributes.ReadOnly);
+        Assert.True(File.GetAttributes(file).HasFlag(FileAttributes.ReadOnly));
+        Assert.True(File.GetAttributes(folder).HasFlag(FileAttributes.ReadOnly));
+
+        var song = Song(P("Song", "song.dtx"));
+        var plan = Deletion().CreatePlan(song);
+        Assert.NotNull(plan);
+        var attributesAtRemoval = new List<(string Path, FileAttributes Attributes)>();
+        var result = await Deletion(
+            deleteFile: path =>
+            {
+                attributesAtRemoval.Add((path, File.GetAttributes(path)));
+                File.Delete(path);
+            },
+            deleteEmptyDirectory: path =>
+            {
+                attributesAtRemoval.Add((path, File.GetAttributes(path)));
+                Directory.Delete(path, recursive: false);
+            }).ExecuteAsync(song, plan!);
+
+        Assert.Equal(SongDeletionOutcome.Deleted, result.Outcome);
+        Assert.Contains(attributesAtRemoval, entry => entry.Path == file);
+        Assert.Contains(attributesAtRemoval, entry => entry.Path == folder);
+        Assert.DoesNotContain(
+            attributesAtRemoval,
+            entry => entry.Attributes.HasFlag(FileAttributes.ReadOnly));
+    }
+
     // ---------- Files in use: retried for up to two seconds ----------
 
     [WindowsFileLockFact]
@@ -1113,10 +1172,10 @@ public sealed class SongDeletionTests : IDisposable
         Write(P("Song", "audio.wav"));
 
         var song = Song(P("Song", "song.dtx"));
-        // The hold spans both plans: neither can read a content hash, so
-        // neither may treat the missing hash as a change and the in-use
+        // The hold spans both plans: neither can read the chart's content hash,
+        // so neither may treat the missing hash as a change and the in-use
         // retry must still run until the hold releases.
-        using var held = new BlockingRead(P("Song", "audio.wav"), TimeSpan.FromMilliseconds(500));
+        using var held = new BlockingRead(P("Song", "song.dtx"), TimeSpan.FromMilliseconds(500));
         var plan = Deletion().CreatePlan(song);
         Assert.NotNull(plan);
 
