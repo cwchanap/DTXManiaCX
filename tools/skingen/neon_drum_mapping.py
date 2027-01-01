@@ -158,7 +158,7 @@ def pad_flash() -> Image.Image:
 # from the pad sheet's own pictures. The sheet has 4x3 cells (column, row).
 HALO_CELL = 90
 PAD_SHEET = os.path.join(HERE, "source", "7_pads.png")
-PAD_SHEET_CELLS = ((0, 0), (1, 0), (0, 2), (0, 1), (1, 1), (1, 2), (2, 1), (3, 1), (2, 0), (3, 0))
+PAD_SHEET_CELLS = ((0, 0), (1, 0), (1, 2), (0, 1), (1, 1), (0, 2), (2, 1), (3, 1), (2, 0), (3, 0))
 
 
 def pad_halo() -> Image.Image:

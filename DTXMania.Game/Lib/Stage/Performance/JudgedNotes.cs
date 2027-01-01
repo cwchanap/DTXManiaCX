@@ -9,19 +9,16 @@ namespace DTXMania.Game.Lib.Stage.Performance
 {
     /// <summary>
     /// Which notes the Lanes screens still show. As in DTXManiaNX a note is gone the moment it
-    /// is hit, early or late, and a note nobody hits falls on past the hit line.
+    /// is judged. A hit note goes early or late; a note nobody hits falls on past the hit line
+    /// until it counts as a Miss.
     /// </summary>
-    internal sealed class HitNotes
+    internal sealed class JudgedNotes
     {
-        private readonly HashSet<int> _hit = new();
+        private readonly HashSet<int> _judged = new();
 
-        public void Record(JudgementEvent judgement)
-        {
-            if (judgement.IsHit())
-                _hit.Add(judgement.NoteRef);
-        }
+        public void Record(JudgementEvent judgement) => _judged.Add(judgement.NoteRef);
 
         public IEnumerable<Note> StillShown(ChartManager chart, double songTimeMs, double lookAheadMs, double pastMs) =>
-            chart.GetActiveNotes(songTimeMs, lookAheadMs, pastMs).Where(note => !_hit.Contains(note.Id));
+            chart.GetActiveNotes(songTimeMs, lookAheadMs, pastMs).Where(note => !_judged.Contains(note.Id));
     }
 }

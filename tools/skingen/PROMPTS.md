@@ -586,7 +586,7 @@ Workflow: generate each image with your image AI, save into `tools/skingen/sourc
 - **Target size:** 384x288 (generate at 2x or larger)
 - **Prompt:**
 
-> Synthwave arcade game UI asset, dark slate background #0F172A, neon cyan #22D3EE and magenta #E879F9 accents, thin glowing grid lines and subtle scanlines, chamfered corners, soft neon outer glow, crisp vector-like edges, flat dark surfaces (#1E293B), high contrast, no text, no watermark, no logo. Stylized drum-kit piece on transparent background: dark matte body with neon cyan rim highlights, slight top-down 3/4 view, flat-shaded, no photorealism. Illustrated 4 by 3 sheet with 96px cells. LC, HH, CY, RD / SN, HT, LT, FT / LP, BD, blank, blank. NX colors with a mint ride.
+> Synthwave arcade game UI asset, dark slate background #0F172A, neon cyan #22D3EE and magenta #E879F9 accents, thin glowing grid lines and subtle scanlines, chamfered corners, soft neon outer glow, crisp vector-like edges, flat dark surfaces (#1E293B), high contrast, no text, no watermark, no logo. Stylized drum-kit piece on transparent background: dark matte body with neon cyan rim highlights, slight top-down 3/4 view, flat-shaded, no photorealism. Illustrated 4 by 3 sheet with 96px cells. LC, HH, CY, RD / SN, HT, LT, FT / BD, LP, blank, blank. NX colors with a mint ride.
 
 ## `Graphics/7_panel_icons.jpg`
 

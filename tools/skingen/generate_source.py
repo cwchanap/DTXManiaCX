@@ -841,7 +841,7 @@ def build_all() -> Dict[str, str]:
     pad_labels = [
         ["LC", "HH", "CY", "RD"],
         ["SN", "HT", "LT", "FT"],
-        ["LP", "BD", "", ""],
+        ["BD", "LP", "", ""],
     ]
     for row in range(3):
         for col in range(4):

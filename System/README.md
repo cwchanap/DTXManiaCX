@@ -42,7 +42,7 @@ The remaining UI icons are available to the other stages.
 | --- | --- | --- |
 | 0 | Left crash, hi-hat, right crash, ride | All songs, recent, bookmarks, search |
 | 1 | Snare, high tom, low tom, floor tom | Tempo, duration, notes, drums |
-| 2 | Left pedal, bass drum, empty, empty | Trophy, skill, combo, clear |
+| 2 | Bass drum, left pedal, empty, empty | Trophy, skill, combo, clear |
 | 3 | | Back, confirm, difficulty, folder |
 | 4 | | Settings, kick pedal, reset, edit |
 | 5 | | By artist (microphone), delete (trash can), download (cloud), by author (drum chart and pencil) |

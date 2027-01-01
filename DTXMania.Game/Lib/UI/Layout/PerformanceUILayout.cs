@@ -1350,7 +1350,7 @@ namespace DTXMania.Game.Lib.UI.Layout
             /// Sprite sheet layout (left to right, top to bottom):
             ///   Row 0: LC, HH, CY, RD
             ///   Row 1: SN, HT, LT, FT
-            ///   Row 2: LP, BD, (unused), (unused)
+            ///   Row 2: BD, LP, (unused), (unused)
             /// </summary>
             /// <param name="laneIndex">Lane index (0-based)</param>
             /// <returns>Tuple of (columnIndex, rowIndex), or (-1, -1) if no mapping</returns>
@@ -1362,10 +1362,10 @@ namespace DTXMania.Game.Lib.UI.Layout
                 {
                     0 => (0, 0), // LC (Left Crash) -> Row 0, Col 0
                     1 => (1, 0), // HH (Hi-Hat) -> Row 0, Col 1
-                    2 => (0, 2), // LP (Left Pedal) -> Row 2, Col 0
+                    2 => (1, 2), // LP (Left Pedal) -> Row 2, Col 1
                     3 => (0, 1), // SN (Snare) -> Row 1, Col 0
                     4 => (1, 1), // HT (High Tom) -> Row 1, Col 1
-                    5 => (1, 2), // BD (Bass Drum) -> Row 2, Col 1
+                    5 => (0, 2), // BD (Bass Drum) -> Row 2, Col 0
                     6 => (2, 1), // LT (Low Tom) -> Row 1, Col 2
                     7 => (3, 1), // FT (Floor Tom) -> Row 1, Col 3
                     8 => (2, 0), // CY (Right Cymbal) -> Row 0, Col 2

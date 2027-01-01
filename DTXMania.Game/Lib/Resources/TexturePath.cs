@@ -592,6 +592,11 @@ namespace DTXMania.Game.Lib.Resources
         /// </summary>
         public const string PadCaps = "Graphics/7_pads.png";
 
+        /// <summary>
+        /// The lit pads of NX skins, in the same cells as <see cref="PadCaps"/>. The bundled skin has none.
+        /// </summary>
+        public const string PadFlush = "Graphics/ScreenPlayDrums pads flush.png";
+
         public const string ArcadeTitle = "Graphics/2_arcade.jpg";
         public const string ArcadeRankS = "Graphics/8_arcadeS.png";
 
