@@ -216,6 +216,7 @@ public class NeonAuthorWindowTests
         var view = View();
         view.PreviewImageFileExists = tree.Exists;
         view.PreviewImageDirectoryEntries = tree.ListEntries;
+        view.PreviewImageDirectoryExists = tree.DirectoryExists;
 
         view.Update(Window());
 

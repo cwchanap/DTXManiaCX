@@ -14,6 +14,7 @@ namespace DTXMania.Test.Helpers;
 internal sealed class VirtualFileTree
 {
     private readonly HashSet<string> _files = new(StringComparer.Ordinal);
+    private readonly HashSet<string> _unlistable = new(StringComparer.Ordinal);
     private readonly Dictionary<string, List<string>> _children = new(StringComparer.Ordinal);
 
     public VirtualFileTree AddFile(string path)
@@ -37,10 +38,21 @@ internal sealed class VirtualFileTree
         return this;
     }
 
+    public VirtualFileTree WithoutListing(string directory)
+    {
+        _unlistable.Add(Path.GetFullPath(directory));
+        return this;
+    }
+
     public bool Exists(string path) => _files.Contains(path);
+
+    public bool DirectoryExists(string path) => _children.ContainsKey(path);
 
     public IEnumerable<string> ListEntries(string directory)
     {
+        if (_unlistable.Contains(directory))
+            throw new UnauthorizedAccessException(directory);
+
         if (_children.TryGetValue(directory, out var children))
             return children.Select(name => Path.Combine(directory, name));
 

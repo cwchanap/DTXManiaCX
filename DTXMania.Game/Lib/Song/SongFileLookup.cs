@@ -114,7 +114,8 @@ namespace DTXMania.Game.Lib.Song
                 return null;
             }
 
-            return WalkSegments(baseDirectory, segments, baseDirectory, fileExists, listEntries);
+            return WalkSegments(
+                baseDirectory, segments, baseDirectory, directoryExists: null, fileExists, listEntries);
         }
 
         /// <summary>
@@ -123,6 +124,9 @@ namespace DTXMania.Game.Lib.Song
         /// file — uniquely and case-insensitively. Rooted #PREIMAGE references
         /// and parent-relative references after lexical <c>..</c> collapse use
         /// this; contained relative references keep <see cref="Resolve"/>.
+        /// Exact directories are accepted by existence (no listing), so a
+        /// traverse-only ancestor does not block resolution; directories are
+        /// only listed when a segment actually needs a case-insensitive match.
         /// Returns the resolved on-disk path, or null when the path is rejected,
         /// missing, or ambiguous. Never throws for bad input; null delegates
         /// throw <see cref="ArgumentNullException"/>.
@@ -130,7 +134,8 @@ namespace DTXMania.Game.Lib.Song
         internal static string? ResolveAbsolute(
             string path,
             Func<string, bool> fileExists,
-            Func<string, IEnumerable<string>> listEntries)
+            Func<string, IEnumerable<string>> listEntries,
+            Func<string, bool>? directoryExists = null)
         {
             ArgumentNullException.ThrowIfNull(fileExists);
             ArgumentNullException.ThrowIfNull(listEntries);
@@ -173,7 +178,9 @@ namespace DTXMania.Game.Lib.Song
 
             try
             {
-                return WalkSegments(root, segments, containmentBase: null, fileExists, listEntries);
+                return WalkSegments(
+                    root, segments, containmentBase: null, directoryExists ?? Directory.Exists,
+                    fileExists, listEntries);
             }
             catch (Exception exception) when (
                 exception is ArgumentException or NotSupportedException
@@ -187,6 +194,7 @@ namespace DTXMania.Game.Lib.Song
             string startDirectory,
             IReadOnlyList<string> segments,
             string? containmentBase,
+            Func<string, bool>? directoryExists,
             Func<string, bool> fileExists,
             Func<string, IEnumerable<string>> listEntries)
         {
@@ -221,14 +229,15 @@ namespace DTXMania.Game.Lib.Song
                         : null;
                 }
 
-                if (IsListableDirectory(exact, listEntries))
+                if (IsUsableDirectory(exact, directoryExists, listEntries))
                 {
                     current = Path.GetFullPath(exact);
                     continue;
                 }
 
                 var intermediate = MatchUniqueEntry(current, segments[index], listEntries);
-                if (intermediate is null || !IsListableDirectory(intermediate, listEntries))
+                if (intermediate is null
+                    || !IsUsableDirectory(intermediate, directoryExists, listEntries))
                 {
                     return null;
                 }
@@ -280,7 +289,7 @@ namespace DTXMania.Game.Lib.Song
         /// <paramref name="segment"/> case-insensitively, or null when there
         /// is none or more than one (ambiguous keeps missing-asset handling).
         /// A unique directory-name match is returned for intermediate segments;
-        /// the caller kind-checks it with <see cref="IsListableDirectory"/>.
+        /// the caller kind-checks it with <see cref="IsUsableDirectory"/>.
         /// Listing failures mean missing, never an exception.
         /// </summary>
         private static string? MatchUniqueEntry(
@@ -329,6 +338,38 @@ namespace DTXMania.Game.Lib.Song
             }
 
             return match;
+        }
+
+        /// <summary>
+        /// A path names a directory when the existence seam accepts it without
+        /// listing (the real <see cref="Directory.Exists(string)"/> for absolute
+        /// lookups) or, for contained lookups and seam-less inputs, when it
+        /// lists. Traverse-only exact ancestors therefore resolve without being
+        /// enumerated.
+        /// </summary>
+        private static bool IsUsableDirectory(
+            string path,
+            Func<string, bool>? directoryExists,
+            Func<string, IEnumerable<string>> listEntries)
+        {
+            if (directoryExists != null)
+            {
+                try
+                {
+                    if (directoryExists(path))
+                    {
+                        return true;
+                    }
+                }
+                catch (Exception exception) when (
+                    exception is ArgumentException or NotSupportedException
+                        or PathTooLongException or IOException
+                        or UnauthorizedAccessException)
+                {
+                }
+            }
+
+            return IsListableDirectory(path, listEntries);
         }
 
         /// <summary>

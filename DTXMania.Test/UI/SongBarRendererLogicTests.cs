@@ -306,7 +306,7 @@ public class SongBarRendererLogicTests
         var tree = new VirtualFileTree().AddFile(actual);
 
         var resolved = SongBarRenderer.ResolvePreviewImagePath(
-            "/unused", authored, tree.Exists, tree.ListEntries);
+            "/unused", authored, tree.Exists, tree.ListEntries, tree.DirectoryExists);
 
         Assert.Equal(actual, resolved);
     }
@@ -322,7 +322,7 @@ public class SongBarRendererLogicTests
         var authored = Path.Combine(root, "Art", "cover.png");
 
         Assert.Null(SongBarRenderer.ResolvePreviewImagePath(
-            "/unused", authored, tree.Exists, tree.ListEntries));
+            "/unused", authored, tree.Exists, tree.ListEntries, tree.DirectoryExists));
     }
 
     [Theory]
@@ -339,7 +339,8 @@ public class SongBarRendererLogicTests
                 "/unused",
                 Path.Combine(root, "song", "ART", "missing.png"),
                 tree.Exists,
-                tree.ListEntries));
+                tree.ListEntries,
+                tree.DirectoryExists));
             return;
         }
 
@@ -352,7 +353,7 @@ public class SongBarRendererLogicTests
             }
         };
         Assert.Null(SongBarRenderer.GetResolvedPreviewImagePath(
-            node, tree.Exists, tree.ListEntries));
+            node, tree.Exists, tree.ListEntries, tree.DirectoryExists));
     }
 
     [Fact]
@@ -373,7 +374,54 @@ public class SongBarRendererLogicTests
         };
 
         Assert.Equal(actual, SongBarRenderer.GetResolvedPreviewImagePath(
-            node, tree.Exists, tree.ListEntries));
+            node, tree.Exists, tree.ListEntries, tree.DirectoryExists));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void ResolvePreviewImagePath_WhenAnExactAncestorCannotBeListed_ShouldResolveWithoutListingIt(bool rooted)
+    {
+        var root = Path.GetFullPath(
+            Path.Combine(Path.GetTempPath(), "dtx-traverse-only-" + Guid.NewGuid().ToString("N")));
+        var blocked = Path.Combine(root, "songs");
+        var charts = Path.Combine(blocked, "song", "charts");
+        var actual = Path.Combine(blocked, "song", "art", "Cover.PNG");
+        var authored = rooted
+            ? Path.Combine(blocked, "song", "ART", "cover.png")
+            : "../ART/cover.png";
+        var tree = new VirtualFileTree()
+            .AddFile(actual)
+            .WithoutListing(blocked);
+        var listed = new List<string>();
+        IEnumerable<string> ListEntries(string directory)
+        {
+            listed.Add(directory);
+            return tree.ListEntries(directory);
+        }
+
+        string? resolved;
+        if (rooted)
+        {
+            resolved = SongBarRenderer.ResolvePreviewImagePath(
+                "/unused", authored, tree.Exists, ListEntries, tree.DirectoryExists);
+        }
+        else
+        {
+            var node = new SongListNode
+            {
+                DatabaseChart = new SongChart
+                {
+                    FilePath = Path.Combine(charts, "1.dtx"),
+                    PreviewImage = authored
+                }
+            };
+            resolved = SongBarRenderer.GetResolvedPreviewImagePath(
+                node, tree.Exists, ListEntries, tree.DirectoryExists);
+        }
+
+        Assert.Equal(actual, resolved);
+        Assert.DoesNotContain(blocked, listed);
     }
 
     [Fact]
