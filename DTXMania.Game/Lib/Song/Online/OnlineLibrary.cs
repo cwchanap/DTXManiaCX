@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Runtime.CompilerServices;
 using System.Threading;
 using System.Threading.Tasks;
 using DTXMania.Game.Lib.Utilities;
@@ -28,7 +29,7 @@ public sealed class OnlineLibrary : IDisposable
     private readonly object _gate = new();
     private readonly Dictionary<FetchKey, string> _fetchedPaths = new();
     private readonly Dictionary<FetchKey, FetchOperation> _inFlight = new();
-    private readonly Dictionary<OnlineSong, int> _songListNumbers = new();
+    private readonly ConditionalWeakTable<OnlineSong, SongListOrigin> _songListNumbers = new();
     private readonly Task _startupCleanup;
 
     private OnlineSongList? _lastList;
@@ -125,7 +126,8 @@ public sealed class OnlineLibrary : IDisposable
                 return null;
             // An old list's song keeps the number of the list it came from, even after a
             // newer list became Current: two lists sharing a song id never share files.
-            var listNumber = _songListNumbers.TryGetValue(song, out var origin) ? origin : _listNumber;
+            // The weak table lets songs of replaced lists be collected once callers drop them.
+            var listNumber = _songListNumbers.TryGetValue(song, out var origin) ? origin.Number : _listNumber;
             key = new FetchKey(listNumber, song.Id, kind);
         }
 
@@ -259,7 +261,10 @@ public sealed class OnlineLibrary : IDisposable
                         _listNumber++;
                         _current = result.List;
                         foreach (var song in result.List.Songs)
-                            _songListNumbers[song] = _listNumber;
+                        {
+                            _songListNumbers.Remove(song);
+                            _songListNumbers.Add(song, new SongListOrigin(_listNumber));
+                        }
                     }
                     break;
                 case OnlineListResultKind.NotModified:
@@ -465,6 +470,16 @@ public sealed class OnlineLibrary : IDisposable
     }
 
     private readonly record struct FetchKey(int Number, string SongId, OnlineFileKind Kind);
+
+    private sealed class SongListOrigin
+    {
+        internal SongListOrigin(int number)
+        {
+            Number = number;
+        }
+
+        internal int Number { get; }
+    }
 
     private sealed record FetchWaiter(Func<bool> IsStillWanted, CancellationToken CancellationToken);
 

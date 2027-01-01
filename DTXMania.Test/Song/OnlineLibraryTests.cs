@@ -117,6 +117,22 @@ public sealed class OnlineLibraryTests : IDisposable
         }
     }
 
+    private static WeakReference WeakSongOfCurrentList(OnlineLibrary library)
+    {
+        var song = library.Current!.Songs[0];
+        return new WeakReference(song);
+    }
+
+    private static void ForceGarbageCollection()
+    {
+        for (var pass = 0; pass < 3; pass++)
+        {
+            GC.Collect();
+            GC.WaitForPendingFinalizers();
+            GC.Collect();
+        }
+    }
+
     // ── The list request ────────────────────────────────────────────────
 
     [Fact]
@@ -405,6 +421,29 @@ public sealed class OnlineLibraryTests : IDisposable
 
         Assert.NotSame(first, library.Current);
         Assert.Equal("second", library.Current!.Songs[0].Id);
+    }
+
+    [Fact]
+    public async Task AdoptedLists_ShouldNotRetainSongsAfterCallersDropThem()
+    {
+        var (library, handler, _) = CreateLibrary();
+        var listCalls = 0;
+        handler.Respond = (request, _, _) =>
+        {
+            if (!IsListRequest(request))
+                return Task.FromResult(new HttpResponseMessage(HttpStatusCode.NotFound));
+            var call = System.Threading.Interlocked.Increment(ref listCalls);
+            return Task.FromResult(JsonResponse(ListJson(SongJson($"song-{call}"))));
+        };
+
+        await library.RequestListAsync();
+        var weakSong = WeakSongOfCurrentList(library);
+        for (var visit = 0; visit < 3; visit++)
+            await library.RequestListAsync();
+        ForceGarbageCollection();
+
+        Assert.NotNull(library.Current);
+        Assert.False(weakSong.IsAlive);
     }
 
     // ── Files ───────────────────────────────────────────────────────────
