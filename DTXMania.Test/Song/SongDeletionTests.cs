@@ -1063,6 +1063,43 @@ public sealed class SongDeletionTests : IDisposable
     // ---------- Order: the first failing operation ends it ----------
 
     [Fact]
+    public async Task ParentFolderVanishingAfterRevalidation_ShouldCountAsAlreadyRemovedAndContinue()
+    {
+        Dir("A");
+        Dir("M");
+        Dir("Z");
+        WriteDtx(P("A", "a.dtx"));
+        WriteDtx(P("M", "m.dtx"));
+        WriteDtx(P("Z", "z.dtx"));
+
+        var song = Song(P("A", "a.dtx"), P("M", "m.dtx"), P("Z", "z.dtx"));
+        var plan = Deletion().CreatePlan(song);
+
+        Assert.NotNull(plan);
+        Assert.False(plan!.DeletesWholeFolder);
+        Assert.Equal(new[]
+        {
+            P("A", "a.dtx"),
+            P("M", "m.dtx"),
+            P("Z", "z.dtx"),
+        }, plan.Files);
+
+        var first = P("A", "a.dtx");
+        var result = await Deletion(deleteFile: path =>
+        {
+            File.Delete(path);
+            if (path == first)
+                Directory.Delete(P("M"), recursive: true);
+        }).ExecuteAsync(song, plan);
+
+        Assert.Equal(SongDeletionOutcome.Deleted, result.Outcome);
+        Assert.False(File.Exists(first));
+        Assert.False(Directory.Exists(P("M")));
+        Assert.False(File.Exists(P("Z", "z.dtx")));
+        Assert.True(Directory.Exists(P("Z")));
+    }
+
+    [Fact]
     public async Task FailingDeleteOnTheAudio_ShouldLeaveChartsSetDefAndEverythingAfterIt()
     {
         Dir("Pack");
