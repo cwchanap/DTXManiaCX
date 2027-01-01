@@ -250,6 +250,7 @@ public sealed class SongSelectionStageDeleteTests : IDisposable
             Game.Setup(g => g.GetTextInputSource()).Returns(new FakeTextInputSource());
 
             SongSelectionTabs? tabs = null;
+            SongSelectionLibraryIntake? intake = null;
             SongSelectionStage? stageLocal = null;
             var loader = new ResourceManagerAssetLoader(() => stageLocal == null
                 ? null
@@ -257,15 +258,20 @@ public sealed class SongSelectionStageDeleteTests : IDisposable
             stageLocal = new HeadlessSongSelectionStage(
                 Game.Object,
                 createPreviewInstance,
-                (intake, getScope, logger) => tabs = new SongSelectionTabs(
-                    () => library, intake, getScope, logger,
-                    LoadRecentRows(gate), LoadBookmarkRows(gate),
-                    (_, _, _) => Task.CompletedTask),
+                (capturedIntake, getScope, logger) =>
+                {
+                    intake = capturedIntake;
+                    return tabs = new SongSelectionTabs(
+                        () => library, capturedIntake, getScope, logger,
+                        LoadRecentRows(gate), LoadBookmarkRows(gate),
+                        (_, _, _) => Task.CompletedTask);
+                },
                 loader,
                 () => new Microsoft.Xna.Framework.Input.MouseState(),
                 randomCandidateIndex);
             Stage = stageLocal;
             Tabs = tabs!;
+            Intake = intake!;
             Stage.StageManager = Stages.Object;
             SetPrivateField(Stage, "_resourceManager", ResourceManager.Object);
             ResourceManager.Setup(x => x.CurrentTheme).Returns(() => null!);
@@ -288,6 +294,7 @@ public sealed class SongSelectionStageDeleteTests : IDisposable
         public Mock<IStageManager> Stages { get; } = new();
         public SongSelectionStage Stage { get; }
         public SongSelectionTabs Tabs { get; }
+        public SongSelectionLibraryIntake Intake { get; }
         public SongListDisplay Display => GetPrivateField<SongListDisplay>(Stage, "_songListDisplay")!;
         public SongSearchFilterModal Search => GetPrivateField<SongSearchFilterModal>(Stage, "_searchFilterModal")!;
         public QuickSettingsPopup QuickSettings => GetPrivateField<QuickSettingsPopup>(Stage, "_quickSettingsPopup")!;
@@ -1789,7 +1796,7 @@ public sealed class SongSelectionStageDeleteTests : IDisposable
         Assert.Contains(identity, limits.Keys);
 
         // A later successful reconciliation that drops the song still prunes it.
-        var intake = GetPrivateField<SongSelectionLibraryIntake>(screen.Stage, "_intake")!;
+        var intake = screen.Intake;
         var applied = intake.AppliedSnapshot!;
         intake.Install(new SongLibrarySnapshot(
             applied.Version + 1,
@@ -1810,7 +1817,7 @@ public sealed class SongSelectionStageDeleteTests : IDisposable
         var screen = new Screen(library);
         screen.Select("SongA");
         var identity = SongSelectionCursorRule.StableIdentity(screen.Selected);
-        GetPrivateField<SongSelectionLibraryIntake>(screen.Stage, "_intake")!.Reset();
+        screen.Intake.Reset();
 
         HarvestDelete(
             screen,
@@ -1836,7 +1843,7 @@ public sealed class SongSelectionStageDeleteTests : IDisposable
         var screen = new Screen(library);
         screen.Select("SongA");
         var identity = SongSelectionCursorRule.StableIdentity(screen.Selected);
-        var intake = GetPrivateField<SongSelectionLibraryIntake>(screen.Stage, "_intake")!;
+        var intake = screen.Intake;
         var applied = intake.AppliedSnapshot!;
         intake.Install(new SongLibrarySnapshot(
             applied.Version + 1,
@@ -2037,7 +2044,7 @@ public sealed class SongSelectionStageDeleteTests : IDisposable
         failRebuild = false;
         await library.RefreshSongListFromDatabaseAsync();
         var refreshedVersion = library.GetLibrarySnapshot().Version;
-        var intake = GetPrivateField<SongSelectionLibraryIntake>(screen.Stage, "_intake")!;
+        var intake = screen.Intake;
         screen.WaitFor(() => intake.AppliedSnapshot?.Version >= refreshedVersion);
         screen.Settle();
         screen.Select("SongB");
