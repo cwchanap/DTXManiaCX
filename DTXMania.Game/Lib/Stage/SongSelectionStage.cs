@@ -3760,7 +3760,7 @@ namespace DTXMania.Game.Lib.Stage
         /// </summary>
         protected virtual void InitializeGraphicsResources()
         {
-            _spriteBatch = new SpriteBatch(_game.GraphicsDevice);
+            InitializeSpriteBatch();
             _resourceManager = _game.ResourceManager;
 
             // HPA-796: acquire the cached white pixel once per activation from the
@@ -3768,6 +3768,12 @@ namespace DTXMania.Game.Lib.Stage
             // private 1×1 texture.
             _whitePixelResource = _resourceManager.CreateTextureFromColor(Color.White);
             _whitePixel = _whitePixelResource?.Texture;
+        }
+
+        /// <summary>Creates the stage sprite batch; headless stage tests skip only this device object.</summary>
+        protected virtual void InitializeSpriteBatch()
+        {
+            _spriteBatch = new SpriteBatch(_game.GraphicsDevice);
         }
 
         /// <summary>
