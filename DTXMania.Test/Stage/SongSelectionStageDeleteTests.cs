@@ -1781,9 +1781,13 @@ public sealed class SongSelectionStageDeleteTests : IDisposable
         WriteDtx("Alpha", "500", preview: "a.wav", "Alpha", "a.dtx");
         WriteDtx("Beta", "500", preview: "b.wav", "Beta", "b.dtx");
         WriteDtx("Gamma", "500", preview: "c.wav", "Gamma", "c.dtx");
+        File.WriteAllText(P("Alpha", "jacket.png"), "alpha jacket");
+        File.WriteAllText(P("Beta", "jacket.png"), "beta jacket");
+        var gammaJacket = P("Gamma", "jacket.png");
+        File.WriteAllText(gammaJacket, "gamma jacket");
         using var library = await ScannedLibraryAsync();
-        using var screen = new Screen(library);
-        StubPreviewSounds(screen.ResourceManager);
+        var assetLoader = new FakeBackgroundAssetLoader();
+        using var screen = new Screen(library, assetLoader: assetLoader);
 
         screen.OpenDeletePrompt("Beta");
         screen.ConfirmDelete();
@@ -1791,14 +1795,13 @@ public sealed class SongSelectionStageDeleteTests : IDisposable
         screen.WaitFor(() => !screen.Titles.Contains("Beta"));
         Assert.Equal("Gamma", screen.Selected!.Title);
         Assert.Equal("Gamma", screen.Telemetry.SelectedSongTitle);
-        // The jacket panel follows the row the cursor moved to.
-        var jacketPanel = GetPrivateField<PreviewImagePanel>(screen.Stage, "_previewImagePanel")!;
-        Assert.Same(screen.Selected, GetPrivateField<SongListNode?>(jacketPanel, "_currentSong"));
+        // The jacket panel follows the row the cursor moved to: its asset request
+        // resolves to Gamma's jacket through the constructor-injected loader.
+        screen.WaitFor(() => assetLoader.TextureRequests.Any(
+            request => string.Equals(request.ResolvePath(), gammaJacket, StringComparison.Ordinal)));
         // The preview followed the row the cursor moved to: its sound is what loads.
-        screen.Settle();
-        screen.ResourceManager.Verify(
-            x => x.TryLoadSound(It.Is<string>(path => path.EndsWith("c.wav", StringComparison.Ordinal)), out It.Ref<ISound?>.IsAny),
-            Times.AtLeastOnce);
+        screen.WaitFor(() => assetLoader.SoundRequests.Any(
+            request => request.Path.EndsWith("c.wav", StringComparison.Ordinal)));
     }
 
     [Fact]
