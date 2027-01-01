@@ -1,4 +1,5 @@
 using System;
+using System.Threading;
 using System.Threading.Tasks;
 using DTXMania.Game.Lib.Resources;
 
@@ -20,19 +21,31 @@ internal sealed class ResourceManagerAssetLoader : IBackgroundAssetLoader
     }
 
     public Task LoadTexture(
-        Func<string?> resolvePath, Func<bool> isStillWanted, Action<TextureLoadResult> onLoaded, int thumbnailSize = 0,
-        bool mipmaps = false)
+        Func<CancellationToken, Task<string?>> resolvePath, Func<bool> isStillWanted,
+        Action<TextureLoadResult> onLoaded, int thumbnailSize = 0, bool mipmaps = false)
     {
+        if (!isStillWanted())
+            return Task.CompletedTask;
+
+        var path = resolvePath(CancellationToken.None).GetAwaiter().GetResult();
         if (isStillWanted())
-            onLoaded(new TextureLoadResult(null, resolvePath(), CacheableFailure: false));
+            onLoaded(new TextureLoadResult(null, path, CacheableFailure: false));
         return Task.CompletedTask;
     }
 
-    public Task LoadSound(string path, Func<bool> isStillWanted, Action<ISound?> onLoaded)
+    public Task LoadSound(
+        Func<CancellationToken, Task<string?>> resolvePath, Func<bool> isStillWanted, Action<ISound?> onLoaded)
     {
+        if (!isStillWanted())
+            return Task.CompletedTask;
+
+        var path = resolvePath(CancellationToken.None).GetAwaiter().GetResult();
+        if (!isStillWanted())
+            return Task.CompletedTask;
+
         ISound? sound = null;
         var resourceManager = _getResourceManager();
-        if (resourceManager != null)
+        if (resourceManager != null && !string.IsNullOrEmpty(path))
         {
             try
             {

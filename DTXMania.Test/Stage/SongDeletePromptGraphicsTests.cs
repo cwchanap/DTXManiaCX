@@ -183,9 +183,14 @@ public sealed class SongDeletePromptGraphicsTests
     /// <summary>A score node with a Japanese title, as the list behind the prompt shows.</summary>
     private static SongListNode Song()
     {
+        var directory = Path.Combine(Path.GetTempPath(), "taiko");
+        Directory.CreateDirectory(directory);
+        var picture = Path.Combine(directory, "1.png");
+        if (!File.Exists(picture))
+            File.WriteAllBytes(picture, Array.Empty<byte>());
         var chart = new SongChart
         {
-            FilePath = Path.Combine(Path.GetTempPath(), "taiko", "1.dtx"),
+            FilePath = Path.Combine(directory, "1.dtx"),
             HasDrumChart = true,
             DrumLevel = 735,
             DifficultyLevel = 3,
@@ -205,7 +210,7 @@ public sealed class SongDeletePromptGraphicsTests
             },
             DatabaseChart = chart,
             ExistingCharts = new[] { chart },
-            DirectoryPath = Path.Combine(Path.GetTempPath(), "taiko")
+            DirectoryPath = directory
         };
     }
 }

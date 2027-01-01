@@ -2,6 +2,8 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Reflection;
+using System.Threading;
+using System.Threading.Tasks;
 using DTXMania.Game.Lib.Resources;
 using DTXMania.Game.Lib.Song;
 using DTXMania.Game.Lib.Song.Components;
@@ -1074,6 +1076,295 @@ public class PreviewImagePanelTests
         rootPaths.Clear();
 
         Assert.Equal(["/test/songs", "/test/more-songs"], panel.ActiveSongRootPaths);
+    }
+
+
+    [Fact]
+    public void FindPreviewImagePath_ShouldPreferChartPictureOverConventionalPreview()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "dtx-chart-picture-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        try
+        {
+            var chartPicture = Path.Combine(dir, "cover.png");
+            File.WriteAllBytes(chartPicture, Array.Empty<byte>());
+            File.WriteAllBytes(Path.Combine(dir, "preview.jpg"), Array.Empty<byte>());
+
+            var found = PreviewImagePanel.FindPreviewImagePath(dir, "cover.png", Array.Empty<string>());
+
+            Assert.Equal(chartPicture, found);
+        }
+        finally
+        {
+            Directory.Delete(dir, true);
+        }
+    }
+
+    [Fact]
+    public void FindPreviewImagePath_WhenNamedChartPictureIsMissing_ShouldFallThroughToPreview()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "dtx-chart-picture-missing-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        try
+        {
+            var preview = Path.Combine(dir, "preview.jpg");
+            File.WriteAllBytes(preview, Array.Empty<byte>());
+
+            var found = PreviewImagePanel.FindPreviewImagePath(dir, "absent.png", Array.Empty<string>());
+
+            Assert.Equal(preview, found);
+        }
+        finally
+        {
+            Directory.Delete(dir, true);
+        }
+    }
+
+    [Trait("Category", "LinuxCase")]
+    [Fact]
+    public void FindPreviewImagePath_WhenChartPictureDiffersInCase_ShouldFindIt()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "dtx-chart-picture-case-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        try
+        {
+            var onDisk = Path.Combine(dir, "COVER.PNG");
+            File.WriteAllBytes(onDisk, Array.Empty<byte>());
+
+            var found = PreviewImagePanel.FindPreviewImagePath(dir, "cover.png", Array.Empty<string>());
+
+            Assert.NotNull(found);
+            Assert.True(File.Exists(found));
+            Assert.Equal("COVER.PNG", Path.GetFileName(found!), StringComparer.OrdinalIgnoreCase);
+        }
+        finally
+        {
+            Directory.Delete(dir, true);
+        }
+    }
+
+    [Fact]
+    public void UpdateSelectedSong_OnLocalSong_ShouldLoadChartPreimageBeforeConventionalPreview()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "dtx-chart-panel-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        try
+        {
+            var chartPicture = Path.Combine(dir, "cover.png");
+            File.WriteAllBytes(chartPicture, Array.Empty<byte>());
+            File.WriteAllBytes(Path.Combine(dir, "preview.jpg"), Array.Empty<byte>());
+            var chart = new SongChart
+            {
+                FilePath = Path.Combine(dir, "song.dtx"),
+                PreviewImage = "cover.png"
+            };
+            var node = new SongListNode
+            {
+                Type = NodeType.Score,
+                Title = "Song",
+                ExistingCharts = new[] { chart },
+                DatabaseChart = chart,
+                DirectoryPath = dir
+            };
+            var loader = new FakeBackgroundAssetLoader();
+            var panel = new PreviewImagePanel { AssetLoader = loader };
+
+            panel.UpdateSelectedSong(node);
+            panel.Update(PreviewImageWait);
+
+            var request = Assert.Single(loader.TextureRequests);
+            Assert.Equal(chartPicture, request.ResolvePath());
+        }
+        finally
+        {
+            Directory.Delete(dir, true);
+        }
+    }
+
+    [Fact]
+    public void UpdateSelectedSong_WhenNamedChartPictureIsMissing_ShouldFallThroughToConventionalPreview()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "dtx-chart-panel-fallthrough-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        try
+        {
+            var preview = Path.Combine(dir, "preview.jpg");
+            File.WriteAllBytes(preview, Array.Empty<byte>());
+            var chart = new SongChart
+            {
+                FilePath = Path.Combine(dir, "song.dtx"),
+                PreviewImage = "absent.png"
+            };
+            var node = new SongListNode
+            {
+                Type = NodeType.Score,
+                Title = "Song",
+                ExistingCharts = new[] { chart },
+                DatabaseChart = chart,
+                DirectoryPath = dir
+            };
+            var loader = new FakeBackgroundAssetLoader();
+            var panel = new PreviewImagePanel { AssetLoader = loader };
+
+            panel.UpdateSelectedSong(node);
+            panel.Update(PreviewImageWait);
+
+            var request = Assert.Single(loader.TextureRequests);
+            Assert.Equal(preview, request.ResolvePath());
+        }
+        finally
+        {
+            Directory.Delete(dir, true);
+        }
+    }
+
+    [Fact]
+    public async Task UpdateSelectedSong_OnOnlineRow_ShouldFetchPictureAfterTheRestWait()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "dtx-online-panel-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(root);
+        var (library, handler, _) = await OnlinePreviewFixture.AdoptAsync(
+            root, OnlinePreviewFixture.ListJson(OnlinePreviewFixture.SongJson("song-1")));
+        try
+        {
+            var loader = new FakeBackgroundAssetLoader();
+            var panel = new PreviewImagePanel { AssetLoader = loader, OnlineLibrary = library };
+            var row = Assert.Single(OnlinePreviewFixture.OnlineRows(library));
+
+            panel.UpdateSelectedSong(row);
+            panel.Update(PreviewImageWait - 0.01);
+            Assert.Empty(loader.TextureRequests);
+
+            panel.Update(0.02);
+            var request = Assert.Single(loader.TextureRequests);
+            var path = await request.ResolvePathAsync(CancellationToken.None);
+            Assert.NotNull(path);
+            Assert.EndsWith("-song-1-image.png", path);
+            var picture = new Mock<ITexture>();
+            Assert.True(request.IsStillWanted());
+            request.OnLoaded(new TextureLoadResult(picture.Object, path, false));
+
+            Assert.Same(picture.Object, GetField<ITexture>(panel, "_currentPreviewTexture"));
+            Assert.True(InvokePrivate<bool>(panel, "ShouldDisplayPreview"));
+            Assert.Single(handler.RequestsTo("/song-1/image"));
+        }
+        finally
+        {
+            library.Dispose();
+            Directory.Delete(root, true);
+        }
+    }
+
+    [Fact]
+    public async Task UpdateSelectedSong_OnOnlineRowWithoutImage_ShouldShowDefaultWithoutAsking()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "dtx-online-panel-noimage-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(root);
+        var (library, handler, _) = await OnlinePreviewFixture.AdoptAsync(
+            root, OnlinePreviewFixture.ListJson(OnlinePreviewFixture.SongJson("song-1", image: false)));
+        try
+        {
+            var loader = new FakeBackgroundAssetLoader();
+            var panel = new PreviewImagePanel { AssetLoader = loader, OnlineLibrary = library };
+            var defaultTexture = new Mock<ITexture>();
+            SetField(panel, "_defaultPreviewTexture", defaultTexture.Object);
+            var row = Assert.Single(OnlinePreviewFixture.OnlineRows(library));
+
+            panel.UpdateSelectedSong(row);
+            panel.Update(PreviewImageWait * 2);
+
+            Assert.Empty(loader.TextureRequests);
+            Assert.Empty(handler.RequestsTo("/song-1/image"));
+            defaultTexture.Verify(texture => texture.AddReference(), Times.Once);
+            Assert.Same(defaultTexture.Object, GetField<ITexture>(panel, "_currentPreviewTexture"));
+            Assert.True(InvokePrivate<bool>(panel, "ShouldDisplayPreview"));
+        }
+        finally
+        {
+            library.Dispose();
+            Directory.Delete(root, true);
+        }
+    }
+
+    [Fact]
+    public async Task UpdateSelectedSong_OnOnlineRowWhenPictureFetchFails_ShouldShowDefault()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "dtx-online-panel-fail-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(root);
+        var songJson = OnlinePreviewFixture.SongJson("song-1");
+        var (library, handler, _) = await OnlinePreviewFixture.AdoptAsync(
+            root, OnlinePreviewFixture.ListJson(songJson),
+            respond: (request, _, _) =>
+            {
+                if (OnlinePreviewFixture.IsListRequest(request))
+                    return Task.FromResult(OnlinePreviewFixture.JsonResponse(OnlinePreviewFixture.ListJson(songJson)));
+                return Task.FromResult(new System.Net.Http.HttpResponseMessage(System.Net.HttpStatusCode.NotFound));
+            });
+        try
+        {
+            var loader = new FakeBackgroundAssetLoader();
+            var panel = new PreviewImagePanel { AssetLoader = loader, OnlineLibrary = library };
+            var defaultTexture = new Mock<ITexture>();
+            SetField(panel, "_defaultPreviewTexture", defaultTexture.Object);
+            var row = Assert.Single(OnlinePreviewFixture.OnlineRows(library));
+
+            panel.UpdateSelectedSong(row);
+            panel.Update(PreviewImageWait);
+            var request = Assert.Single(loader.TextureRequests);
+            var path = await request.ResolvePathAsync(CancellationToken.None);
+            Assert.Null(path);
+            Assert.True(request.IsStillWanted());
+            request.OnLoaded(new TextureLoadResult(null, path, false));
+
+            Assert.Single(handler.RequestsTo("/song-1/image"));
+            defaultTexture.Verify(texture => texture.AddReference(), Times.Once);
+            Assert.Same(defaultTexture.Object, GetField<ITexture>(panel, "_currentPreviewTexture"));
+            Assert.True(InvokePrivate<bool>(panel, "ShouldDisplayPreview"));
+        }
+        finally
+        {
+            library.Dispose();
+            Directory.Delete(root, true);
+        }
+    }
+
+    [Fact]
+    public async Task UpdateSelectedSong_OnOnlineRowWithBrokenPicture_ShouldShowDefault()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "dtx-online-panel-broken-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(root);
+        var (library, handler, _) = await OnlinePreviewFixture.AdoptAsync(
+            root,
+            OnlinePreviewFixture.ListJson(OnlinePreviewFixture.SongJson("song-1")),
+            respond: OnlinePreviewFixture.RespondWith(
+                OnlinePreviewFixture.ListJson(OnlinePreviewFixture.SongJson("song-1")),
+                imageBytes: new byte[] { 0x00, 0x01, 0x02 }));
+        try
+        {
+            var loader = new FakeBackgroundAssetLoader();
+            var panel = new PreviewImagePanel { AssetLoader = loader, OnlineLibrary = library };
+            var defaultTexture = new Mock<ITexture>();
+            SetField(panel, "_defaultPreviewTexture", defaultTexture.Object);
+            var row = Assert.Single(OnlinePreviewFixture.OnlineRows(library));
+
+            panel.UpdateSelectedSong(row);
+            panel.Update(PreviewImageWait);
+            var request = Assert.Single(loader.TextureRequests);
+            var path = await request.ResolvePathAsync(CancellationToken.None);
+            Assert.NotNull(path);
+            Assert.True(request.IsStillWanted());
+            request.OnLoaded(new TextureLoadResult(null, path, true));
+
+            Assert.Single(handler.RequestsTo("/song-1/image"));
+            defaultTexture.Verify(texture => texture.AddReference(), Times.Once);
+            Assert.Same(defaultTexture.Object, GetField<ITexture>(panel, "_currentPreviewTexture"));
+            Assert.True(InvokePrivate<bool>(panel, "ShouldDisplayPreview"));
+        }
+        finally
+        {
+            library.Dispose();
+            Directory.Delete(root, true);
+        }
     }
 
     private static T InvokePrivate<T>(object target, string methodName, params object[] args)

@@ -107,9 +107,14 @@ public sealed class NeonSongSelectViewGraphicsTests
 
     private static SongListNode Song(string title, int jacket, params int[] levels)
     {
+        var songDirectory = Path.Combine(Path.GetTempPath(), title);
+        Directory.CreateDirectory(songDirectory);
+        var picture = Path.Combine(songDirectory, $"{jacket}.png");
+        if (!File.Exists(picture))
+            File.WriteAllBytes(picture, Array.Empty<byte>());
         var charts = levels.Select((level, i) => new SongChart
         {
-            FilePath = Path.Combine(Path.GetTempPath(), title, $"{i}.dtx"),
+            FilePath = Path.Combine(songDirectory, $"{i}.dtx"),
             HasDrumChart = true,
             DrumLevel = level,
             DifficultyLevel = i + 1,
@@ -123,7 +128,7 @@ public sealed class NeonSongSelectViewGraphicsTests
             DatabaseSong = new SongEntity { Title = title, Artist = "Signal Coast", Charts = charts.ToList() },
             DatabaseChart = charts[0],
             ExistingCharts = charts,
-            DirectoryPath = Path.Combine(Path.GetTempPath(), title)
+            DirectoryPath = songDirectory
         };
     }
 }

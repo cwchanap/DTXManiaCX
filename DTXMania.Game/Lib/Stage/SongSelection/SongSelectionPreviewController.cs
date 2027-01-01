@@ -1,6 +1,8 @@
 using System;
 using System.Threading;
+using System.Threading.Tasks;
 using DTXMania.Game.Lib.Resources;
+using DTXMania.Game.Lib.Song.Online;
 using DTXMania.Game.Lib.UI.Layout;
 using Microsoft.Extensions.Logging;
 using Microsoft.Xna.Framework.Audio;
@@ -40,10 +42,11 @@ namespace DTXMania.Game.Lib.Stage.SongSelection
         private readonly IBackgroundAssetLoader? _loader;
         private readonly ILogger _logger;
         private readonly Func<ISound?, ISoundInstance?> _createInstance;
+        private readonly Func<OnlineLibrary?>? _getOnlineLibrary;
         private ISound? _sound;
         private ISoundInstance? _instance;
-        private string? _pendingPath;
-        private string? _inFlightPath;
+        private PreviewRequest? _pendingRequest;
+        private PreviewRequest? _inFlightRequest;
         private double _restSeconds;
         private int _requestVersion;
         private double _playedMs;
@@ -52,8 +55,9 @@ namespace DTXMania.Game.Lib.Stage.SongSelection
         public SongSelectionPreviewController(
             Func<IResourceManager?> getResourceManager,
             IBackgroundAssetLoader? loader,
-            ILogger logger)
-            : this(getResourceManager, loader, logger, CreateProductionInstance)
+            ILogger logger,
+            Func<OnlineLibrary?>? getOnlineLibrary = null)
+            : this(getResourceManager, loader, logger, CreateProductionInstance, getOnlineLibrary)
         {
         }
 
@@ -65,12 +69,20 @@ namespace DTXMania.Game.Lib.Stage.SongSelection
             Func<IResourceManager?> getResourceManager,
             IBackgroundAssetLoader? loader,
             ILogger logger,
-            Func<ISound?, ISoundInstance?> createInstance)
+            Func<ISound?, ISoundInstance?> createInstance,
+            Func<OnlineLibrary?>? getOnlineLibrary = null)
         {
             _getResourceManager = getResourceManager ?? throw new ArgumentNullException(nameof(getResourceManager));
             _loader = loader;
             _logger = logger ?? throw new ArgumentNullException(nameof(logger));
             _createInstance = createInstance ?? throw new ArgumentNullException(nameof(createInstance));
+            _getOnlineLibrary = getOnlineLibrary;
+        }
+
+        private sealed record PreviewRequest(string? LocalPath, OnlineSong? OnlineSong)
+        {
+            public static PreviewRequest ForLocal(string path) => new(path, null);
+            public static PreviewRequest ForOnline(OnlineSong song) => new(null, song);
         }
 
         private static ISoundInstance? CreateProductionInstance(ISound? previewSound) =>
@@ -102,7 +114,7 @@ namespace DTXMania.Game.Lib.Stage.SongSelection
         public bool HasLoadedSound => _sound != null;
 
         /// <summary>True while an ordinary preview waits for the cursor to rest.</summary>
-        public bool IsWaitingForRest => _pendingPath != null;
+        public bool IsWaitingForRest => _pendingRequest != null;
 
         /// <summary>
         /// Requests the ordinary interactive preview. Fully resets any previous
@@ -113,7 +125,21 @@ namespace DTXMania.Game.Lib.Stage.SongSelection
         public void RequestPreview(string previewPath)
         {
             Stop();
-            _pendingPath = previewPath;
+            _pendingRequest = PreviewRequest.ForLocal(previewPath);
+        }
+
+        /// <summary>
+        /// Requests the ordinary interactive preview of a not-downloaded Latest songs
+        /// row (DTXCX-85). The sound file is fetched by the online library once the
+        /// cursor has rested; a song without a preview stays silent and stops any
+        /// previous preview.
+        /// </summary>
+        public void RequestOnlinePreview(OnlineSong onlineSong)
+        {
+            ArgumentNullException.ThrowIfNull(onlineSong);
+            Stop();
+            if (onlineSong.HasPreview)
+                _pendingRequest = PreviewRequest.ForOnline(onlineSong);
         }
 
         /// <summary>
@@ -202,8 +228,8 @@ namespace DTXMania.Game.Lib.Stage.SongSelection
         {
             // An in-flight load for the old request is discarded on arrival.
             _requestVersion++;
-            _pendingPath = null;
-            _inFlightPath = null;
+            _pendingRequest = null;
+            _inFlightRequest = null;
             _restSeconds = 0.0;
 
             // Stop preview sound instance
@@ -260,33 +286,51 @@ namespace DTXMania.Game.Lib.Stage.SongSelection
                 }
             }
 
-            if (isListMoving && _inFlightPath != null)
+            if (isListMoving && _inFlightRequest != null)
             {
                 _requestVersion++;
-                _pendingPath = _inFlightPath;
-                _inFlightPath = null;
+                _pendingRequest = _inFlightRequest;
+                _inFlightRequest = null;
             }
 
-            if (_pendingPath == null || _state != SongSelectionPreviewState.None)
+            if (_pendingRequest == null || _state != SongSelectionPreviewState.None)
                 return;
 
             _restSeconds = isListMoving ? 0.0 : _restSeconds + Math.Max(0.0, deltaTime);
             if (_restSeconds < SongSelectionUILayout.Timing.PreviewSoundWaitSeconds)
                 return;
 
-            var path = _pendingPath;
-            _pendingPath = null;
+            var pending = _pendingRequest;
+            _pendingRequest = null;
             if (_loader == null)
                 return;
 
             var request = _requestVersion;
-            _inFlightPath = path;
-            _loader.LoadSound(path, () => request == Volatile.Read(ref _requestVersion), OnPreviewLoaded);
+            _inFlightRequest = pending;
+            Func<bool> isStillWanted = () => request == Volatile.Read(ref _requestVersion);
+            _loader.LoadSound(
+                CreatePathResolver(pending, isStillWanted),
+                isStillWanted,
+                OnPreviewLoaded);
+        }
+
+        private Func<CancellationToken, Task<string?>> CreatePathResolver(
+            PreviewRequest request, Func<bool> isStillWanted)
+        {
+            if (request.LocalPath != null)
+                return _ => Task.FromResult<string?>(request.LocalPath);
+
+            var song = request.OnlineSong;
+            var library = _getOnlineLibrary?.Invoke();
+            if (library == null || song is not { HasPreview: true })
+                return _ => Task.FromResult<string?>(null);
+
+            return token => library.FetchFileAsync(song, OnlineFileKind.Preview, isStillWanted, token);
         }
 
         private void OnPreviewLoaded(ISound? sound)
         {
-            _inFlightPath = null;
+            _inFlightRequest = null;
             if (sound == null)
                 return;
 

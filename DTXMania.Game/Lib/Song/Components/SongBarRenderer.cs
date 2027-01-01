@@ -248,33 +248,67 @@ namespace DTXMania.Game.Lib.Song.Components
         #region Static Helpers
 
         /// <summary>
-        /// Resolve a node's preview image to an absolute path, or null when the
-        /// chart carries no preview reference. Pure string work, no file access.
+        /// Resolve a node's chart picture (#PREIMAGE) to an existing absolute path, or
+        /// null when the chart names none, the named file is missing, or the reference
+        /// is unusable. Shared by song rows, the Chart author window and the big picture.
         /// </summary>
         internal static string? GetResolvedPreviewImagePath(SongListNode? songNode)
         {
             var chart = songNode?.DatabaseChart;
             var filePath = chart?.FilePath;
-            var previewImage = chart?.PreviewImage;
-
-            if (string.IsNullOrEmpty(filePath) || string.IsNullOrEmpty(previewImage))
+            if (chart == null || string.IsNullOrEmpty(filePath))
                 return null;
 
-            var songDirectory = Path.GetDirectoryName(filePath);
-            if (string.IsNullOrEmpty(songDirectory))
-                return null;
-
+            string? songDirectory;
             try
             {
-                // A #PREIMAGE value with platform-invalid characters throws here;
-                // callers fall back to the skin default instead of failing the draw.
-                return Path.GetFullPath(Path.Combine(songDirectory, previewImage));
+                songDirectory = Path.GetDirectoryName(filePath);
             }
             catch (Exception)
             {
                 return null;
             }
+
+            return ResolvePreviewImagePath(songDirectory, chart.PreviewImage);
         }
+
+        /// <summary>
+        /// Finds the chart's own picture in <paramref name="songDirectory"/>: exact first,
+        /// then a unique case-insensitive match (<see cref="SongFileLookup"/>). Returns
+        /// null when the chart names none or the named file is missing or ambiguous, so
+        /// callers fall through to the conventional preview/jacket/banner names or the
+        /// default picture.
+        /// </summary>
+        internal static string? ResolvePreviewImagePath(string? songDirectory, string? previewImage)
+        {
+            if (string.IsNullOrEmpty(songDirectory) || string.IsNullOrEmpty(previewImage))
+                return null;
+
+            try
+            {
+                var normalized = previewImage
+                    .Replace('\\', Path.DirectorySeparatorChar)
+                    .Replace('/', Path.DirectorySeparatorChar);
+                if (Path.IsPathRooted(normalized) || IsDriveLetterRooted(normalized))
+                    return File.Exists(normalized) ? Path.GetFullPath(normalized) : null;
+
+                return SongFileLookup.Resolve(
+                    songDirectory,
+                    previewImage,
+                    File.Exists,
+                    Directory.EnumerateFileSystemEntries);
+            }
+            catch (Exception)
+            {
+                // A #PREIMAGE value with platform-invalid characters must not fail the load.
+                return null;
+            }
+        }
+
+        private static bool IsDriveLetterRooted(string normalized) =>
+            normalized.Length >= 2
+            && normalized[1] == ':'
+            && char.IsAsciiLetter(normalized[0]);
 
         /// <summary>NX CSongManager title of the BACK node.</summary>
         internal const string BackBoxDisplayText = "<< BACK";
@@ -451,6 +485,18 @@ namespace DTXMania.Game.Lib.Song.Components
 
         /// <summary>A jacket load was started (or there is nothing to load).</summary>
         internal bool PreviewImageRequested { get; set; }
+
+        /// <summary>
+        /// The rest of the list an online row's picture request belongs to (DTXCX-85);
+        /// -1 when none is in flight.
+        /// </summary>
+        internal int OnlinePreviewRest { get; set; } = -1;
+
+        /// <summary>
+        /// A picture request for this online row failed during the current screen visit;
+        /// it asks again only after leaving the screen and coming back.
+        /// </summary>
+        internal bool OnlinePreviewFailed { get; set; }
 
         /// <summary>
         /// The title was rendered once, successfully or not. A failed render

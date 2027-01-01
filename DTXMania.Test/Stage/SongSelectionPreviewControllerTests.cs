@@ -1,11 +1,18 @@
 #nullable enable
 
 using System;
+using System.Collections.Generic;
 using System.IO;
+using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
+using DTXMania.Game;
 using DTXMania.Game.Lib.Resources;
 using DTXMania.Game.Lib.Song;
 using DTXMania.Game.Lib.Song.Components;
 using DTXMania.Game.Lib.Song.Entities;
+using DTXMania.Game.Lib.Song.Online;
+using DTXMania.Game.Lib.Stage;
 using DTXMania.Game.Lib.Stage.SongSelection;
 using DTXMania.Game.Lib.UI.Layout;
 using Microsoft.Extensions.Logging;
@@ -749,6 +756,281 @@ public sealed class SongSelectionPreviewControllerTests
         {
             if (Directory.Exists(root))
                 Directory.Delete(root, recursive: true);
+        }
+    }
+
+
+    [Fact]
+    public async Task RequestOnlinePreview_ShouldFetchAfterRestPlayOnceLoopedAndStopWhenSelectionMoves()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "dtx-preview-online-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(root);
+        try
+        {
+            var listJson = OnlinePreviewFixture.ListJson(
+                OnlinePreviewFixture.SongJson("song-1"),
+                OnlinePreviewFixture.SongJson("song-2", preview: false));
+            var (library, handler, _) = await OnlinePreviewFixture.AdoptAsync(root, listJson);
+            try
+            {
+                var loader = new FakeBackgroundAssetLoader();
+                var sound = new Mock<ISound>();
+                var instance = new Mock<ISoundInstance>();
+                instance.SetupGet(x => x.State).Returns(SoundState.Playing);
+                var controller = new SongSelectionPreviewController(
+                    () => null, loader, NullLogger.Instance,
+                    _ => instance.Object, () => library);
+                var withPreview = library.Current!.Songs.Single(song => song.Id == "song-1");
+                var withoutPreview = library.Current.Songs.Single(song => song.Id == "song-2");
+
+                controller.RequestOnlinePreview(withPreview);
+                controller.Update(PreviewWait - 0.01);
+                Assert.Empty(loader.SoundRequests);
+                Assert.True(controller.IsWaitingForRest);
+
+                controller.Update(0.02);
+                var request = Assert.Single(loader.SoundRequests);
+                var path = await request.ResolvePathAsync(CancellationToken.None);
+                Assert.NotNull(path);
+                Assert.EndsWith("-song-1-preview.ogg", path);
+                Assert.Single(handler.RequestsTo("/song-1/preview"));
+                Assert.True(request.IsStillWanted());
+                request.OnLoaded(sound.Object);
+
+                Assert.True(controller.HasLoadedSound);
+                Assert.Equal(SongSelectionPreviewState.None, controller.PreparedState);
+                instance.VerifySet(x => x.Volume = SongSelectionUILayout.Audio.PreviewSoundVolume);
+                instance.VerifySet(x => x.IsLooped = true);
+                instance.Verify(x => x.Play(), Times.Once);
+
+                // Selection moves on to a song without a preview: the sound stops and
+                // nothing new is requested or played.
+                controller.RequestOnlinePreview(withoutPreview);
+                instance.Verify(x => x.Stop(), Times.Once);
+                instance.Verify(x => x.Dispose(), Times.Once);
+                sound.Verify(x => x.RemoveReference(), Times.Once);
+                Assert.False(controller.HasLoadedSound);
+                Assert.False(controller.IsWaitingForRest);
+
+                controller.Update(PreviewWait * 2);
+                Assert.Single(loader.SoundRequests);
+                Assert.Single(handler.RequestsTo("/song-1/preview"));
+                instance.Verify(x => x.Play(), Times.Once);
+            }
+            finally
+            {
+                library.Dispose();
+            }
+        }
+        finally
+        {
+            Directory.Delete(root, true);
+        }
+    }
+
+    [Fact]
+    public async Task RequestOnlinePreview_OnASongWithoutPreview_ShouldStaySilentAndRequestNothing()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "dtx-preview-online-silent-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(root);
+        try
+        {
+            var (library, handler, _) = await OnlinePreviewFixture.AdoptAsync(
+                root, OnlinePreviewFixture.ListJson(OnlinePreviewFixture.SongJson("song-1", preview: false)));
+            try
+            {
+                var loader = new FakeBackgroundAssetLoader();
+                var controller = new SongSelectionPreviewController(
+                    () => null, loader, NullLogger.Instance, () => library);
+                var song = library.Current!.Songs.Single();
+
+                controller.RequestOnlinePreview(song);
+                controller.Update(PreviewWait * 2);
+
+                Assert.Empty(loader.SoundRequests);
+                Assert.Empty(handler.RequestsTo("/song-1/preview"));
+                Assert.False(controller.IsWaitingForRest);
+                Assert.False(controller.HasLoadedSound);
+            }
+            finally
+            {
+                library.Dispose();
+            }
+        }
+        finally
+        {
+            Directory.Delete(root, true);
+        }
+    }
+
+    [Fact]
+    public async Task StageSelection_OnANotDownloadedSong_ShouldPlayLoopedThroughTheRealLoaderAndStopOnMove()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "dtx-preview-stage-online-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(root);
+        var scope = new StageBackgroundWorkScope();
+        OnlineLibrary? library = null;
+        try
+        {
+            var listJson = OnlinePreviewFixture.ListJson(
+                OnlinePreviewFixture.SongJson("song-1"),
+                OnlinePreviewFixture.SongJson("song-2", preview: false));
+            var (createdLibrary, handler, _) = await OnlinePreviewFixture.AdoptAsync(root, listJson);
+            library = createdLibrary;
+            var soundFactory = new RecordingSoundFactory();
+            var loader = new StageAssetLoader(() => scope, () => null, NullLogger.Instance, soundFactory);
+            var instance = new Mock<ISoundInstance>();
+            instance.SetupGet(x => x.State).Returns(SoundState.Playing);
+            var created = new List<ISound>();
+            var game = CreateGame();
+            var stage = CreateStage(
+                game,
+                createPreviewInstance: sound =>
+                {
+                    created.Add(sound!);
+                    return instance.Object;
+                },
+                assetLoader: loader);
+            SetProperty(game, nameof(BaseGame.OnlineLibrary), library);
+            var resourceManager = new Mock<IResourceManager>();
+            resourceManager.SetupGet(x => x.CurrentTheme).Returns(SkinTheme.Empty);
+            SetPrivateField(stage, "_resourceManager", resourceManager.Object);
+            AttachCoreUi(stage, statusPanel: new SongStatusPanel());
+            var rows = OnlinePreviewFixture.OnlineRows(library);
+            var withPreview = rows.Single(row => row.OnlineSong!.Id == "song-1");
+            var withoutPreview = rows.Single(row => row.OnlineSong!.Id == "song-2");
+            var display = GetPrivateField<SongListDisplay>(stage, "_songListDisplay")!;
+
+            InvokePrivateMethod(
+                stage, "OnSongSelectionChanged", display,
+                new SongSelectionChangedEventArgs(withPreview, 0, isScrollComplete: true));
+            SetPrivateField(stage, "_currentPhase", StagePhase.Normal);
+            stage.Update(PreviewWait + 0.1);
+            Assert.Empty(handler.RequestsTo("/song-1/preview"));
+
+            Assert.True(SpinWait.SpinUntil(
+                () => scope.WaitForPending(TimeSpan.Zero), TimeSpan.FromSeconds(5)),
+                "The real loader did not finish the online preview fetch.");
+            scope.Drain();
+
+            Assert.Single(soundFactory.DecodedPaths);
+            Assert.Single(created);
+            Assert.Single(handler.RequestsTo("/song-1/preview"));
+            instance.VerifySet(x => x.Volume = SongSelectionUILayout.Audio.PreviewSoundVolume);
+            instance.VerifySet(x => x.IsLooped = true);
+            instance.Verify(x => x.Play(), Times.Once);
+
+            InvokePrivateMethod(
+                stage, "OnSongSelectionChanged", display,
+                new SongSelectionChangedEventArgs(withoutPreview, 0, isScrollComplete: true));
+            instance.Verify(x => x.Stop(), Times.Once);
+            instance.Verify(x => x.Dispose(), Times.Once);
+            Mock.Get(created[0]).Verify(x => x.RemoveReference(), Times.Once);
+
+            stage.Update(PreviewWait * 2);
+            Assert.Single(handler.RequestsTo("/song-1/preview"));
+            Assert.Empty(handler.RequestsTo("/song-2/preview"));
+            instance.Verify(x => x.Play(), Times.Once);
+        }
+        finally
+        {
+            scope.Retire();
+            library?.Dispose();
+            Directory.Delete(root, true);
+        }
+    }
+
+    private sealed class RecordingSoundFactory : IGameSoundFactory
+    {
+        public List<string> DecodedPaths { get; } = new();
+        public bool AllowsSilentLoadFallback => true;
+
+        public DecodedSound Decode(string filePath, string? sourcePath = null, CancellationToken cancellationToken = default)
+        {
+            DecodedPaths.Add(filePath);
+            return new DecodedSound(new byte[4], 44100, Microsoft.Xna.Framework.Audio.AudioChannels.Mono);
+        }
+
+        public ISound Create(DecodedSound decoded, string sourcePath) => new Mock<ISound>().Object;
+        public ISound? CreateSilent(string sourcePath) => null;
+        public void ReportLoadFailure(string sourcePath, Exception exception) =>
+            throw new InvalidOperationException("unexpected failure");
+    }
+
+
+    [Fact]
+    public async Task OnlinePreviewFetchInFlight_WhenSelectionMoves_ShouldSaveFileAndDropLateSound()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "dtx-preview-late-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(root);
+        var scope = new StageBackgroundWorkScope();
+        OnlineLibrary? library = null;
+        try
+        {
+            var listJson = OnlinePreviewFixture.ListJson(
+                OnlinePreviewFixture.SongJson("song-1"),
+                OnlinePreviewFixture.SongJson("song-2", preview: false));
+            var held = new TaskCompletionSource<System.Net.Http.HttpResponseMessage>(
+                TaskCreationOptions.RunContinuationsAsynchronously);
+            var (createdLibrary, handler, folder) = await OnlinePreviewFixture.AdoptAsync(
+                root, listJson,
+                respond: (request, _, _) =>
+                {
+                    if (OnlinePreviewFixture.IsListRequest(request))
+                        return Task.FromResult(OnlinePreviewFixture.JsonResponse(listJson));
+                    if (OnlinePreviewFixture.IsPreviewRequest(request, "song-1"))
+                        return held.Task;
+                    return Task.FromResult(new System.Net.Http.HttpResponseMessage(
+                        System.Net.HttpStatusCode.NotFound));
+                });
+            library = createdLibrary;
+            var soundFactory = new RecordingSoundFactory();
+            var loader = new StageAssetLoader(() => scope, () => null, NullLogger.Instance, soundFactory);
+            var instance = new Mock<ISoundInstance>();
+            instance.SetupGet(x => x.State).Returns(SoundState.Playing);
+            var created = new List<ISound>();
+            var controller = new SongSelectionPreviewController(
+                () => null, loader, NullLogger.Instance,
+                sound =>
+                {
+                    created.Add(sound!);
+                    return instance.Object;
+                },
+                () => library);
+            var withPreview = library.Current!.Songs.Single(song => song.Id == "song-1");
+            var withoutPreview = library.Current.Songs.Single(song => song.Id == "song-2");
+
+            controller.RequestOnlinePreview(withPreview);
+            controller.Update(PreviewWait + 0.1);
+            Assert.True(SpinWait.SpinUntil(
+                () => handler.RequestsTo("/song-1/preview").Count == 1, TimeSpan.FromSeconds(5)));
+
+            // The selection moves on while the fetch still runs; the fetch finishes
+            // and keeps its file, but the late sound is never decoded or played.
+            controller.RequestOnlinePreview(withoutPreview);
+            held.SetResult(OnlinePreviewFixture.BytesResponse(new byte[] { 1, 2, 3 }, "audio/ogg"));
+            string? saved = null;
+            Assert.True(SpinWait.SpinUntil(
+                () => (saved = Directory.Exists(folder)
+                    ? Directory.EnumerateFiles(folder, "*-song-1-preview.*").FirstOrDefault()
+                    : null) != null,
+                TimeSpan.FromSeconds(5)), "The running preview fetch did not keep its file.");
+            Assert.NotNull(saved);
+            Assert.True(SpinWait.SpinUntil(
+                () => scope.WaitForPending(TimeSpan.Zero), TimeSpan.FromSeconds(5)));
+            scope.Drain();
+
+            Assert.Empty(soundFactory.DecodedPaths);
+            Assert.Empty(created);
+            instance.Verify(x => x.Play(), Times.Never);
+            controller.Update(PreviewWait * 2);
+            Assert.Empty(created);
+        }
+        finally
+        {
+            scope.Retire();
+            library?.Dispose();
+            Directory.Delete(root, true);
         }
     }
 
