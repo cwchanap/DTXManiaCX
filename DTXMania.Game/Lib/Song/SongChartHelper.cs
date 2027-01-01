@@ -79,7 +79,9 @@ namespace DTXMania.Game.Lib.Song
             }
 
             // Map difficulty index to chart (0=easiest, higher=harder)
-            var slotCharts = allCharts.GetDifficultySlotCharts();
+            var slotCharts = SongGroupBuilder.IsOnlineListRow(currentSong)
+                ? SongGroupBuilder.SlotCharts(currentSong)
+                : allCharts.GetDifficultySlotCharts();
             return slotCharts[Math.Clamp(currentDifficulty, 0, slotCharts.Count - 1)];
         }
 
@@ -113,8 +115,18 @@ namespace DTXMania.Game.Lib.Song
             if (chart == null || charts == null)
                 return difficultyCursor;
 
-            var slot = charts.GetDifficultySlotCharts()
-                .FindIndex(candidate => ReferenceEquals(candidate, chart));
+            IReadOnlyList<SongChart> slotCharts = SongGroupBuilder.IsOnlineListRow(node)
+                ? SongGroupBuilder.SlotCharts(node)
+                : charts.GetDifficultySlotCharts();
+            int slot = -1;
+            for (int index = 0; index < slotCharts.Count; index++)
+            {
+                if (ReferenceEquals(slotCharts[index], chart))
+                {
+                    slot = index;
+                    break;
+                }
+            }
             return slot >= 0 ? slot : difficultyCursor;
         }
 

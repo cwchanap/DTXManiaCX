@@ -103,10 +103,12 @@ namespace DTXMania.Game.Lib.Stage.SongSelection
             var chart = node.GetCurrentDifficultyChart(difficulty);
             var facts = NeonChartFacts.For(chart);
             // Song select reaches five slots only, so a sixth chart has no card.
-            var charts = (node.ExistingCharts ?? node.DatabaseSong?.Charts ?? Enumerable.Empty<SongChart>())
-                .GetDifficultySlotCharts()
-                .Take(node.Scores.Length)
-                .ToList();
+            IReadOnlyList<SongChart> charts = SongGroupBuilder.IsOnlineListRow(node)
+                ? SongGroupBuilder.SlotCharts(node)
+                : (node.ExistingCharts ?? node.DatabaseSong?.Charts ?? Enumerable.Empty<SongChart>())
+                    .GetDifficultySlotCharts()
+                    .Take(node.Scores.Length)
+                    .ToList();
             int selected = node.ResolveEffectiveDifficultyIndex(difficulty);
             var (title, artist) = NeonRowModel.MoveRecentSpeed(
                 node, content.Title, node.DatabaseSong?.Artist ?? string.Empty);

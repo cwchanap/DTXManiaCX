@@ -47,7 +47,9 @@ internal static class LatestSongsBuilder
     // "within 0.01", with a little room for binary floating point.
     private const double BpmTolerance = 0.01 + 1e-9;
 
-    private readonly record struct LocalChart(SongListNode Song, SongChart Chart);
+    private readonly record struct LocalKey(long Size, int Level);
+
+    private readonly record struct LocalChart(SongListNode Song, SongChart Chart, int Order);
 
     /// <summary>
     /// Finds the local song of each list song by any chart of the same file size, drum
@@ -57,10 +59,22 @@ internal static class LatestSongsBuilder
     /// </summary>
     internal static LatestSongsMatching Match(
         OnlineSongList list,
-        IEnumerable<SongListNode> rootNodes)
+        IEnumerable<SongListNode> rootNodes) =>
+        Match(list, rootNodes, out _);
+
+    /// <summary>
+    /// Same as <see cref="Match(OnlineSongList, IEnumerable{SongListNode})"/> and reports
+    /// how many local chart candidates were compared by BPM (same size and drum level, in
+    /// the narrow BPM range); tests use it to guard additive matching work.
+    /// </summary>
+    internal static LatestSongsMatching Match(
+        OnlineSongList list,
+        IEnumerable<SongListNode> rootNodes,
+        out int candidatesChecked)
     {
         ArgumentNullException.ThrowIfNull(list);
         ArgumentNullException.ThrowIfNull(rootNodes);
+        candidatesChecked = 0;
 
         // Only these file sizes can ever match.
         var wantedSizes = new HashSet<long>();
@@ -70,9 +84,10 @@ internal static class LatestSongsBuilder
                 wantedSizes.Add(chart.Bytes);
         }
 
-        var bySize = new Dictionary<long, List<LocalChart>>();
+        var bySlot = new Dictionary<LocalKey, List<LocalChart>>();
         var seenSongs = new HashSet<SongListNode>();
         var seenSongIds = new HashSet<int>();
+        int chartOrder = 0;
         void Visit(IEnumerable<SongListNode> nodes)
         {
             foreach (var node in nodes)
@@ -103,17 +118,25 @@ internal static class LatestSongsBuilder
                     {
                         continue;
                     }
-                    if (!bySize.TryGetValue(chart.FileSize, out var candidates))
+                    var key = new LocalKey(chart.FileSize, chart.DrumLevel);
+                    if (!bySlot.TryGetValue(key, out var candidates))
                     {
                         candidates = new List<LocalChart>();
-                        bySize[chart.FileSize] = candidates;
+                        bySlot[key] = candidates;
                     }
-                    candidates.Add(new LocalChart(node, chart));
+                    candidates.Add(new LocalChart(node, chart, chartOrder++));
                 }
             }
         }
         Visit(rootNodes);
 
+        foreach (var candidates in bySlot.Values)
+        {
+            if (candidates.Count > 1)
+                candidates.Sort(CompareByBpm);
+        }
+
+        int checks = 0;
         var localSongs = new Dictionary<OnlineSong, SongListNode>();
         var onlineAuthors = new Dictionary<string, string>(SongPathIdentity.LegacyAliasComparer);
         var filesBySong = new Dictionary<SongListNode, IReadOnlyList<string>>();
@@ -122,20 +145,17 @@ internal static class LatestSongsBuilder
             SongListNode? matched = null;
             foreach (var onlineChart in onlineSong.Charts)
             {
-                if (!bySize.TryGetValue(onlineChart.Bytes, out var candidates))
-                    continue;
-
-                foreach (var candidate in candidates)
+                if (!bySlot.TryGetValue(
+                        new LocalKey(onlineChart.Bytes, onlineChart.Level), out var candidates))
                 {
-                    if (candidate.Chart.DrumLevel == onlineChart.Level
-                        && Math.Abs(candidate.Chart.Bpm - onlineSong.Bpm) <= BpmTolerance)
-                    {
-                        matched = candidate.Song;
-                        break;
-                    }
+                    continue;
                 }
-                if (matched != null)
+
+                if (FindCandidate(candidates, onlineSong.Bpm, ref checks) is { } candidate)
+                {
+                    matched = candidate.Song;
                     break;
+                }
             }
 
             if (matched == null)
@@ -149,7 +169,50 @@ internal static class LatestSongsBuilder
                 onlineAuthors.TryAdd(file, author);
         }
 
+        candidatesChecked = checks;
         return new LatestSongsMatching(list, localSongs, onlineAuthors);
+    }
+
+    private static int CompareByBpm(LocalChart first, LocalChart second)
+    {
+        int order = first.Chart.Bpm.CompareTo(second.Chart.Bpm);
+        return order != 0 ? order : first.Order.CompareTo(second.Order);
+    }
+
+    /// <summary>
+    /// Finds the earliest local chart of one size and level whose BPM is within the
+    /// tolerance. The bucket is sorted by BPM, so only charts in that narrow range are
+    /// inspected; unrelated same-size charts cost a binary search.
+    /// </summary>
+    private static LocalChart? FindCandidate(List<LocalChart> candidates, double bpm, ref int checks)
+    {
+        double low = bpm - BpmTolerance;
+        double high = bpm + BpmTolerance;
+        int start = 0;
+        int end = candidates.Count;
+        while (start < end)
+        {
+            int middle = start + (end - start) / 2;
+            if (candidates[middle].Chart.Bpm.CompareTo(low) < 0)
+                start = middle + 1;
+            else
+                end = middle;
+        }
+
+        LocalChart? best = null;
+        for (int index = start; index < candidates.Count; index++)
+        {
+            double candidateBpm = candidates[index].Chart.Bpm;
+            if (candidateBpm.CompareTo(high) > 0)
+                break;
+            checks++;
+            if (Math.Abs(candidateBpm - bpm) <= BpmTolerance
+                && (best is not { } found || candidates[index].Order < found.Order))
+            {
+                best = candidates[index];
+            }
+        }
+        return best;
     }
 
     /// <summary>
