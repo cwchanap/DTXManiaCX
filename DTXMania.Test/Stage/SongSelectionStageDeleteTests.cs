@@ -129,6 +129,67 @@ public sealed class SongSelectionStageDeleteTests : IDisposable
         }, confirmedPlan, completion);
     }
 
+    /// <summary>Drives a real confirmed delete to its FilesChanged error box through the
+    /// stage input path and constructor seams.</summary>
+    private async Task<(Screen Screen, ConfirmPrompt ErrorBox)> ScreenWithFilesChangedErrorBox(SongLibrary library)
+    {
+        var (deleteSongAsync, confirmedPlan, completion) = ControlledDelete();
+        var screen = new Screen(library, deleteSongAsync: deleteSongAsync);
+        screen.OpenDeletePrompt("SongA");
+        screen.ConfirmDelete();
+        await confirmedPlan.Task.WaitAsync(TimeSpan.FromSeconds(10));
+        completion.SetResult(new SongLibraryDeleteResult(
+            SongLibraryDeleteStatus.Executed,
+            SongDeletionOutcome.FilesChanged,
+            FileName: null,
+            ListRefreshed: true,
+            HierarchyVersionBeforeRebuild: screen.Intake.AppliedSnapshot!.HierarchyVersion));
+        screen.WaitForDeleteTakenIn();
+        Assert.NotNull(screen.ErrorBox);
+        Assert.Equal(SongDeletePrompt.FilesChangedText, screen.ErrorBox.Message);
+        return (screen, screen.ErrorBox);
+    }
+
+    /// <summary>Records every confirmed delete at the stage's constructor-injected
+    /// runner boundary, then delegates to the real library or a test-controlled runner.</summary>
+    private sealed class DeleteRunnerProbe
+    {
+        private readonly Func<SongListNode, SongDeletionPlan, Task<SongLibraryDeleteResult>> _inner;
+        private readonly object _gate = new();
+        private readonly List<Task<SongLibraryDeleteResult>> _tasks = new();
+
+        public DeleteRunnerProbe(Func<SongListNode, SongDeletionPlan, Task<SongLibraryDeleteResult>> inner)
+        {
+            _inner = inner;
+        }
+
+        public int Count
+        {
+            get { lock (_gate) return _tasks.Count; }
+        }
+
+        public Task<SongLibraryDeleteResult>? LastTask
+        {
+            get { lock (_gate) return _tasks.LastOrDefault(); }
+        }
+
+        public Task<SongLibraryDeleteResult> Run(SongListNode song, SongDeletionPlan plan)
+        {
+            var task = RunInner(song, plan);
+            lock (_gate)
+                _tasks.Add(task);
+            return task;
+        }
+
+        private async Task<SongLibraryDeleteResult> RunInner(SongListNode song, SongDeletionPlan plan)
+        {
+            // Yield first so the probe records the run even when the delegated library
+            // reaches a gated file before its first incomplete await.
+            await Task.Yield();
+            return await _inner(song, plan);
+        }
+    }
+
     /// <summary>A delete-file seam the test gates: it enters, waits, then deletes.</summary>
     private (Func<string[], SongDeletion> Create, TaskCompletionSource Entered, TaskCompletionSource Release)
         GatedDeletion(params string[] gatedFileNames)
@@ -160,13 +221,15 @@ public sealed class SongSelectionStageDeleteTests : IDisposable
             IBackgroundAssetLoader assetLoader,
             Func<Microsoft.Xna.Framework.Input.MouseState>? mouseStateProvider,
             Func<int, int>? randomCandidateIndex,
-            Func<SongListNode, SongDeletionPlan, Task<SongLibraryDeleteResult>>? deleteSongAsync)
+            Func<SongListNode, SongDeletionPlan, Task<SongLibraryDeleteResult>>? deleteSongAsync,
+            Action<ConfirmPrompt>? deleteOverlayOpened)
             : base(game, createPreviewInstance,
                 createTabs: createTabs,
                 assetLoader: assetLoader,
                 mouseStateProvider: mouseStateProvider,
                 randomCandidateIndex: randomCandidateIndex,
-                deleteSongAsync: deleteSongAsync)
+                deleteSongAsync: deleteSongAsync,
+                deleteOverlayOpened: deleteOverlayOpened)
         {
         }
 
@@ -244,7 +307,8 @@ public sealed class SongSelectionStageDeleteTests : IDisposable
             RecordingLoggerFactory? loggerFactory = null,
             Func<string, int, IFont?>? fontResolver = null,
             IBackgroundAssetLoader? assetLoader = null,
-            Func<SongListNode, SongDeletionPlan, Task<SongLibraryDeleteResult>>? deleteSongAsync = null)
+            Func<SongListNode, SongDeletionPlan, Task<SongLibraryDeleteResult>>? deleteSongAsync = null,
+            Func<MouseState>? mouseStateProvider = null)
         {
             Library = library;
             var keyboard = new ScriptedKeyboardStateProvider();
@@ -271,6 +335,7 @@ public sealed class SongSelectionStageDeleteTests : IDisposable
             SongSelectionTabs? tabs = null;
             SongSelectionLibraryIntake? intake = null;
             SongSelectionStage? stageLocal = null;
+            DeleteRuns = new DeleteRunnerProbe(deleteSongAsync ?? library.DeleteSongAsync);
             var loader = assetLoader ?? new ResourceManagerAssetLoader(() => ResourceManager.Object);
             stageLocal = new HeadlessSongSelectionStage(
                 Game.Object,
@@ -284,9 +349,10 @@ public sealed class SongSelectionStageDeleteTests : IDisposable
                         (_, _, _) => Task.CompletedTask);
                 },
                 loader,
-                () => new Microsoft.Xna.Framework.Input.MouseState(),
+                mouseStateProvider ?? (() => new MouseState()),
                 randomCandidateIndex,
-                deleteSongAsync);
+                DeleteRuns.Run,
+                _deleteOverlays.Add);
             Stage = stageLocal;
             Tabs = tabs!;
             Intake = intake!;
@@ -312,13 +378,16 @@ public sealed class SongSelectionStageDeleteTests : IDisposable
         public SongSelectionStage Stage { get; }
         public SongSelectionTabs Tabs { get; }
         public SongSelectionLibraryIntake Intake { get; }
+        public DeleteRunnerProbe DeleteRuns { get; }
+        private readonly List<ConfirmPrompt> _deleteOverlays = new();
         public SongListDisplay Display => GetPrivateField<SongListDisplay>(Stage, "_songListDisplay")!;
         public SongSearchFilterModal Search => GetPrivateField<SongSearchFilterModal>(Stage, "_searchFilterModal")!;
         public QuickSettingsPopup QuickSettings => GetPrivateField<QuickSettingsPopup>(Stage, "_quickSettingsPopup")!;
 
-        public ConfirmPrompt? DeletePrompt => GetPrivateField<ConfirmPrompt>(Stage, "_deletePrompt");
-        public ConfirmPrompt? ErrorBox => GetPrivateField<ConfirmPrompt>(Stage, "_deleteErrorBox");
-        public Task<SongLibraryDeleteResult>? DeleteTask => GetPrivateField<Task<SongLibraryDeleteResult>>(Stage, "_runningDelete");
+        public ConfirmPrompt? DeletePrompt => _deleteOverlays.LastOrDefault(
+            overlay => overlay.IsOpen && !overlay.HasSingleButton);
+        public ConfirmPrompt? ErrorBox => _deleteOverlays.LastOrDefault(
+            overlay => overlay.IsOpen && overlay.HasSingleButton);
         public ChartAuthorWindow? AuthorWindow => GetPrivateField<ChartAuthorWindow>(Stage, "_authorWindow");
 
         public string?[] Titles => Display.CurrentList.Select(row => row.Title).ToArray();
@@ -444,8 +513,16 @@ public sealed class SongSelectionStageDeleteTests : IDisposable
             Assert.NotNull(DeletePrompt);
         }
 
-        /// <summary>Waits until the stage has taken the finished delete in.</summary>
-        public void WaitForDeleteTakenIn() => WaitFor(() => DeleteTask == null);
+        /// <summary>Runs the first update after the finished delete reaches the runner boundary.</summary>
+        public void WaitForDeleteTakenIn()
+        {
+            Task<SongLibraryDeleteResult>? task = null;
+            Assert.True(System.Threading.SpinWait.SpinUntil(
+                () => (task = DeleteRuns.LastTask) != null, TimeSpan.FromSeconds(10)));
+            Assert.True(System.Threading.SpinWait.SpinUntil(
+                () => task!.IsCompleted, TimeSpan.FromSeconds(10)));
+            Frame();
+        }
 
         /// <summary>
         /// Loads the real corner tabs against stubbed textures, so clicks reach the
@@ -725,7 +802,7 @@ public sealed class SongSelectionStageDeleteTests : IDisposable
         screen.Tap(Keys.Delete);
 
         Assert.Null(screen.DeletePrompt);
-        Assert.Null(screen.DeleteTask);
+        Assert.Equal(0, screen.DeleteRuns.Count);
     }
 
     [Fact]
@@ -816,7 +893,7 @@ public sealed class SongSelectionStageDeleteTests : IDisposable
         screen.OpenDeletePrompt("SongA");
         screen.ConfirmDelete();
         await entered.Task.WaitAsync(TimeSpan.FromSeconds(10));
-        Assert.NotNull(screen.DeleteTask);
+        Assert.Equal(1, screen.DeleteRuns.Count);
 
         screen.Select("SongB");
         screen.Tap(Keys.Delete);
@@ -918,7 +995,7 @@ public sealed class SongSelectionStageDeleteTests : IDisposable
         Assert.Null(screen.DeletePrompt);
         Assert.Equal(SongSelectionTab.AllSongs, screen.Tabs.ActiveTab);
         Assert.Equal("SongB", screen.Selected!.Title);
-        Assert.Null(screen.DeleteTask);
+        Assert.Equal(0, screen.DeleteRuns.Count);
         Assert.True(File.Exists(P("Solo", "a.dtx")));
 
         // The same point is really a tab: without the prompt it switches.
@@ -980,7 +1057,7 @@ public sealed class SongSelectionStageDeleteTests : IDisposable
             screen.Tap(Keys.Escape);
 
         Assert.Null(screen.DeletePrompt);
-        Assert.Null(screen.DeleteTask);
+        Assert.Equal(0, screen.DeleteRuns.Count);
         Assert.True(File.Exists(P("Solo", "a.dtx")));
     }
 
@@ -1140,8 +1217,10 @@ public sealed class SongSelectionStageDeleteTests : IDisposable
 
         screen.Stage.Deactivate();
         release.TrySetResult();
+        var deleteTask = screen.DeleteRuns.LastTask;
+        Assert.NotNull(deleteTask);
         Assert.True(System.Threading.SpinWait.SpinUntil(
-            () => screen.DeleteTask?.IsCompleted == true, TimeSpan.FromSeconds(10)));
+            () => deleteTask.IsCompleted, TimeSpan.FromSeconds(10)));
 
         screen.Stage.Activate();
         screen.WaitFor(() => !screen.Titles.Contains("SongA"));
@@ -1247,8 +1326,6 @@ public sealed class SongSelectionStageDeleteTests : IDisposable
 
         release.TrySetResult();
         screen.WaitForDeleteTakenIn();
-        screen.WaitFor(() =>
-            GetPrivateField<(string, string)?>(screen.Stage, "_pendingDeleteError") != null);
 
         // The error waits: the box does not show while the window is open.
         Assert.Null(screen.ErrorBox);
@@ -1273,22 +1350,16 @@ public sealed class SongSelectionStageDeleteTests : IDisposable
     {
         WriteChart("SongA", "500", "Solo", "a.dtx");
         using var library = await ScannedLibraryAsync();
-        using var screen = new Screen(library);
-        var box = new ConfirmPrompt(
-            SongDeletePrompt.ErrorTitle,
-            SongDeletePrompt.FilesChangedText,
-            SongDeletePrompt.ErrorButtonLabel,
-            acceptPads: true,
-            singleButton: true);
-        box.Open();
-        SetPrivateField(screen.Stage, "_deleteErrorBox", box);
+        var (screen, box) = await ScreenWithFilesChangedErrorBox(library);
+        using (screen)
+        {
+            screen.Hit(lane);
 
-        screen.Hit(lane);
-
-        Assert.False(box.IsOpen);
-        Assert.Null(screen.ErrorBox);
-        // Even the floor tom does not switch tabs behind the box.
-        Assert.Equal(SongSelectionTab.AllSongs, screen.Tabs.ActiveTab);
+            Assert.False(box.IsOpen);
+            Assert.Null(screen.ErrorBox);
+            // Even the floor tom does not switch tabs behind the box.
+            Assert.Equal(SongSelectionTab.AllSongs, screen.Tabs.ActiveTab);
+        }
     }
 
     [Fact]
@@ -1296,25 +1367,19 @@ public sealed class SongSelectionStageDeleteTests : IDisposable
     {
         WriteChart("SongA", "500", "Solo", "a.dtx");
         using var library = await ScannedLibraryAsync();
-        using var screen = new Screen(library);
-        var box = new ConfirmPrompt(
-            SongDeletePrompt.ErrorTitle,
-            SongDeletePrompt.FilesChangedText,
-            SongDeletePrompt.ErrorButtonLabel,
-            acceptPads: true,
-            singleButton: true);
-        box.Open();
-        SetPrivateField(screen.Stage, "_deleteErrorBox", box);
+        var (screen, box) = await ScreenWithFilesChangedErrorBox(library);
+        using (screen)
+        {
+            // InputManager raises the lane before it queues the keyboard edge in the same
+            // update; the modal must still swallow that Enter rather than start the song.
+            screen.Keyboard.SetState(new KeyboardState(Keys.Enter));
+            Assert.True(screen.Input.InjectMidiNote(60 + Snare, 100, isPressed: true));
+            screen.Frame();
 
-        // InputManager raises the lane before it queues the keyboard edge in the same
-        // update; the modal must still swallow that Enter rather than start the song.
-        screen.Keyboard.SetState(new KeyboardState(Keys.Enter));
-        Assert.True(screen.Input.InjectMidiNote(60 + Snare, 100, isPressed: true));
-        screen.Frame();
-
-        Assert.False(box.IsOpen);
-        Assert.Null(screen.ErrorBox);
-        Assert.False(screen.StartedAnyPlay);
+            Assert.False(box.IsOpen);
+            Assert.Null(screen.ErrorBox);
+            Assert.False(screen.StartedAnyPlay);
+        }
     }
 
     [Theory]
@@ -1331,7 +1396,7 @@ public sealed class SongSelectionStageDeleteTests : IDisposable
 
         Assert.NotNull(screen.DeletePrompt);
         Assert.True(screen.DeletePrompt!.IsOpen);
-        Assert.Null(screen.DeleteTask);
+        Assert.Equal(0, screen.DeleteRuns.Count);
         Assert.True(File.Exists(P("Solo", "a.dtx")));
     }
 
@@ -1372,7 +1437,7 @@ public sealed class SongSelectionStageDeleteTests : IDisposable
         screen.Tap(Keys.Delete);
 
         Assert.Null(screen.DeletePrompt);
-        Assert.Null(screen.DeleteTask);
+        Assert.Equal(0, screen.DeleteRuns.Count);
         Assert.True(File.Exists(P("Solo", "a.dtx")));
 
         release.TrySetResult();
@@ -1527,17 +1592,29 @@ public sealed class SongSelectionStageDeleteTests : IDisposable
                 File.Delete(path);
             });
         using var library = await ScannedLibraryAsync(createSongDeletion: _ => deletion);
-        using var screen = new Screen(library);
+        var screenRef = new Screen?[1];
+        var finishInsideUpdate = false;
+        using var screen = new Screen(library, mouseStateProvider: () =>
+        {
+            if (!finishInsideUpdate)
+                return new MouseState();
+            finishInsideUpdate = false;
+            release.TrySetResult();
+            var deleteTask = screenRef[0]!.DeleteRuns.LastTask;
+            Assert.NotNull(deleteTask);
+            Assert.True(System.Threading.SpinWait.SpinUntil(
+                () => deleteTask.IsCompleted, TimeSpan.FromSeconds(10)));
+            return new MouseState();
+        });
+        screenRef[0] = screen;
         screen.OpenDeletePrompt("SongA");
         screen.ConfirmDelete();
         await entered.Task.WaitAsync(TimeSpan.FromSeconds(10));
-        release.TrySetResult();
 
-        // Complete the worker without running another frame, then harvest it before the
-        // publication drain can apply the rebuilt hierarchy.
-        Assert.True(System.Threading.SpinWait.SpinUntil(
-            () => screen.DeleteTask?.IsCompleted == true, TimeSpan.FromSeconds(10)));
-        InvokePrivateMethod(screen.Stage, "HarvestFinishedDelete");
+        // Finish the worker inside input sampling: this update's publication drain has
+        // already passed, while its end-of-update harvest still sees the completed delete.
+        finishInsideUpdate = true;
+        screen.Frame();
 
         Assert.False(CanStartSelectedSong(screen));
 
@@ -2336,7 +2413,7 @@ public sealed class SongSelectionStageDeleteTests : IDisposable
         screen.OpenDeletePrompt("SongB");
         screen.ConfirmDelete();
         await entered.Task.WaitAsync(TimeSpan.FromSeconds(10));
-        var deleteTask = screen.DeleteTask!;
+        var deleteTask = screen.DeleteRuns.LastTask!;
         screen.Stage.Deactivate();
         release.TrySetResult();
         var result = await deleteTask.WaitAsync(TimeSpan.FromSeconds(10));
