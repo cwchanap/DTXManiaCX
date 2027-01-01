@@ -1435,6 +1435,25 @@ namespace DTXMania.Game.Lib.UI.Layout
             public const double StarLifetimeSeconds = 0.34;
             public const double ChipFragmentLifetimeSeconds = 0.44;
             public const double WaveLifetimeSeconds = 0.42;
+
+            /// <summary>
+            /// Where NX centres each lane's effect (nレーンの中央X座標 + 320, lane type A with RC
+            /// then RD), up to 6px beside <see cref="LaneCenterX"/>: LC, HH, LP, SN, HT, BD, LT,
+            /// FT, CY, RD.
+            /// </summary>
+            public static readonly int[] NxSparkX = { 327, 391, 444, 496, 550, 613, 669, 718, 784, 834 };
+
+            // NX centres the spark, the stars and the chip pieces at these heights from the
+            // judgement line's top.
+            public const int NxSparkOffsetY = 4;
+            public const int NxStarOffsetY = -6;
+            public const int NxChipPieceOffsetY = 3;
+
+            /// <summary>Where NX starts the left and right chip piece of each lane, from the effect's centre.</summary>
+            public static readonly (int Left, int Right)[] NxChipPieceOffsetX =
+            {
+                (6, 6), (8, -12), (0, -10), (6, -4), (-2, -12), (2, 2), (-2, -12), (-2, -12), (2, 2), (0, -10)
+            };
         }
 
         /// <summary>

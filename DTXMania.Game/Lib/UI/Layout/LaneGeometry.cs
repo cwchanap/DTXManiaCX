@@ -15,14 +15,16 @@ namespace DTXMania.Game.Lib.UI.Layout
     {
         private readonly Rectangle[] _lanes;
         private readonly int[] _centres;
+        private readonly int[] _sparks;
 
         internal LaneGeometry(
             IEnumerable<(int Left, int Width, int CentreX)> lanes, int hitLineY, int areaLeft, int areaRight,
-            int timingOffsetY, Point timingGlyph)
+            int timingOffsetY, Point timingGlyph, int[]? sparkX = null)
         {
             var all = lanes.ToArray();
             _lanes = all.Select(lane => new Rectangle(lane.Left, 0, lane.Width, PerformanceUILayout.LaneHeight)).ToArray();
             _centres = all.Select(lane => lane.CentreX).ToArray();
+            _sparks = sparkX ?? _centres;
             HitLineY = hitLineY;
             AreaLeft = areaLeft;
             AreaRight = areaRight;
@@ -42,7 +44,8 @@ namespace DTXMania.Game.Lib.UI.Layout
             34 - PerformanceUILayout.SpriteJudgementTextAssets.NxTextHalfHeight,
             new Point(
                 PerformanceUILayout.HitTimingFeedback.GlyphWidth,
-                PerformanceUILayout.HitTimingFeedback.GlyphHeight));
+                PerformanceUILayout.HitTimingFeedback.GlyphHeight),
+            PerformanceUILayout.NxAttackEffectAssets.NxSparkX);
 
         public int HitLineY { get; }
 
@@ -64,6 +67,9 @@ namespace DTXMania.Game.Lib.UI.Layout
         /// <summary>Where chips, sparks, words and timing numbers of a lane are centred.</summary>
         public int CentreX(int lane) => _centres[lane];
 
+        /// <summary>Where the hit effect of a lane is centred in gameplay.</summary>
+        public int SparkX(int lane) => _sparks[lane];
+
         /// <summary>Top-left of a timing number of <paramref name="glyphCount"/> characters.</summary>
         public Vector2 TimingNumberPosition(int lane, int glyphCount) => new(
             CentreX(lane) - glyphCount * TimingGlyph.X / 2f,
@@ -73,9 +79,6 @@ namespace DTXMania.Game.Lib.UI.Layout
     /// <summary>How a note scrolls down to the hit line.</summary>
     internal static class LaneScroll
     {
-        /// <summary>A note or measure line is dropped this far below the hit line.</summary>
-        public const int GracePixels = 20;
-
         /// <summary>The NX drum velocity at a scroll speed in percent.</summary>
         public static double PixelsPerMs(int scrollSpeedPercent) =>
             PerformanceUILayout.NoteBaseScrollPixelsPerMs * (scrollSpeedPercent / 100.0);
@@ -91,6 +94,14 @@ namespace DTXMania.Game.Lib.UI.Layout
         public static double LookAheadMs(int hitLineY, double pixelsPerMs, double chipHeight) =>
             (hitLineY + chipHeight / 2.0) / pixelsPerMs;
 
-        public static bool IsPastHitLine(double noteY, int hitLineY) => noteY > hitLineY + GracePixels;
+        /// <summary>
+        /// How long after its time a missed note is still on the screen. As in NX it falls on
+        /// behind the hit line and the pads until it has left at the bottom.
+        /// </summary>
+        public static double PastMs(int hitLineY, double pixelsPerMs, double chipHeight) =>
+            (PerformanceUILayout.LaneHeight - hitLineY + chipHeight / 2.0) / pixelsPerMs;
+
+        public static bool IsBelowScreen(double noteY, double chipHeight) =>
+            noteY > PerformanceUILayout.LaneHeight + chipHeight / 2.0;
     }
 }

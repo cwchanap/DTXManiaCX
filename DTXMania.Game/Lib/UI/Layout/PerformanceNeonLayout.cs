@@ -31,6 +31,8 @@ namespace DTXMania.Game.Lib.UI.Layout
             TexturePath.NeonPlayLanes => new[] { LanesLeftFrame, LanesRightFrame },
             TexturePath.NeonPlayPadStrip => Enumerable.Range(0, PerformanceUILayout.LaneCount).Select(PadCell),
             TexturePath.NeonPlayChips => Enumerable.Range(0, PerformanceUILayout.LaneCount).Select(ChipCell).Append(ChipBassCell),
+            TexturePath.NeonPlayHits => Enumerable.Range(0, PerformanceUILayout.LaneCount)
+                .SelectMany(lane => new[] { HitSparkCell(lane), HitStarCell(lane) }),
             TexturePath.NeonPlayJudgements => Enum.GetValues<JudgementType>()
                 .SelectMany(word => new[] { JudgementCell(word, glow: false), JudgementCell(word, glow: true) }),
             TexturePath.NeonPlayCombo => Enumerable.Range(0, 10)
@@ -148,6 +150,19 @@ namespace DTXMania.Game.Lib.UI.Layout
 
         /// <summary>The left pedal in the bass drum's colour.</summary>
         public static Rectangle ChipBassCell => ChipCell(10);
+
+        /// <summary>A lane's hit spark in hits.png.</summary>
+        public static Rectangle HitSparkCell(int lane) => new(lane * 160, 0, 160, 160);
+
+        /// <summary>A lane's hit star in hits.png.</summary>
+        public static Rectangle HitStarCell(int lane) => new(lane * 24 + 2, 162, 20, 20);
+
+        /// <summary>The left half of a chip's body, without its glow: the piece a hit throws off.</summary>
+        public static Rectangle ChipPiece(int lane, bool bassColour)
+        {
+            var cell = bassColour ? ChipBassCell : ChipCell(lane);
+            return new Rectangle(cell.Location + ChipBodyOffset, new Point(ChipBody.X / 2, ChipBody.Y));
+        }
 
         /// <summary>
         /// A word in judgements.png, centred in an 80x21 cell and drawn 1:1 at rest.

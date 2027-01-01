@@ -117,17 +117,13 @@ internal abstract class NeonGraphicsRig : IDisposable
         playfield.DrawBase(Batch, chart, chart != null, SongMs);
         Batch.End();
 
-        Batch.Begin(SpriteSortMode.BackToFront, BlendState.AlphaBlend);
-        playfield.DrawOverlay(Batch, chart, chart != null, SongMs);
-        Batch.End();
-
         playfield.DrawColumns(Batch, frame);
 
         Batch.Begin(SpriteSortMode.BackToFront, BlendState.AlphaBlend);
         playfield.DrawHud(Batch, frame);
         Batch.End();
 
-        Batch.Begin(SpriteSortMode.Deferred, BlendState.Additive);
+        Batch.Begin(SpriteSortMode.Deferred, playfield.AdditiveBlend);
         playfield.DrawAdditive(Batch);
         Batch.End();
 

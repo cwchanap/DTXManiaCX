@@ -185,6 +185,7 @@ public sealed class PerformanceStageNeonTests
     [InlineData(TexturePath.NeonPlayLanes, 733, 720)]
     [InlineData(TexturePath.NeonPlayPadStrip, 632, 111)]
     [InlineData(TexturePath.NeonPlayChips, 800, 33)]
+    [InlineData(TexturePath.NeonPlayHits, 1600, 160)]
     [InlineData(TexturePath.NeonPlayJudgements, 410, 23)]
     [InlineData(TexturePath.NeonPlayCombo, 1000, 240)]
     [InlineData(TexturePath.NeonPlayIcons, 56, 28)]
@@ -227,7 +228,7 @@ public sealed class PerformanceStageNeonTests
             call.Method.Name == nameof(IResourceManager.TryLoadTexture)
             && (string)call.Arguments[0]! == TexturePath.ResultDefaultPreview);
         Assert.Equal(2, jacketTaken);
-        Assert.Contains(optional, art => art.Path == TexturePath.GetDrumChipFireLanePath(0));
+        Assert.Contains(optional, art => art.Path == TexturePath.NeonPlayHits);
         Assert.Contains(optional, art => art.Path == TexturePath.LagNumbers);
         Assert.All(optional, art => art.Texture.Verify(
             t => t.RemoveReference(),

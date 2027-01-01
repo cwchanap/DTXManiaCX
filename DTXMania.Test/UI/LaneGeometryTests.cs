@@ -72,10 +72,24 @@ public class LaneGeometryTests
     }
 
     [Fact]
-    public void Scroll_PastTheLine_ShouldAllowTwentyPixels()
+    public void Scroll_PastTheLine_ShouldLastUntilTheChipLeavesTheScreen()
     {
-        Assert.False(LaneScroll.IsPastHitLine(601, 581));
-        Assert.True(LaneScroll.IsPastHitLine(601.001, 581));
+        double speed = LaneScroll.PixelsPerMs(400);
+
+        double y = LaneScroll.NoteY(581, speed, 0, LaneScroll.PastMs(581, speed, 64));
+
+        Assert.Equal(752, y, 6);
+        Assert.False(LaneScroll.IsBelowScreen(752, 64));
+        Assert.True(LaneScroll.IsBelowScreen(752.001, 64));
+    }
+
+    [Fact]
+    public void SparkX_ShouldBeNxsOnTheClassicScreenAndTheLaneCentreOnNeon()
+    {
+        Assert.Equal(
+            new[] { 327, 391, 444, 496, 550, 613, 669, 718, 784, 834 },
+            Enumerable.Range(0, 10).Select(LaneGeometry.Classic.SparkX));
+        Assert.All(Enumerable.Range(0, 10), lane => Assert.Equal(Neon.CentreX(lane), Neon.SparkX(lane)));
     }
 
     [Theory]

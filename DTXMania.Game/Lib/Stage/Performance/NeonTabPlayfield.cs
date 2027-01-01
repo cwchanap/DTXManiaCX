@@ -279,11 +279,6 @@ namespace DTXMania.Game.Lib.Stage.Performance
             Draw(spriteBatch, TexturePath.NeonPlayTabMarker, Layout.Marker, null, MarkerDepth);
         }
 
-        // The notes are part of the base step.
-        public void DrawOverlay(SpriteBatch spriteBatch, ChartManager? chart, bool transportActive, double songTimeMs)
-        {
-        }
-
         public void DrawColumns(SpriteBatch spriteBatch, PerformanceFrameState frame)
         {
             if (_transportActive)

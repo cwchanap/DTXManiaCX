@@ -268,8 +268,12 @@ namespace DTXMania.Game.Lib.Stage
         {
             if (device == null) return null;
             return new LanesPlayfield(device, _resourceManager, whitePixel,
-                _selectedSong?.GetCurrentDifficultyChart(_selectedDifficulty), _game.ConfigManager.Config);
+                _selectedSong?.GetCurrentDifficultyChart(_selectedDifficulty), _game.ConfigManager.Config, HitEffect);
         }
+
+        /// <summary>Gameplay plays NX's hit effect; offline chart videos keep their own.</summary>
+        private NxAttackEffectSettings HitEffect =>
+            _game.OfflineCapture == null ? NxAttackEffectSettings.Nx : NxAttackEffectSettings.Default;
 
         protected virtual IPerformancePlayfield? CreateTabPlayfield(Func<IPerformancePlayfield?> create) =>
             _spriteBatch != null ? create() : null;
@@ -418,9 +422,8 @@ namespace DTXMania.Game.Lib.Stage
             //   Background (1.0f) → chart video (0.95f) → strip background (0.90f) →
             //   Lanes (0.8f) / strip staff+barlines (0.80f) → Measure lines (0.78f) →
             //   strip hit marker (0.72f) → fallback notes (0.70f) →
-            //   strip beams/stems (0.65f) → JudgementLine (0.6f) → strip glyphs (0.55f) →
-            //   strip key mask (0.40f) → strip labels (0.30f) → Pads (0.1f) →
-            //   sprite notes (0.05f).
+            //   sprite notes (0.66f, 0.65f) / strip beams/stems (0.65f) → JudgementLine (0.6f) → strip glyphs (0.55f) →
+            //   strip key mask (0.40f) → strip labels (0.30f) → Pads (0.1f).
             // The strip layers come from PerformanceUILayout.NotationStrip; the chart
             // video (0.95f) must stay behind the strip's opaque background (0.90f) so
             // BGA video can never paint over the notation.
@@ -431,13 +434,6 @@ namespace DTXMania.Game.Lib.Stage
             // Draw background (furthest back - highest depth value)
             var viewport = spriteBatch.GraphicsDevice.Viewport;
             DrawBasePass(new Rectangle(0, 0, viewport.Width, viewport.Height), spriteBatch);
-
-            spriteBatch.End();
-
-            // Overlay pass: Note overlays with alpha blending (above notes, below UI)
-            spriteBatch.Begin(SpriteSortMode.BackToFront, BlendState.AlphaBlend);
-
-            DrawPlayfieldOverlay(spriteBatch);
 
             spriteBatch.End();
 
@@ -456,7 +452,7 @@ namespace DTXMania.Game.Lib.Stage
             spriteBatch.End();
 
             // Effects pass: Hit effects with additive blending (drawn on top of everything)
-            spriteBatch.Begin(SpriteSortMode.Deferred, BlendState.Additive);
+            spriteBatch.Begin(SpriteSortMode.Deferred, _playfield?.AdditiveBlend ?? BlendState.Additive);
 
             DrawPlayfieldAdditive(spriteBatch);
 
@@ -487,13 +483,6 @@ namespace DTXMania.Game.Lib.Stage
         {
             DrawBackground(viewport, spriteBatch);
             DrawPlayfieldBase(spriteBatch);
-        }
-
-        internal void DrawPlayfieldOverlay(SpriteBatch batch)
-        {
-            _playfield?.DrawOverlay(batch, Rules?.ChartManager,
-                _audioSession?.IsPlaying == true || _audioSession?.IsPaused == true,
-                CurrentVisualSongTimeMs);
         }
 
         internal void DrawPlayfieldAdditive(SpriteBatch batch)
@@ -541,7 +530,7 @@ namespace DTXMania.Game.Lib.Stage
                 return null;
             return NeonLanesPlayfield.TryCreate(
                 _resourceManager!, _spriteBatch?.GraphicsDevice, _game.GraphicsManager, _selectedSong,
-                _selectedDifficulty, _game.ConfigManager.Config, !_visualGates.HideCombo, FrozenAutoPlayLanes, Logger);
+                _selectedDifficulty, _game.ConfigManager.Config, !_visualGates.HideCombo, FrozenAutoPlayLanes, HitEffect, Logger);
         }
 
         private bool UsesNeonLayout =>

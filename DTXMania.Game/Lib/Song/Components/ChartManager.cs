@@ -78,13 +78,14 @@ namespace DTXMania.Game.Lib.Song.Components
         /// </summary>
         /// <param name="songTimeMs">Current song time in milliseconds</param>
         /// <param name="lookAheadMs">How far ahead to look for notes (in milliseconds)</param>
+        /// <param name="pastMs">How far back to look for notes (in milliseconds)</param>
         /// <returns>Notes that should be visible on screen</returns>
-        public IEnumerable<Note> GetActiveNotes(double songTimeMs, double lookAheadMs = 2000.0)
+        public IEnumerable<Note> GetActiveNotes(double songTimeMs, double lookAheadMs = 2000.0, double pastMs = 0.0)
         {
             if (_notes.Count == 0)
                 yield break;
 
-            var startTime = songTimeMs;
+            var startTime = songTimeMs - pastMs;
             var endTime = songTimeMs + lookAheadMs;
 
             // Optimization: start from last known position for sequential access
