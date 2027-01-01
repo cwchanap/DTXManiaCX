@@ -62,8 +62,8 @@ namespace DTXMania.Game.Lib.Song.Components
 
             _bpm = parsedChart.Bpm;
             _notes = new List<Note>(parsedChart.Notes);
-            _measureLines = new List<MeasureLine>(parsedChart.MeasureLines);
-            _beatLines = parsedChart.BeatMarkers.Where(beat => !beat.IsMeasureStart).ToList();
+            _measureLines = parsedChart.MeasureLines.OrderBy(line => line.TimeMs).ToList();
+            _beatLines = parsedChart.BeatMarkers.Where(beat => !beat.IsMeasureStart).OrderBy(beat => beat.TimeMs).ToList();
             DurationMs = parsedChart.DurationMs;
 
             // Sort notes by time for efficient access

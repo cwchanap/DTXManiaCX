@@ -603,7 +603,7 @@ public class LanesPlayfieldConcreteTests
     public void LanesVisualFactoryWhenWhitePixelIsNull_ShouldReturnNoOpJudgementLine()
     {
         var device = (GraphicsDevice)System.Runtime.Serialization.FormatterServices.GetUninitializedObject(typeof(GraphicsDevice));
-        var factory = new LanesVisualFactory(device, new Mock<IResourceManager>().Object, null, null, NxAttackEffectSettings.Nx);
+        var factory = new LanesVisualFactory(device, new Mock<IResourceManager>().Object, null, null, followsNx: true);
 
         using var line = factory.CreateLine();
 

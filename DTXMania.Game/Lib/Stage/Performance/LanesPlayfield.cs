@@ -42,9 +42,10 @@ namespace DTXMania.Game.Lib.Stage.Performance
         private readonly List<(ITexture Texture, bool Cached)> _ownedTextures = new();
         private bool _disposed;
 
+        /// <param name="followsNx">Hits, notes, lines, pads and words as in DTXManiaNX; false for offline render</param>
         public LanesPlayfield(GraphicsDevice device, IResourceManager resources, Texture2D? whitePixel,
-            SongChart? chart, ConfigData config, NxAttackEffectSettings hitEffect)
-            : this(resources, config, new LanesVisualFactory(device, resources, whitePixel, chart, hitEffect),
+            SongChart? chart, ConfigData config, bool followsNx)
+            : this(resources, config, new LanesVisualFactory(device, resources, whitePixel, chart, followsNx),
                 whitePixel == null ? null : (batch, bounds, color, depth) =>
                     DrawProgressFill(batch, whitePixel, bounds, color, depth))
         {

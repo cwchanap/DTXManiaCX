@@ -258,7 +258,7 @@ public sealed class NeonLanesPlayfieldGraphicsTests
             config ??= new ConfigData();
             return NeonLanesPlayfield.TryCreate(
                     Resources, Device, Graphics.Object, Song(title, artist, difficulty, level), 0, config,
-                    config.ShowCombo, config.AutoPlayLanes, NxAttackEffectSettings.Nx, Logger, renderTitle)
+                    config.ShowCombo, config.AutoPlayLanes, followsNx: true, Logger, renderTitle)
                 ?? throw new InvalidOperationException("The bundled skin gave no gameplay screen.");
         }
 

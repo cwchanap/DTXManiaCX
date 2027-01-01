@@ -88,9 +88,10 @@ namespace DTXMania.Game.Lib.Stage.Performance
         public void Dispose() { }
     }
 
+    /// <param name="followsNx">Hits, notes, lines, pads and words as in DTXManiaNX; false for offline render</param>
     internal sealed class LanesVisualFactory(
         GraphicsDevice device, IResourceManager resources, Texture2D? whitePixel,
-        SongChart? chart, NxAttackEffectSettings hitEffect) : ILanesVisualFactory
+        SongChart? chart, bool followsNx) : ILanesVisualFactory
     {
         public LaneBackgroundRenderer CreateBackground() => new(resources);
         public ILanesJudgementLine CreateLine()
@@ -102,12 +103,12 @@ namespace DTXMania.Game.Lib.Stage.Performance
         public ILanesComboDisplay CreateCombo() => new ComboDisplay(resources, device);
         public ILanesSkillPanel CreateSkillPanel() => new SkillPanelDisplay(resources, device, chart);
         public ILanesSkillMeter CreateSkillMeter() => new SkillMeterDisplay(resources, device);
-        public ILanesNoteRenderer CreateNotes() => new NoteRenderer(device, resources, hitEffect.FollowsNx);
-        public NxAttackEffectManager CreateEffects() => new(resources, hitEffect);
+        public ILanesNoteRenderer CreateNotes() => new NoteRenderer(device, resources, followsNx);
+        public NxAttackEffectManager CreateEffects() => new(resources, followsNx ? NxAttackEffectSettings.Nx : NxAttackEffectSettings.Default);
         public JudgementTextPopupManager CreateFontPopups() => new(device, resources);
         public SpriteJudgementTextPopupManager CreateSpritePopups(Action<JudgementEvent> fallback) =>
-            new(resources, fallback, hitEffect.FollowsNx);
+            new(resources, fallback, followsNx);
         public HitTimingFeedbackDisplay CreateTiming() => new(resources);
-        public ILanesPadRenderer CreatePads() => new PadRenderer(device, resources, hitEffect.FollowsNx);
+        public ILanesPadRenderer CreatePads() => new PadRenderer(device, resources, followsNx);
     }
 }

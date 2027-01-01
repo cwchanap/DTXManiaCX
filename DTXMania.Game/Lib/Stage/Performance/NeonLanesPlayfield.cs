@@ -35,7 +35,7 @@ namespace DTXMania.Game.Lib.Stage.Performance
             TexturePath.NeonPlayIcons, TexturePath.NeonPlayJacketFrame, TexturePath.NeonPlayBars
         };
 
-        // The offline render keeps the effect it was given, with the skin's older, softer pictures.
+        // The hit effect of gameplay; offline render keeps the skin's older, softer pictures.
         private static readonly NxAttackEffectSettings SharpHitEffect = new()
         {
             FollowsNx = true,
@@ -104,7 +104,7 @@ namespace DTXMania.Game.Lib.Stage.Performance
         private NeonLanesPlayfield(
             NeonViewArt art, NeonFontSet fonts, IResourceManager resources, GraphicsDevice? device,
             IGraphicsManager graphics, ITexture? jacket, NeonPlayContent content, ConfigData config,
-            bool showCombo, IReadOnlySet<int> autoPlayLanes, NxAttackEffectSettings hitEffect,
+            bool showCombo, IReadOnlySet<int> autoPlayLanes, bool followsNx,
             Func<NeonLabel, Vector2, NeonGradientText?>? renderTitle, ILogger? logger)
         {
             _art = art;
@@ -113,7 +113,7 @@ namespace DTXMania.Game.Lib.Stage.Performance
             _jacket = jacket;
             _showLaneBackground = config.LaneDisplayMode.ShowsLaneBackground();
             _showMeasureLines = config.LaneDisplayMode.ShowsMeasureLines();
-            _followsNx = hitEffect.FollowsNx;
+            _followsNx = followsNx;
             _showHitLine = config.ShowJudgementLine;
             _laneFlash = config.EnableLaneFlush;
             _colorCodedLeftBass = config.ColorCodeLeftBass;
@@ -124,7 +124,7 @@ namespace DTXMania.Game.Lib.Stage.Performance
             _hud = new NeonLanesHud(
                 art, fonts, device, jacket, content, showCombo, renderTitle, logger);
             Effects = new NxAttackEffectManager(
-                resources, hitEffect.FollowsNx ? SharpHitEffect : hitEffect, geometry: Layout.Geometry);
+                resources, followsNx ? SharpHitEffect : NxAttackEffectSettings.Default, geometry: Layout.Geometry);
             Timing = new HitTimingFeedbackDisplay(resources, Layout.Geometry);
             _hud.UpdateTitle();
             graphics.DeviceReset += OnDeviceReset;
@@ -138,7 +138,7 @@ namespace DTXMania.Game.Lib.Stage.Performance
         /// <param name="config">The display options no run state holds; read once, here.</param>
         /// <param name="showCombo">The run's frozen combo option.</param>
         /// <param name="autoPlayLanes">The run's frozen autoplay lanes.</param>
-        /// <param name="hitEffect">The look of the hit effect.</param>
+        /// <param name="followsNx">Hits, notes and lines as in DTXManiaNX; false for offline render.</param>
         /// <param name="renderTitle">Makes the title texture; null uses the gold title.</param>
         public static NeonLanesPlayfield? TryCreate(
             IResourceManager resources,
@@ -149,7 +149,7 @@ namespace DTXMania.Game.Lib.Stage.Performance
             ConfigData config,
             bool showCombo,
             IReadOnlySet<int> autoPlayLanes,
-            NxAttackEffectSettings hitEffect,
+            bool followsNx,
             ILogger? logger = null,
             Func<NeonLabel, Vector2, NeonGradientText?>? renderTitle = null)
         {
@@ -174,7 +174,7 @@ namespace DTXMania.Game.Lib.Stage.Performance
                     var content = new NeonPlayContent(song, difficulty, resources.CurrentTheme ?? SkinTheme.Empty);
                     return new NeonLanesPlayfield(
                         art, fonts, resources, graphicsDevice, graphicsManager, jacket, content, config,
-                        showCombo, autoPlayLanes, hitEffect, renderTitle, logger);
+                        showCombo, autoPlayLanes, followsNx, renderTitle, logger);
                 }
             }
             catch (Exception ex)
@@ -378,7 +378,7 @@ namespace DTXMania.Game.Lib.Stage.Performance
             void DrawLine(double timeMs, Color color)
             {
                 double y = LaneScroll.NoteY(Layout.HitLineY, speed, timeMs, songTimeMs);
-                if (y < 0)
+                if (y < 0 || y >= PerformanceUILayout.LaneHeight)
                     return;
                 Fill(
                     batch, new Rectangle(Layout.LaneTint.X, (int)Math.Floor(y), Layout.LaneTint.Width, 1),

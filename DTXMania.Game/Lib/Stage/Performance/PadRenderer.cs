@@ -264,6 +264,7 @@ namespace DTXMania.Game.Lib.Stage.Performance
             {
                 if (_resourceManager.TryLoadTexture(TexturePath.PadFlush, out _padFlushSheet) && _padFlushSheet != null)
                     return;
+                // A miss leaves the uncached 1x1 fallback, which only Dispose frees.
                 _padFlushSheet?.Dispose();
             }
             catch (Exception)
