@@ -19,17 +19,19 @@ Write each task's tests first. Tasks are in order; each ends with a green unit s
   - 304 keeps the same object. It also brings the list back after a refused request. 304 without an earlier list gives none.
   - Newest first, with two songs of one day; BPM with decimals; levels 73 and 735; lane order; a song without id or charts is left out.
   - Two requests at once send one. The last answer stays while one runs. An empty address sends nothing.
-  - Files: ending by content type, a type the game cannot decode, fetched once for two callers, four at a time, a skipped request that is no longer wanted, a failed one that works the next time, a fetch that runs to its end and keeps its file after its caller gave up, no half-written file under the final name, and the folder is empty after a restart.
+  - Files: ending by content type, a type the game cannot decode, fetched once per list for two callers, four at a time, a skipped request that is no longer wanted, a failed one that works the next time, a fetch that runs to its end and keeps its file after its caller gave up, no half-written file under the final name, and the folder is empty after a restart.
+  - A changed list with the same song id while its old picture is still being fetched: the new one is fetched too, and stays the one in use when the old answer comes last. After a 304 nothing is fetched again.
 
 ### Task 2: Finding local songs, rows and authors
 
-- [ ] `LatestSongsBuilder` with matching by file size and, as a second step, both kinds of rows (spec section 4). The list song on `SongListNode`, and the row identity by library id.
+- [ ] `LatestSongsBuilder` with matching by file size and, as a second step, both kinds of rows (spec section 4). The list song on `SongListNode`. The cursor's key goes by library id; the key for deleting stays the local song's (spec section 4).
 - [ ] Changing the difficulty counts charts instead of scores (`SongChartHelper.StepDifficulty`).
 - [ ] The third set in `SongAuthors` and `authors.json` (spec section 7).
 - [ ] Tests:
-  - A match by any one of several charts. No match if only size, level or BPM differs. BPM 134 and 134.004 match. Two list songs for one local song.
+  - A match by any one of several charts, and none by a chart whose file is gone. No match if only size, level or BPM differs. BPM 134 and 134.004 match. Two list songs for one local song.
   - A downloaded row has the library's scores, bookmark and charts, and the library's own nodes do not change. A not-downloaded row has facts, cards and lane counts, and no path.
   - Difficulty: a song without scores steps through its charts and wraps, one with a single chart does not, and charts of the same level keep the list's order. Local songs and level folder entries step as before.
+  - Two charts of the same level with different names and lane counts: two cards on CX Neon in two colours, and two cells in the NX panel, with the selection frame, name and lane graph following each step.
   - Authors: song before folder before list. "No author" beats the list on a song, and on a subfolder of a folder with an author. On a folder with nothing set above it leaves nothing behind (see the choices in the spec). A folder set later wins, and removing it brings the list's author back. Picking the list's author on a song removes its own setting. An old `authors.json` without the third map is read.
   - The third map is replaced only if it differs, and stays when there is no list. An unreadable file stays as it is.
 - [ ] Time matching, making rows and saving `authors.json` for 2,000 list songs and 5,000 local songs, Release build, median of ten runs, and put the numbers in the PR. A separate run, not a CI test. Matching and saving together must stay under one 60 Hz frame (16 ms).
@@ -47,6 +49,7 @@ Write each task's tests first. Tasks are in order; each ends with a green unit s
   - By author shows a new list's authors although Latest songs was never opened.
   - The remembered row after leaving and re-entering, after Results, after a new list with songs above it, and after the selected song was removed from the list.
   - Adding and deleting a local song changes the row's state in place and keeps the selection.
+  - Two list songs for one local song, with the second selected and the delete held back: neither row starts or plays its preview. After the delete the second is still selected and not downloaded. After a failed delete its preview comes back.
   - Confirm by key, pad and click, bookmark, E and Delete change nothing on a song that is not downloaded. All work on a downloaded one.
   - An empty list shows its message. There is no Random row, and Search & Filter does not open.
 
@@ -59,6 +62,8 @@ Write each task's tests first. Tasks are in order; each ends with a green unit s
   - Four fetches that hang do not hold up local pictures.
   - A fetch that already runs still puts its file into the folder after the player scrolled away or left song select, and the late picture or sound is dropped and released.
   - Nothing is asked for while the list moves. After it stops, only the rows on screen (7 on CX Neon, 13 on NX) and the selected song, also for a row that came into the cache while the list moved. Local rows ask as before.
+  - Four fetches held back and an eighth row on CX Neon waiting: it moves just off the screen, then a slot gets free. Nothing is asked for it. When it is back on screen at rest it asks once and gets its picture. A failed row asks again only after it left the screen.
+  - The sound of a song that is not downloaded, from the selection through the real loader: it plays once, in a loop, and stops when the selection moves on.
   - Silence for a song without a preview, and the default picture for one without an image or with a broken one.
   - Local songs: the picture named in the chart, then preview, jacket and banner, then the default. A named file that is missing falls through. One whose name differs only in upper and lower case is found.
 
@@ -104,11 +109,11 @@ Evidence goes into the PR, not into the repository.
 | A2 | No access, no trace | One start each with 401, 403, a redirect to a login page that answers 200, an HTML page with 200, a closed port, and a server that never answers | `latestSongCount` stays null. Captures show six tabs and no message. Tab goes through six tabs. The redirect target gets no request. Song select is ready and moves while the silent server still holds the request |
 | A3 | Access comes and goes | Start refused, then allow and reopen song select. Open the tab, play a local song from it, refuse meanwhile, and return | The tab appears without a restart. After the refusal All Songs is open, the tab is gone from header and cycle, and the other tabs work |
 | A4 | Few requests | On CX Neon and the default NX skin: open the tab and rest. Hold Down past more than 100 songs, then rest. Reopen song select with an unchanged list. Once more with pictures that the server holds back, then switch to All Songs | While the list moves, no picture or sound is asked for. After it stops, only for rows on screen, at most 7 pictures on CX Neon and 13 on NX, and for the selected song. Reopening gets a 304, and no file is fetched twice. Local pictures on All Songs appear while the server still holds the others |
-| A5 | Pictures and sound | Rest on a song with both, one without a preview and one without a picture, then on a downloaded song | Picture and sound of the first are fetched, the capture shows the picture, and the game log has no warning about the sound. The others fall back to silence and the default picture. The downloaded song asks for nothing |
+| A5 | Pictures and sound | Rest on a song with both, one without a preview and one without a picture, then on a downloaded song. Then the server gives the first song another picture and size under the same id; reopen song select | Picture and sound of the first are fetched, the capture shows the picture, and the game log has no warning about the sound. That it is played and stopped is shown by the playback test of task 4, as a silent player writes no warning. The others fall back to silence and the default picture. The downloaded song asks for nothing. After the change the new size and the new picture show |
 | A6 | Downloaded songs | On a song copied in by hand: bookmark it, then start it with AutoPlay and return | `selectedSongDownloaded` is true. The bookmark is on the Bookmarks tab. The right chart plays, and afterwards the same row is selected and shows the new score |
 | A7 | Songs not downloaded | On a song with several charts: Right and Left, and hi-hat twice. Then confirm by Enter, ride and click, then B, E and Delete | `selectedSongDownloaded` is false. The difficulty steps through all charts and wraps, and level and notes follow. Nothing else changes: still in song select on the same row, no window, no bookmark. `selectedChartAuthor` is the list's |
 | A8 | Changes on disk | Delete a downloaded song from the tab. Copy another listed song in and reload from Config | The first stays selected and becomes not downloaded. The second becomes downloaded. The count does not change |
-| A9 | Authors | By author with one listed local song without a setting, one with its own author, one with "No author", and one in a folder with an author. Do not open Latest songs before this. Then set an author on the folder of the first. Restart with the server refusing | The first has the list's author, the other three keep the player's. After the folder is set, the first follows the folder. After the restart nothing has changed, and By author still shows the list's authors |
+| A9 | Authors | By author with two listed local songs without a setting, in different folders, one with its own author, one with "No author", and one in a folder with an author. Do not open Latest songs before this. Then set an author on the folder of the first. Restart with the server refusing | The first two have the list's author, the other three keep the player's. After the folder is set, the first follows the folder and the second keeps the list's author. After the restart nothing has changed: the second still has the list's author |
 | A10 | Tab order | Tab, one floor tom and clicks on the Neon icons, seven times each | All Songs, Recent, Bookmarks, By level, By artist, By author, Latest songs, All Songs. Each click opens the tab it hits. The same with the server refusing, over six tabs |
 | A11 | Temp folder | Look into the preview folder after A5, then restart with the server refusing | It holds the fetched files with the right endings, and is empty after the restart |
 | A12 | CX Neon visual parity | Captures of the states `01`, `02` and `04`, next to and laid over the mockups at 1280x720. The other six tabs without a library before and after this PR, with the pad and the key footer | The other tabs look as before, the confirm button too, apart from big pictures that now follow `#PREIMAGE`. In the mockup states header, heading, counter, rows, selected plates, badge and strip are within 3 px, in the same order and colours. Not compared: jackets, the selection on the fourth row instead of the third, the confirm button's text, icon and brightness, the footer hints added since the mockups, and scores |
@@ -117,3 +122,7 @@ Evidence goes into the PR, not into the repository.
 | A15 | Long and Japanese names | The 80-character song and a Japanese one, selected and not, on both skins, labels on and off | No text leaves its box or touches icon, level or neighbour. No `*` or empty boxes |
 | A16 | Big picture of local songs | A local song whose `#PREIMAGE` is not called preview, jacket or banner, in All Songs on both skins | The big picture is the one the chart names |
 | A17 | No regression | Task 7 gates | All green, apart from failures that also happen on `main` in the same environment |
+
+## After the merge
+
+Not an acceptance criterion of this PR, because it needs the live library and the owner's PC. It stays pending on DTXCX-85 until DTXWEB-34 is live: the game shows the tab with the Cloudflare One app connected, and not when it is disconnected.

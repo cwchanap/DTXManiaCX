@@ -77,17 +77,22 @@ A list song is downloaded if the applied library has a song with a chart of the 
 
 Matching and making rows are two steps:
 
-- **Matching** runs at once when a new list is taken over, and again when the applied library changes. Local charts are looked up by file size, so its time grows with the two lists added, not multiplied. The result gives the list's authors (section 7), so By author is right also if Latest songs was never opened.
+- **Matching** runs at once when a new list is taken over, and again when the applied library changes. It uses the same charts of a song as the chart authors do, so charts whose files are gone do not match. They are looked up by file size, so its time grows with the two lists added, not multiplied. The result gives the list's authors (section 7), so By author is right also if Latest songs was never opened.
 - **The rows** are made from that result when the tab is first shown, and again after the list, the library or the authors changed.
 
 Every row is a node of its own and carries its list song:
 
 - **Downloaded:** a view of the library's node with all its charts, as the By level tab makes them today. So panel, best scores, bookmark, author, delete and start work without special cases. Title, artist, picture and sound are the local ones. Only the date comes from the list.
-- **Not downloaded:** a node with in-memory charts that hold title, artist, BPM, length, levels and note counts, and no file path. Existing panels can draw it. It has no scores, no bookmark and no author setting.
+- **Not downloaded:** a node with in-memory charts that hold title, artist, BPM, length, levels and note counts, and no file path, and with an in-memory song, which the chart lookup needs. Existing panels can draw it. It has no scores, no bookmark and no author setting.
 
-Changing the difficulty counts a song's score slots today, so it would stop on a song without scores. `SongChartHelper.StepDifficulty` counts the charts that fill the slots instead (`SongGroupBuilder.SlotCharts`). For local songs that is the same number. Charts with the same level stay in the list's order, because the slot sort keeps the order of equal charts.
+Changing the difficulty counts a song's score slots today, so it would stop on a song without scores. `SongChartHelper.StepDifficulty` counts the charts that fill the slots instead (`SongGroupBuilder.SlotCharts`). For local songs that is the same number. Charts with the same level stay in the list's order.
 
-The remembered row goes by the library id. So a song keeps its place when it is added or deleted. A song deleted from this tab stays selected and turns into a not-downloaded one.
+In-memory charts also get the place that `set.def` gives local ones (`SongChart.DifficultyLevel`): 1 to 5, in the order of the list, whatever their level. The NX panel puts a chart into its row by this number and CX Neon takes the card's colour from it, so without it all charts would fall into one cell. A song shows five charts at most, as today.
+
+A row has two keys, for two purposes:
+
+- **The cursor** goes by the library's id: remembered row, selection after a refresh. So a song keeps its place when it is added or deleted, and two list songs for one local song stay two rows. A song deleted from this tab stays selected and turns into a not-downloaded one.
+- **Deleting** goes by the local song, as today, through the view's library node: no start and no preview while its files are being removed, and the preview that comes back after a failed delete. So every row of that song is blocked, also a second one on this tab.
 
 On a row that is not downloaded, confirm, bookmark, E and Delete do nothing and make no sound. Starting is refused in `CanStartSongSelection`, where every way to start a song passes.
 
@@ -103,10 +108,12 @@ On a row that is not downloaded, confirm, bookmark, E and Delete do nothing and 
 Files come from `/library/songs/{id}/image` and `/preview`, and only if the list says that they exist.
 
 - **When.** Row pictures of songs that are not downloaded are asked for when the list has stopped, and only for rows on screen: 7 on CX Neon, 13 on NX skins. Today every row in the list's cache asks once, up to 25 and also while it moves. That stays so for local pictures. An online row that has not asked yet asks when the list rests with it on screen. The big picture and the sound wait as long as they do for local songs. So a scroll past a hundred songs asks for nothing in between.
+- **Asking again.** A row's request belongs to one rest of the list. When the list moves, requests that still wait for their turn are no longer wanted, and the rows on screen at the next rest ask anew. The loader drops such a request without an answer, so the row itself must know that it has no picture yet. A row whose fetch failed asks again only after it left the screen and came back.
 - **How.** One place waits for the network: `IBackgroundAssetLoader`. For pictures and sounds it takes a path that may need time to find, and waits for it before it takes a decode slot. Local files give theirs at once. So rows, big picture and preview sound share the loader's way of handing results to the update thread and of dropping them when the stage is left, and a slow network cannot hold up local pictures.
-- **Fetching** belongs to `OnlineLibrary`. At most four fetches run at once, and the same file is fetched once per run, also for two callers. A request that is no longer wanted when its turn comes is skipped. A fetch that already runs does not end with its caller: the file is finished under a temporary name, renamed and kept for later, and only the late picture or sound is dropped.
-- **Where.** `Cache/LibraryPreviews` in the app data folder, emptied in the background at every start, before the first fetch. Files are named after the song id. The ending comes from the content type, because the sound decoder is chosen by it. Only types that the game can decode count: PNG, JPEG and BMP, and WAV, OGG Vorbis, MP3 and XA. Any other, WebP for example, counts as no file.
-- **Missing or failed.** The default picture, and silence. It is asked for again on the next visit to the row.
+- **Fetching** belongs to `OnlineLibrary`. At most four fetches run at once, and the same file is fetched once per list, also for two callers. A request that is no longer wanted when its turn comes is skipped. A fetch that already runs does not end with its caller: the file is finished under a temporary name, renamed and kept for later, and only the late picture or sound is dropped.
+- **Where.** `Cache/LibraryPreviews` in the app data folder, emptied in the background at every start, before the first fetch. The ending comes from the content type, because the sound decoder is chosen by it. Only types that the game can decode count: PNG, JPEG and BMP, and WAV, OGG Vorbis, MP3 and XA. Any other, WebP for example, counts as no file.
+- **New list, new files.** The library can import a changed song again under the same id. So files and running fetches belong to the list they were asked for: each new list has the next number, and the number is part of the file name with the song id and the kind. A late answer for an old list cannot replace a newer file. A 304 keeps the list and its files.
+- **Missing or failed.** The default picture, and silence. The big picture and the sound are asked for again on the next visit to the row.
 
 `PreviewImagePanel` takes the picture that the chart names first, and only then looks for files called preview, jacket or banner. Today it ignores `#PREIMAGE`, so many local songs show the default picture in the big frame although their row has the right one. Rows, the Chart author window and the big picture then find the named file in one shared place, which also accepts a name that differs only in upper and lower case.
 
@@ -172,7 +179,7 @@ Any setting of the player wins, also "No author", and also one made later. For t
 
 - **Sign-in is not proven.** DTXWEB-34 starts by checking that the Cloudflare One app signs in a plain program. If that fails, its fallback is a service token on the gaming PC. Then `OnlineLibraryClient` would send two more headers, and the token needs a place to live. Nothing else in this plan changes.
 - **The answer format can still move** until DTXWEB-33 and 34 are built. It is read in one place.
-- **Not covered here:** a run against the real library. It needs DTXWEB-34 and the owner's PC, and belongs to that rollout.
+- **Still open after the merge:** the game against the real library, on the owner's PC: the tab is there with the Cloudflare One app connected, and gone when it is disconnected. The checks in DTXWEB-34 use `curl` and cannot show that. The check belongs to the rollout, so DTXCX-85 stays open until it is done.
 - **`SongSelectionStage` is large.** Matching, rows, network and the list of tabs stay outside. The stage gets taking over the list, and the guards.
 - **Preview formats are not fixed yet.** The tickets do not say which picture and sound types the library sends. Types the game cannot decode would leave songs without picture or sound, so this is checked before the build starts.
 
