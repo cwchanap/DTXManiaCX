@@ -112,6 +112,7 @@ namespace DTXMania.Game.Lib.Stage
         // Delete-runner seam: production delegates to the game-owned library; tests
         // control when one confirmed delete completes without writing stage state.
         private readonly Func<SongListNode, SongDeletionPlan, Task<SongLibraryDeleteResult>>? _deleteSongAsync;
+        private readonly Action<ConfirmPrompt>? _deleteOverlayOpened;
 
         // Navigation state
         private SongBrowseState _allSongsBrowse = new();
@@ -296,8 +297,9 @@ namespace DTXMania.Game.Lib.Stage
         // instance (constructor seam, not owner-field reflection), and the tabs
         // loader/writer seams so stage-level tests can gate bookmark loads/writes
         // without touching owner state, the asset loader so tests decide when a
-        // background decode completes, and the delete runner so tests control a
-        // confirmed delete's completion. Production uses the single-argument constructor.
+        // background decode completes, and the delete runner plus overlay observer so
+        // tests control a confirmed delete's completion and observe the modal it opens.
+        // Production uses the single-argument constructor.
         internal SongSelectionStage(
             IStageGame game,
             Func<ISound?, ISoundInstance?>? createPreviewInstance,
@@ -308,7 +310,8 @@ namespace DTXMania.Game.Lib.Stage
             IBackgroundAssetLoader? assetLoader = null,
             Func<Microsoft.Xna.Framework.Input.MouseState>? mouseStateProvider = null,
             Func<int, int>? randomCandidateIndex = null,
-            Func<SongListNode, SongDeletionPlan, Task<SongLibraryDeleteResult>>? deleteSongAsync = null) : base(game)
+            Func<SongListNode, SongDeletionPlan, Task<SongLibraryDeleteResult>>? deleteSongAsync = null,
+            Action<ConfirmPrompt>? deleteOverlayOpened = null) : base(game)
         {
             if (createTabs != null
                 && (loadRecentPlaysAsync != null || loadBookmarkedNodesAsync != null || setBookmarkAsync != null))
@@ -358,6 +361,7 @@ namespace DTXMania.Game.Lib.Stage
             // Test seam: a deterministic candidate pick, so gate tests need no 50/50 luck.
             _randomCandidateIndex = randomCandidateIndex;
             _deleteSongAsync = deleteSongAsync;
+            _deleteOverlayOpened = deleteOverlayOpened;
         }
 
         #endregion
@@ -4190,6 +4194,7 @@ namespace DTXMania.Game.Lib.Stage
                     _promptBodyFont,
                     _promptBodyFallbackFont));
             _deletePrompt.Open();
+            _deleteOverlayOpened?.Invoke(_deletePrompt);
             PlayCursorMoveSound();
         }
 
@@ -4387,6 +4392,7 @@ namespace DTXMania.Game.Lib.Stage
                 acceptPads: true,
                 singleButton: true);
             _deleteErrorBox.Open();
+            _deleteOverlayOpened?.Invoke(_deleteErrorBox);
             // What was pressed while it waited must not act on the list behind it.
             ForgetEarlierInput();
         }
