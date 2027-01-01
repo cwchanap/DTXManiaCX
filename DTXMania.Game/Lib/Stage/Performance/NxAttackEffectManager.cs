@@ -154,6 +154,7 @@ namespace DTXMania.Game.Lib.Stage.Performance
         private readonly ITexture?[] _laneSparkTextures = new ITexture?[ArtLaneCount];
         private readonly ITexture?[] _laneStarTextures = new ITexture?[ArtLaneCount];
         private readonly bool _nxChipSheet;
+        private readonly bool _greyOpenHiHat;
         private ITexture? _chipTexture;
         private ITexture? _waveTexture;
         private bool _disposed;
@@ -174,6 +175,8 @@ namespace DTXMania.Game.Lib.Stage.Performance
             _geometry = geometry ?? LaneGeometry.Classic;
             _resourceManager = resourceManager;
             _nxChipSheet = NoteRenderer.UsesNxChipSheet(resourceManager.CurrentTheme ?? SkinTheme.Empty);
+            // A screen's own sheet has a cell per lane and no grey one.
+            _greyOpenHiHat = _nxChipSheet && _settings.Art == null;
 
             for (var lane = 0; lane < ArtLaneCount; lane++)
             {
@@ -183,7 +186,8 @@ namespace DTXMania.Game.Lib.Stage.Performance
             }
 
             _chipTexture = LoadOptionalTexture(resourceManager, ChipsPath);
-            _waveTexture = LoadOptionalTexture(resourceManager, TexturePath.ChipWave);
+            if (!_settings.FollowsNx)
+                _waveTexture = LoadOptionalTexture(resourceManager, TexturePath.ChipWave);
         }
 
         private string SparkPath(int artLane) =>
@@ -284,7 +288,7 @@ namespace DTXMania.Game.Lib.Stage.Performance
         private int GetArtLane(int lane, int channel, bool colorCodedLeftBass) => channel switch
         {
             LeftBassChannel when colorCodedLeftBass => LeftBassArtLane,
-            OpenHiHatChannel when _nxChipSheet => OpenHiHatArtLane,
+            OpenHiHatChannel when _greyOpenHiHat => OpenHiHatArtLane,
             _ => lane
         };
 
@@ -789,7 +793,7 @@ namespace DTXMania.Game.Lib.Stage.Performance
                 return LoadOptionalTexture(resourceManager, getPath(artLane));
 
             // Other skins colour the open hi-hat chip like the closed one, which plays the lane's art.
-            if (!_nxChipSheet)
+            if (!_greyOpenHiHat)
                 return null;
 
             var hiHat = LoadOptionalTexture(resourceManager, getPath((int)PerformanceUILayout.LaneType.HH));

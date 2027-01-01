@@ -268,12 +268,11 @@ namespace DTXMania.Game.Lib.Stage
         {
             if (device == null) return null;
             return new LanesPlayfield(device, _resourceManager, whitePixel,
-                _selectedSong?.GetCurrentDifficultyChart(_selectedDifficulty), _game.ConfigManager.Config, HitEffect);
+                _selectedSong?.GetCurrentDifficultyChart(_selectedDifficulty), _game.ConfigManager.Config, FollowsNx);
         }
 
-        /// <summary>Gameplay plays NX's hit effect; offline chart videos keep their own.</summary>
-        private NxAttackEffectSettings HitEffect =>
-            _game.OfflineCapture == null ? NxAttackEffectSettings.Nx : NxAttackEffectSettings.Default;
+        /// <summary>Gameplay treats hits, notes and lines as NX does; offline chart videos keep their own look.</summary>
+        private bool FollowsNx => _game.OfflineCapture == null;
 
         protected virtual IPerformancePlayfield? CreateTabPlayfield(Func<IPerformancePlayfield?> create) =>
             _spriteBatch != null ? create() : null;
@@ -530,7 +529,7 @@ namespace DTXMania.Game.Lib.Stage
                 return null;
             return NeonLanesPlayfield.TryCreate(
                 _resourceManager!, _spriteBatch?.GraphicsDevice, _game.GraphicsManager, _selectedSong,
-                _selectedDifficulty, _game.ConfigManager.Config, !_visualGates.HideCombo, FrozenAutoPlayLanes, HitEffect, Logger);
+                _selectedDifficulty, _game.ConfigManager.Config, !_visualGates.HideCombo, FrozenAutoPlayLanes, FollowsNx, Logger);
         }
 
         private bool UsesNeonLayout =>

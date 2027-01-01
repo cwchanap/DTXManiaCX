@@ -28,12 +28,12 @@ internal sealed class NeonPlayfieldRig
 
     public NeonLanesPlayfield? Create(
         ConfigData? config = null, Func<NeonLabel, Vector2, NeonGradientText?>? renderTitle = null,
-        NxAttackEffectSettings? hitEffect = null)
+        bool followsNx = true)
     {
         config ??= new ConfigData();
         return NeonLanesPlayfield.TryCreate(
             Skin.Resources.Object, null, Skin.Graphics.Object, Node(), 0, config,
-            config.ShowCombo, config.AutoPlayLanes, hitEffect ?? NxAttackEffectSettings.Nx, Skin.Logger, renderTitle);
+            config.ShowCombo, config.AutoPlayLanes, followsNx, Skin.Logger, renderTitle);
     }
 
     /// <param name="chart">Finalized; null plays <see cref="TabChart"/> without notes.</param>
