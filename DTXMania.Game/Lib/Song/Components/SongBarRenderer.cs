@@ -320,11 +320,7 @@ namespace DTXMania.Game.Lib.Song.Components
                     .Replace('/', Path.DirectorySeparatorChar);
                 if (Path.IsPathRooted(normalized) || IsDriveLetterRooted(normalized))
                 {
-                    var fullPath = Path.GetFullPath(normalized);
-                    if (exists(fullPath))
-                        return fullPath;
-                    return FindUniqueCaseInsensitiveFile(
-                        Path.GetDirectoryName(fullPath), Path.GetFileName(fullPath), exists, list);
+                    return SongFileLookup.ResolveAbsolute(normalized, exists, list);
                 }
 
                 if (string.IsNullOrEmpty(songDirectory))
@@ -333,13 +329,10 @@ namespace DTXMania.Game.Lib.Song.Components
                 if (HasParentDirectorySegment(normalized))
                 {
                     // #PREIMAGE may point above the chart directory (e.g. ../cover.png),
-                    // as the old Path.Combine resolution allowed; resolve the combined path
-                    // instead of sending it through the contained-path lookup.
-                    var combined = Path.GetFullPath(Path.Combine(songDirectory, normalized));
-                    if (exists(combined))
-                        return combined;
-                    return FindUniqueCaseInsensitiveFile(
-                        Path.GetDirectoryName(combined), Path.GetFileName(combined), exists, list);
+                    // as the old Path.Combine resolution allowed; collapse the parent
+                    // segments lexically and resolve the combined path from the root.
+                    return SongFileLookup.ResolveAbsolute(
+                        Path.Combine(songDirectory, normalized), exists, list);
                 }
 
                 return SongFileLookup.Resolve(songDirectory, previewImage, exists, list);
@@ -355,52 +348,6 @@ namespace DTXMania.Game.Lib.Song.Components
             normalized
                 .Split(Path.DirectorySeparatorChar, StringSplitOptions.RemoveEmptyEntries)
                 .Any(segment => string.Equals(segment, "..", StringComparison.Ordinal));
-
-        private static string? FindUniqueCaseInsensitiveFile(
-            string? directory,
-            string? fileName,
-            Func<string, bool> fileExists,
-            Func<string, IEnumerable<string>> listEntries)
-        {
-            if (string.IsNullOrEmpty(directory) || string.IsNullOrEmpty(fileName))
-                return null;
-
-            string? match = null;
-            try
-            {
-                foreach (var entry in listEntries(directory))
-                {
-                    string name;
-                    try
-                    {
-                        name = Path.GetFileName(entry);
-                    }
-                    catch (Exception)
-                    {
-                        continue;
-                    }
-
-                    if (string.IsNullOrEmpty(name)
-                        || !string.Equals(name, fileName, StringComparison.OrdinalIgnoreCase))
-                    {
-                        continue;
-                    }
-
-                    if (match != null)
-                        return null;
-
-                    match = Path.Combine(directory, name);
-                }
-            }
-            catch (Exception exception) when (
-                exception is IOException or UnauthorizedAccessException
-                    or ArgumentException or NotSupportedException or PathTooLongException)
-            {
-                return null;
-            }
-
-            return match != null && fileExists(match) ? match : null;
-        }
 
         private static bool IsDriveLetterRooted(string normalized) =>
             normalized.Length >= 2

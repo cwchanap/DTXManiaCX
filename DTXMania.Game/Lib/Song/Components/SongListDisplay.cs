@@ -184,7 +184,6 @@ namespace DTXMania.Game.Lib.Song.Components
         // Jackets whose decode failed stay on the default preview until RefreshDisplay;
         // a missing or guard-rejected file is not listed, so it is tried again once
         // its bar leaves the cache window and comes back.
-        private readonly HashSet<string> _failedPreviewImagePaths = new(AppPaths.SkinPathComparer);
         private readonly HashSet<string> _failedPreviewImageReferences = new(StringComparer.Ordinal);
         // Per-frame scratch, reused so the update pass allocates nothing.
         private readonly HashSet<SongListNode> _windowNodes = new(ReferenceEqualityComparer.Instance);
@@ -575,7 +574,6 @@ namespace DTXMania.Game.Lib.Song.Components
         public void RefreshDisplay()
         {
             ReleaseBarCache();
-            _failedPreviewImagePaths.Clear();
             _failedPreviewImageReferences.Clear();
             InvalidateOnlineRequests();
         }
@@ -2170,8 +2168,6 @@ namespace DTXMania.Game.Lib.Song.Components
                     }
                     else if (result.CacheableFailure)
                     {
-                        if (result.Path != null)
-                            _failedPreviewImagePaths.Add(result.Path);
                         _failedPreviewImageReferences.Add(reference);
                     }
                 },

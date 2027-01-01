@@ -197,6 +197,32 @@ public class NeonAuthorWindowTests
         }
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Open_WhenCaseDriftedDirectoryAndName_ShouldResolveTheExistingPicture(bool rooted)
+    {
+        var root = Path.GetFullPath(
+            Path.Combine(Path.GetTempPath(), "dtx-author-case-dir-" + Guid.NewGuid().ToString("N")));
+        var charts = Path.Combine(root, "song", "charts");
+        var actual = Path.Combine(root, "song", "art", "Cover.PNG");
+        var authored = rooted
+            ? Path.Combine(root, "song", "ART", "cover.png")
+            : "../ART/cover.png";
+        var tree = new VirtualFileTree().AddFile(actual);
+        var chart = _songs[2].DatabaseChart!;
+        chart.FilePath = Path.Combine(charts, "1.dtx");
+        chart.PreviewImage = authored;
+        var view = View();
+        view.PreviewImageFileExists = tree.Exists;
+        view.PreviewImageDirectoryEntries = tree.ListEntries;
+
+        view.Update(Window());
+
+        var request = Assert.Single(_loader.TextureRequests);
+        Assert.Equal(actual, request.ResolvePath());
+    }
+
     [Fact]
     public void Open_WhenTheChartPictureIsMissing_ShouldResolveToNothing()
     {
