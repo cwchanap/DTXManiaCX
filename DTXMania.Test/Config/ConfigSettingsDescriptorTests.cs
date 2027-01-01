@@ -585,7 +585,7 @@ namespace DTXMania.Test.Config
         [InlineData("PlaySpeedPercent", "Play Speed", "Sets gameplay tempo independently from visual scroll speed.")]
         [InlineData("PitchSemitones", "Pitch", "Shifts audio pitch without changing the selected gameplay speed.")]
         [InlineData("Metronome", "Metronome", "Accents each measure start and clicks later quarter-note beats during gameplay.")]
-        [InlineData("MetronomeVolume", "Metronome Volume", "Sets how loud the metronome clicks are over the music.")]
+        [InlineData("MetronomeVolume", "Metronome Volume", "Adjusts the extra clicks when Metronome is on. Practice songs have their own fixed-volume clicks.")]
         [InlineData("AutoAddGauge", "Auto Add Gauge", "Allow Auto Play judgements to change the life gauge.")]
         [InlineData("NoFail", "No Fail", "Continue playing without entering a failed gauge state.")]
         [InlineData("Risky", "Risky", "Fail after this many Poor/Miss judgements. Off uses the life gauge.")]

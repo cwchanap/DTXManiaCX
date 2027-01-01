@@ -1,3 +1,4 @@
+import array
 import contextlib
 import io
 import json
@@ -411,6 +412,20 @@ class FfmpegCommandTests(unittest.TestCase):
 
             self.assertEqual(0, result)
             self.assertTrue(os.path.isfile(os.path.join(tmp, "out", "Beat.ogg")))
+
+    @unittest.skipUnless(shutil.which("ffmpeg"), "ffmpeg is required for decoding")
+    def test_committed_clicks_are_near_full_scale(self):
+        # The game can only turn a sound down, so a quiet click file is quiet at every volume.
+        out_dir = sfxgen.output_dir(sfxgen.MANIFEST_PATH)
+        clicks = [sound["file"] for sound in sfxgen.load_sounds(sfxgen.MANIFEST_PATH)
+                  if sound["generator"] == "ffmpeg_sine"]
+        self.assertEqual(["Metronome Beat.ogg", "Metronome Accent.ogg"], clicks)
+        for name in clicks:
+            with self.subTest(name):
+                samples = array.array("f", subprocess.run(
+                    ["ffmpeg", "-v", "error", "-i", os.path.join(out_dir, name), "-f", "f32le", "-"],
+                    check=True, stdout=subprocess.PIPE, timeout=30).stdout)
+                self.assertGreaterEqual(max(map(abs, samples)), 0.9)
 
 
 class _FakeResponse:

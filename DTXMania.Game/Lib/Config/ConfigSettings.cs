@@ -75,7 +75,7 @@ namespace DTXMania.Game.Lib.Config
             SettingCodecs.Int32,
             MetronomeVolumeRange.SnapAndClamp,
             label: "Metronome Volume",
-            baseDescription: "Sets how loud the metronome clicks are over the music.",
+            baseDescription: "Adjusts the extra clicks when Metronome is on. Practice songs have their own fixed-volume clicks.",
             integerUi: new IntegerUiSpec(
                 MetronomeVolumeRange.Min, MetronomeVolumeRange.Max, MetronomeVolumeRange.Step,
                 MetronomeVolumeRange.Format));
