@@ -36,6 +36,7 @@ public sealed class SongSelectionStageAuthorWindowTests : IDisposable
 {
     private const int HighTom = 4;
     private const int LowTom = 6;
+    private const int Snare = 3;
     private const int FloorTom = 7;
     private const int LeftCymbal = 0;
     private const int RightCymbal = 8;
@@ -443,14 +444,13 @@ public sealed class SongSelectionStageAuthorWindowTests : IDisposable
         Assert.Empty(screen.Stages.Invocations);
         screen.Hold();
 
-        // A floor tom before the window and one after it are no double hit.
-        SetPrivateField(screen.Stage, "_lastDoubleHitPadLane", FloorTom);
+        // A snare hit before the window and one after it are no double hit.
+        SetPrivateField(screen.Stage, "_lastDoubleHitPadLane", Snare);
         SetPrivateField(screen.Stage, "_lastDoubleHitPadTime", GetPrivateField<double>(screen.Stage, "_elapsedTime"));
         screen.Tap(Keys.E);
         screen.Tap(Keys.Escape);
-        screen.Hit(FloorTom);
+        screen.Hit(Snare);
         Assert.False(screen.Search.IsOpen);
-        Assert.Equal(SongSelectionTab.RecentPlays, screen.Tabs.ActiveTab);
     }
 
     [Fact]

@@ -44,7 +44,7 @@ namespace DTXMania.Test.UI
         [Fact]
         public void UsesNeonLayout_ThemeWithoutTheKey_ShouldBeFalse()
         {
-            var theme = SkinTheme.Parse(new[] { "[Layout]", "SongSelect.ShowTabs=true" });
+            var theme = SkinTheme.Parse(new[] { "[Layout]", "SongSelect.TabsY=8" });
 
             Assert.False(SongSelectionNeonLayout.UsesNeonLayout(theme));
         }

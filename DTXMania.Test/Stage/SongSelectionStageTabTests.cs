@@ -230,47 +230,6 @@ namespace DTXMania.Test.Stage
         }
 
         [Fact]
-        public void HandlePadLaneHit_OnFloorTomTwice_OpensSearchOnAllSongs()
-        {
-            var (stage, tabs) = CreateStageWithTabs();
-            var display = new SongListDisplay();
-            AttachCoreUi(stage, display);
-            InvokePrivateMethod(stage, "SwitchToTab", SongSelectionTab.RecentPlays);
-            var modal = new SongSearchFilterModal(new Mock<ITextInputSource>().Object);
-            SetPrivateField(stage, "_searchFilterModal", modal);
-
-            SetPrivateField(stage, "_elapsedTime", 1.0);
-            InvokePrivateMethod(stage, "HandlePadLaneHit", 7);
-            Assert.Equal(SongSelectionTab.Bookmarks, tabs.ActiveTab);
-            Assert.False(modal.IsOpen);
-
-            SetPrivateField(stage, "_elapsedTime", 1.3);
-            InvokePrivateMethod(stage, "HandlePadLaneHit", 7);
-
-            Assert.Equal(SongSelectionTab.AllSongs, tabs.ActiveTab);
-            Assert.True(modal.IsOpen);
-        }
-
-        [Fact]
-        public void HandlePadLaneHit_OnFloorTomTwiceEndingOnAllSongs_OpensSearchInPlace()
-        {
-            var (stage, tabs) = CreateStageWithTabs();
-            var display = new SongListDisplay();
-            AttachCoreUi(stage, display);
-            InvokePrivateMethod(stage, "SwitchToTab", SongSelectionTab.Bookmarks);
-            var modal = new SongSearchFilterModal(new Mock<ITextInputSource>().Object);
-            SetPrivateField(stage, "_searchFilterModal", modal);
-
-            SetPrivateField(stage, "_elapsedTime", 1.0);
-            InvokePrivateMethod(stage, "HandlePadLaneHit", 7); // wraps to All Songs
-            SetPrivateField(stage, "_elapsedTime", 1.2);
-            InvokePrivateMethod(stage, "HandlePadLaneHit", 7);
-
-            Assert.Equal(SongSelectionTab.AllSongs, tabs.ActiveTab);
-            Assert.True(modal.IsOpen);
-        }
-
-        [Fact]
         public void OnPadLaneHit_WhenModalOpen_DoesNotSwitchTab()
         {
             var (stage, tabs) = CreateStageWithTabs();

@@ -39,10 +39,6 @@ public sealed class NeonSongSelectSmokeTests
         [$"MIDI.{RideNote}"] = "9",
     };
 
-    // Two floor tom hits within 0.5 s of game time open Search & Filter. A runner hitch counts
-    // as at most 0.5 s of game time, so single hits are kept a whole second apart.
-    private static readonly TimeSpan FloorTomQuiet = TimeSpan.FromSeconds(1);
-
     private static readonly SongSelectionTab[] TabCycle =
     {
         SongSelectionTab.RecentPlays,
@@ -81,7 +77,6 @@ public sealed class NeonSongSelectSmokeTests
                 {
                     await HitAsync(client, FloorTomNote, token);
                     await WaitTabAsync(client, tab, token);
-                    await Task.Delay(FloorTomQuiet, token);
                     await DrawTwiceAsync(client, fixture, $"neon-tom-{tab}", token);
                 }
 

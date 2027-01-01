@@ -19,8 +19,7 @@ namespace DTXMania.E2E;
 /// fallback instead:
 /// 1. Full pack: clicking Recent, Bookmarks and All Songs in turn lands on
 ///    each tab. The header art has no icons for By level, By artist and By author.
-/// 2. Six Tab presses and, separately, six floor tom hits (spaced beyond
-///    the 0.5 s double-hit window, measured from each observed switch) cycle
+/// 2. Six Tab presses and, separately, six floor tom hits cycle
 ///    Recent -> Bookmarks -> By level -> By artist -> By author -> All Songs.
 ///    Each Tab tap is held down until the new tab is observed and only then released: a press and release of one
 ///    tap drained in the same update would lose the rising edge. Two
@@ -40,7 +39,6 @@ public sealed class SongSelectCornerTabsSmokeTests
     // the stage's 0.5 s double-hit window apart so each one cycles exactly once.
     private const int FloorTomNote = 43;
     private const int FloorTomLaneIndex = 7;
-    private const double FloorTomQuietMilliseconds = 700;
 
     // Corner-tab hit areas in 1280x720 space (SongSelectionUILayout.CornerTabs).
     private const int TabClickY = 47;
@@ -128,12 +126,7 @@ public sealed class SongSelectCornerTabsSmokeTests
         {
             await currentClient!.SendMidiNoteAsync(
                 FloorTomNote, velocity: 100, TimeSpan.FromMilliseconds(20), token);
-            // The quiet period starts at the OBSERVED switch, not at the send:
-            // a delayed first delivery could otherwise leave processed hits
-            // closer than the 0.5 s double-hit window, and the next hit would
-            // open Search & Filter instead of cycling exactly one tab.
             await WaitTabAsync(expectedTab, token);
-            await Task.Delay(TimeSpan.FromMilliseconds(FloorTomQuietMilliseconds), token);
             await CaptureCompletedScreenshotAsync($"{artifactPrefix}-a.png", token);
             await CaptureCompletedScreenshotAsync($"{artifactPrefix}-b.png", token);
         }
@@ -271,8 +264,7 @@ public sealed class SongSelectCornerTabsSmokeTests
             foreach (var tab in cycle)
                 await TapTabKeyAndExpectTabAsync(tab, $"corner-tabs-full-key-{tab}", token);
 
-            // The floor tom does the same, spaced beyond the double-hit window
-            // so each hit cycles exactly one tab.
+            // The floor tom does the same.
             foreach (var tab in cycle)
                 await TapFloorTomAndExpectTabAsync(tab, $"corner-tabs-full-floor-tom-{tab}", token);
         }
