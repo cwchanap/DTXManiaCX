@@ -30,6 +30,16 @@ public class AppPathsTests
     }
 
     [Fact]
+    public void GetLibraryPreviewsPath_ShouldBeCacheLibraryPreviewsUnderAppDataRoot()
+    {
+        var path = AppPaths.GetLibraryPreviewsPath();
+
+        Assert.Equal(
+            Path.Combine(AppPaths.GetAppDataRoot(), "Cache", "LibraryPreviews"),
+            path);
+    }
+
+    [Fact]
     public void ResolvePathOrDefault_WhenConfiguredPathIsNull_ReturnsDefaultFullPath()
     {
         var defaultPath = Path.Combine(Path.GetTempPath(), "dtx-default");

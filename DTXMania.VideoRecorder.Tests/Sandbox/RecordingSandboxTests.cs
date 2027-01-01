@@ -257,7 +257,8 @@ public sealed class RecordingSandboxTests
             "FullScreen=True",
             "AutoPlay=True",
             "AutoPlay.3=False",
-            "AutoPlay.99=True"));
+            "AutoPlay.99=True",
+            "LibraryUrl=Default"));
 
         RecordingSandbox? sandbox = null;
         try
@@ -284,6 +285,7 @@ public sealed class RecordingSandboxTests
             Assert.Equal("1280", rows["ScreenWidth"]);
             Assert.Equal("720", rows["ScreenHeight"]);
             Assert.Equal("False", rows["FullScreen"]);
+            Assert.Equal("", rows["LibraryUrl"]);
         }
         finally
         {
@@ -677,6 +679,7 @@ public sealed class RecordingSandboxTests
             Assert.Equal("0", rows["PitchSemitones"]);
             Assert.Equal("False", rows["Metronome"]);
             Assert.Equal("True", rows["ColorCodeLeftBass"]);
+            Assert.Equal("", rows["LibraryUrl"]);
             Assert.False(rows.ContainsKey("ScrollSpeed"));
             for (var lane = 0; lane < 10; lane++)
                 Assert.Equal("True", rows[$"AutoPlay.{lane}"]);

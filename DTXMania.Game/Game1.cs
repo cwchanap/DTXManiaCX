@@ -8,6 +8,7 @@ using DTXMania.Game.Lib.Offline;
 using DTXMania.Game.Lib.Resources;
 using DTXMania.Game.Lib.Song;
 using DTXMania.Game.Lib.Song.Entities;
+using DTXMania.Game.Lib.Song.Online;
 using DTXMania.Game.Lib.Stage;
 using DTXMania.Game.Lib.UI.Components;
 using DTXMania.Game.Lib.Utilities;
@@ -52,7 +53,8 @@ public class BaseGame : Microsoft.Xna.Framework.Game, IGameContext, IStageGame
         IResourceManager ResourceManager,
         IStageManager StageManager,
         SongLibrary SongLibrary,
-        SongAuthorStore SongAuthorStore);
+        SongAuthorStore SongAuthorStore,
+        OnlineLibrary? OnlineLibrary = null);
 
     private GraphicsDeviceManager _graphicsDeviceManager;
     private IGraphicsManager _graphicsManager = null!;
@@ -90,6 +92,12 @@ public class BaseGame : Microsoft.Xna.Framework.Game, IGameContext, IStageGame
 
     /// <summary>The chart authors the player has set. Null until <c>LoadContent</c> runs.</summary>
     public SongAuthorStore? SongAuthorStore { get; private set; }
+
+    /// <summary>
+    /// The game-owned online library connection (DTXCX-85). Null until <c>LoadContent</c>
+    /// runs; not requested in offline render.
+    /// </summary>
+    public OnlineLibrary? OnlineLibrary { get; private set; }
 
     /// <summary>Logger factory shared with subsystems (graphics, API, ...). Exposed so stages can
     /// create typed loggers that survive Release builds, unlike <c>System.Diagnostics.Debug</c>,
@@ -555,8 +563,14 @@ public class BaseGame : Microsoft.Xna.Framework.Game, IGameContext, IStageGame
         StageManager = services.StageManager;
         _songLibrary = services.SongLibrary;
         SongAuthorStore = services.SongAuthorStore;
+        OnlineLibrary = services.OnlineLibrary;
 
         var config = ConfigManager.Config;
+        // First list request at game start; offline render makes no requests.
+        if (_fixedFrameClock == null)
+        {
+            _ = OnlineLibrary?.RequestListAsync();
+        }
         ResourceManager.SetUseBoxDefSkin(config.UseBoxDefSkin);
         // Resolve the "Default" token (if present) to the current bundled
         // System skin root so ResourceManager receives an absolute path. The
@@ -595,6 +609,12 @@ public class BaseGame : Microsoft.Xna.Framework.Game, IGameContext, IStageGame
             songDatabase,
             _loggerFactory.CreateLogger<SongLibrary>());
 
+        var onlineLibrary = new OnlineLibrary(
+            new OnlineLibraryClient(),
+            () => _fixedFrameClock == null ? ConfigManager.Config.LibraryUrl : null,
+            AppPaths.GetLibraryPreviewsPath(),
+            _loggerFactory.CreateLogger<OnlineLibrary>());
+
         return new LoadContentServices(
             new SpriteBatch(GraphicsDevice),
             resourceManager,
@@ -607,7 +627,8 @@ public class BaseGame : Microsoft.Xna.Framework.Game, IGameContext, IStageGame
             songLibrary,
             SongAuthorStore.Load(
                 AppPaths.GetSongAuthorsPath(),
-                _loggerFactory.CreateLogger<SongAuthorStore>()));
+                _loggerFactory.CreateLogger<SongAuthorStore>()),
+            onlineLibrary);
     }
 
     internal virtual Task QueueGameApiStartup()
@@ -1286,6 +1307,10 @@ public class BaseGame : Microsoft.Xna.Framework.Game, IGameContext, IStageGame
         // (HPA-801): stages may still read the library during their own disposal.
         TryRunTeardownStep("song library", () => _songLibrary?.Dispose());
         _songLibrary = null;
+
+        // Dispose the online library connection once stages have let go of its list.
+        TryRunTeardownStep("online library", () => OnlineLibrary?.Dispose());
+        OnlineLibrary = null;
 
         // Dispose other managers
         var graphicsManager = _graphicsManager;

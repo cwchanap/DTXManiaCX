@@ -214,6 +214,18 @@ namespace DTXMania.Game.Lib.Utilities
                 "PlaybackAudioVariants"));
         }
 
+        /// <summary>
+        /// Temporary folder for the online library's preview files (DTXCX-85). Emptied in
+        /// the background at every start; files do not outlive the game.
+        /// </summary>
+        public static string GetLibraryPreviewsPath()
+        {
+            return Path.GetFullPath(Path.Combine(
+                GetAppDataRoot(),
+                "Cache",
+                "LibraryPreviews"));
+        }
+
         public static string ResolvePathOrDefault(string? configuredPath, string defaultPath)
         {
             if (string.IsNullOrWhiteSpace(configuredPath))

@@ -103,5 +103,12 @@ namespace DTXMania.Game.Lib.Config
         /// Leave empty to allow unauthenticated access (not recommended for production).
         /// </summary>
         public string GameApiKey { get; set; } = string.Empty;
+
+        // Online library settings
+        /// <summary>
+        /// Address of the online song library. The word <c>Default</c> stands for the
+        /// built-in address, empty turns the feature off. No Config screen entry.
+        /// </summary>
+        public string LibraryUrl { get; set; } = "Default";
     }
 }

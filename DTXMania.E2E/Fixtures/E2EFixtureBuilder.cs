@@ -670,6 +670,8 @@ public static class E2EFixtureBuilder
             ["EnableGameApi"] = "True",
             ["GameApiPort"] = apiPort.ToString(System.Globalization.CultureInfo.InvariantCulture),
             ["GameApiKey"] = ApiKey,
+            // DTXCX-85: fixtures make no online library requests.
+            ["LibraryUrl"] = "",
         };
 
         foreach (var lane in autoPlayLanes)

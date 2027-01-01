@@ -290,6 +290,12 @@ namespace DTXMania.Game.Lib.Config
             (config, value) => config.GameApiKey = value,
             SettingCodecs.String);
 
+        private static readonly PersistenceOnlySetting<string> LibraryUrl = new(
+            nameof(ConfigData.LibraryUrl),
+            config => config.LibraryUrl,
+            (config, value) => config.LibraryUrl = value,
+            SettingCodecs.String);
+
         // ── Catalog ──────────────────────────────────────────────────────
 
         internal static IReadOnlyList<IScalarSetting> All { get; } = new IScalarSetting[]
@@ -325,6 +331,7 @@ namespace DTXMania.Game.Lib.Config
             EnableGameApi,
             GameApiPort,
             GameApiKey,
+            LibraryUrl,
         };
 
         private static readonly IReadOnlyDictionary<string, IScalarSetting> ByKey = BuildLookup();

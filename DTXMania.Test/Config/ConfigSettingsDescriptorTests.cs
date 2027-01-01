@@ -14,12 +14,12 @@ namespace DTXMania.Test.Config
 {
     /// <summary>
     /// HPA-803 phase-2 permanent descriptor contracts: one typed scalar catalog
-    /// (<see cref="ConfigSettings.All"/>) covers exactly the 31 live scalar
+    /// (<see cref="ConfigSettings.All"/>) covers exactly the 32 live scalar
     /// ConfigData properties; the 23 ordinary edit handles are public
-    /// <see cref="ConfigSetting{T}"/> instances while the eight persistence-only
+    /// <see cref="ConfigSetting{T}"/> instances while the nine persistence-only
     /// descriptors (SkinPath/SystemSkinRoot/UseBoxDefSkin/ScreenWidth/
-    /// ScreenHeight/EnableGameApi/GameApiPort/GameApiKey) share the catalog
-    /// without being assignable to the ordinary edit handle type. Reflection
+    /// ScreenHeight/EnableGameApi/GameApiPort/GameApiKey/LibraryUrl) share the
+    /// catalog without being assignable to the ordinary edit handle type. Reflection
     /// stays inside tests. Expected boundaries, labels and format strings are
     /// independently specified literals, not derived from the implementation.
     /// </summary>
@@ -65,9 +65,9 @@ namespace DTXMania.Test.Config
         // ── Catalog shape ────────────────────────────────────────────────
 
         [Fact]
-        public void All_ShouldHaveExactly31DescriptorsWithUniqueKeys()
+        public void All_ShouldHaveExactly32DescriptorsWithUniqueKeys()
         {
-            Assert.Equal(31, ConfigSettings.All.Count);
+            Assert.Equal(32, ConfigSettings.All.Count);
             Assert.Equal(
                 ConfigSettings.All.Count,
                 ConfigSettings.All.Select(setting => setting.Key).Distinct(StringComparer.Ordinal).Count());
@@ -96,8 +96,8 @@ namespace DTXMania.Test.Config
                 .Select(property => property.Name)
                 .ToArray();
 
-            // Exactly the 31 live scalars — nothing missing, nothing extra.
-            Assert.Equal(31, scalarProperties.Length);
+            // Exactly the 32 live scalars — nothing missing, nothing extra.
+            Assert.Equal(32, scalarProperties.Length);
             foreach (var name in scalarProperties)
             {
                 Assert.Single(ConfigSettings.All, setting => setting.Key == name);
@@ -176,6 +176,7 @@ namespace DTXMania.Test.Config
         [InlineData("EnableGameApi")]
         [InlineData("GameApiPort")]
         [InlineData("GameApiKey")]
+        [InlineData("LibraryUrl")]
         public void PersistenceOnlyDescriptors_ShouldBeInCatalogButNotOrdinaryEditHandles(string key)
         {
             var setting = Descriptor(key);
@@ -195,6 +196,7 @@ namespace DTXMania.Test.Config
         [InlineData("EnableGameApi")]
         [InlineData("GameApiPort")]
         [InlineData("GameApiKey")]
+        [InlineData("LibraryUrl")]
         public void PersistenceOnlyDescriptors_ShouldHaveNoPublicHandle(string key)
         {
             Assert.Null(typeof(ConfigSettings).GetProperty(key, BindingFlags.Public | BindingFlags.Static));
@@ -382,6 +384,12 @@ namespace DTXMania.Test.Config
         }
 
         [Fact]
+        public void LibraryUrl_DefaultValue_ShouldBeTheDefaultToken()
+        {
+            Assert.Equal("Default", new ConfigData().LibraryUrl);
+        }
+
+        [Fact]
         public void FlushPendingSave_WithNullStringProperty_ShouldPersistEmptyString()
         {
             var manager = CreateManager();
@@ -449,6 +457,7 @@ namespace DTXMania.Test.Config
                 ["EnableGameApi"] = true,
                 ["GameApiPort"] = 9090,
                 ["GameApiKey"] = "probe-api-key",
+                ["LibraryUrl"] = "probe-library-url",
                 // SkinPath/SystemSkinRoot probes are absolute paths resolved in
                 // the test body (they must exist on disk and survive lifecycle
                 // normalization verbatim).

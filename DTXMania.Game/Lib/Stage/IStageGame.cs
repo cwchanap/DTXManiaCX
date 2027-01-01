@@ -122,6 +122,14 @@ namespace DTXMania.Game.Lib.Stage
         DTXMania.Game.Lib.Song.SongAuthorStore? SongAuthorStore => null;
 
         /// <summary>
+        /// The game-owned connection to the online song library (DTXCX-85). Null by default,
+        /// so existing implementations and test stubs stay valid; the concrete
+        /// <see cref="Game"/> (<c>BaseGame</c>) overrides it with the one instance constructed
+        /// in <c>CreateLoadContentServices</c>. Its <c>Current</c> list is the tab's presence.
+        /// </summary>
+        DTXMania.Game.Lib.Song.Online.OnlineLibrary? OnlineLibrary => null;
+
+        /// <summary>
         /// Requests a screenshot capture to occur on the next Draw() call, returning the
         /// PNG bytes when fulfilled. Default implementation returns a synchronously
         /// completed null task so headless/test implementations remain valid without

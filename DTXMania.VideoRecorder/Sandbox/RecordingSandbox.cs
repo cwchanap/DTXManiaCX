@@ -19,7 +19,9 @@ internal sealed class RecordingSandbox
             ["NoFail"] = "True",
             ["ScreenWidth"] = "1280",
             ["ScreenHeight"] = "720",
-            ["FullScreen"] = "False"
+            ["FullScreen"] = "False",
+            // DTXCX-85: recordings make no online library requests.
+            ["LibraryUrl"] = ""
         };
 
     private RecordingSandbox(
