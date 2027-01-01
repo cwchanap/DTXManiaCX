@@ -3,6 +3,7 @@ using DTXMania.Game.Lib.Song.Components;
 using DTXMania.Game.Lib.Song.Entities;
 using System.Collections.Generic;
 using Xunit;
+using SongEntity = DTXMania.Game.Lib.Song.Entities.Song;
 
 namespace DTXMania.Test.Song;
 
@@ -51,9 +52,19 @@ public sealed class SongBarRendererSpeedLogicTests
     }
 
     [Fact]
-    public void SongListDisplay_DifficultyNavigationRemainsMetadataBased()
+    public void SongListDisplay_DifficultyNavigationCountsTheCharts()
     {
-        var node = new SongListNode { Type = NodeType.Score };
+        var charts = new[]
+        {
+            new SongChart { FilePath = "/a.dtx", HasDrumChart = true, DrumLevel = 30 },
+            new SongChart { FilePath = "/b.dtx", HasDrumChart = true, DrumLevel = 80 }
+        };
+        var node = new SongListNode
+        {
+            Type = NodeType.Score,
+            DatabaseSong = new SongEntity { Charts = charts.ToList() },
+            ExistingCharts = charts
+        };
         node.Scores[0] = new SongScore { DifficultyLevel = 30 };
         node.Scores[2] = new SongScore { DifficultyLevel = 80 };
         var display = new SongListDisplay
@@ -65,6 +76,6 @@ public sealed class SongBarRendererSpeedLogicTests
 
         display.CycleDifficulty();
 
-        Assert.Equal(2, display.CurrentDifficulty);
+        Assert.Equal(1, display.CurrentDifficulty);
     }
 }

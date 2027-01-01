@@ -1241,35 +1241,40 @@ namespace DTXMania.Game.Lib.Song.Components
                 playSpeedPercent);
         }
 
+        /// <summary>
+        /// The grid cell (row, instrument column) of the chart the difficulty cursor selects,
+        /// or null when no chart does. Used by the NX selection frame.
+        /// </summary>
+        internal (int Row, int Column)? SelectedDifficultyCell()
+        {
+            var currentChart = _currentSong?.GetCurrentDifficultyChart(_currentDifficulty);
+            if (currentChart == null)
+                return null;
+
+            // Prefer the active instrument entry (matching IsChartSelected) when the
+            // resolved chart appears in multiple columns.
+            var availableCharts = GetAvailableChartsWithLevels();
+            var currentChartInfo = availableCharts.FirstOrDefault(IsChartSelected)
+                ?? availableCharts.FirstOrDefault(chart => ReferenceEquals(chart.Chart, currentChart));
+            if (currentChartInfo == null)
+                return null;
+
+            int selectedColumn = currentChartInfo.InstrumentColumn;
+            int selectedRow = Math.Clamp(currentChartInfo.Chart.DifficultyLevel - 1, 0, 4);
+            return (selectedRow, selectedColumn);
+        }
+
         private void DrawDifficultyFrame(SpriteBatch spriteBatch)
         {
             // Only draw frame if texture is available
             if (_difficultyFrameTexture == null)
                 return;
 
-            // Get the current selected chart and find its grid position
-            var currentChart = _currentSong.GetCurrentDifficultyChart(_currentDifficulty);
-            if (currentChart == null)
+            if (SelectedDifficultyCell() is not { } cell)
                 return;
-
-            // Find the chart info for the current chart, preferring the active
-            // instrument entry (matching IsChartSelected) when the resolved
-            // chart appears in multiple columns and a non-drum column was
-            // discovered first via another chart.
-            var availableCharts = GetAvailableChartsWithLevels();
-            var currentChartInfo = availableCharts.FirstOrDefault(IsChartSelected)
-                ?? availableCharts.FirstOrDefault(chart => ReferenceEquals(chart.Chart, currentChart));
-
-            if (currentChartInfo == null)
-                return;
-
-            // Calculate the grid position based on the SET.def chart level
-            int selectedColumn = currentChartInfo.InstrumentColumn; // Use the chart's instrument column
-            int selectedRow = currentChartInfo.Chart.DifficultyLevel - 1; // L1 → row 0, L2 → row 1, L3 → row 2, L5 → row 4, etc.
-            selectedRow = Math.Clamp(selectedRow, 0, 4); // Clamp to valid grid range
 
             // Frame must align with the panel cell background, not content (which is +20px offset)
-            var selectedCellPosition = SongSelectionUILayout.DifficultyGrid.GetCellPosition(selectedRow, selectedColumn);
+            var selectedCellPosition = SongSelectionUILayout.DifficultyGrid.GetCellPosition(cell.Row, cell.Column);
 
             // Draw the frame texture aligned exactly with the selected cell
             _difficultyFrameTexture.Draw(spriteBatch, selectedCellPosition);

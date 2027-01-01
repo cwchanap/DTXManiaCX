@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using DTXMania.Game.Lib.Song;
+using DTXMania.Game.Lib.Song.Online;
 using DTXMania.Game.Lib.Stage.SongSelection;
 using Xunit;
 using static DTXMania.Test.TestData.ReflectionHelpers;
@@ -218,4 +219,69 @@ public sealed class SongSelectionCursorRuleTests
 
         Assert.Equal("song:3", Select(oldLists, newLists, "song:2"));
     }
+
+    // ---------- latest songs rows ----------
+
+    [Fact]
+    public void OnlineRow_ShouldCarryItsListSongIdentityWhileDeletingStaysWithTheLocalSong()
+    {
+        var local = Song("Local", 42);
+        var first = Online("approvedtx-1");
+        var second = Online("approvedtx-2");
+        var downloaded = new SongListNode
+        {
+            Type = NodeType.Score,
+            Title = "Local",
+            DatabaseSongId = local.DatabaseSongId,
+            DatabaseSong = local.DatabaseSong,
+            DatabaseChart = local.DatabaseChart,
+            OnlineSong = first
+        };
+        var secondRow = new SongListNode
+        {
+            Type = NodeType.Score,
+            Title = "Local",
+            DatabaseSongId = local.DatabaseSongId,
+            DatabaseSong = local.DatabaseSong,
+            DatabaseChart = local.DatabaseChart,
+            OnlineSong = second
+        };
+
+        Assert.Equal("online:approvedtx-1", SongSelectionCursorRule.StableIdentity(downloaded));
+        Assert.NotEqual(
+            SongSelectionCursorRule.StableIdentity(downloaded),
+            SongSelectionCursorRule.StableIdentity(secondRow));
+        Assert.Equal("song:42", SongSelectionCursorRule.LocalSongIdentity(downloaded));
+        Assert.Equal("song:42", SongSelectionCursorRule.LocalSongIdentity(secondRow));
+        Assert.Equal("song:42", SongSelectionCursorRule.StableIdentity(local));
+        Assert.Equal("song:42", SongSelectionCursorRule.LocalSongIdentity(local));
+    }
+
+    [Fact]
+    public void ADownloadedListSongThatTurnsNotDownloaded_ShouldStaySelected()
+    {
+        var local = Song("Local", 42);
+        var online = Online("approvedtx-1");
+        var downloaded = new SongListNode
+        {
+            Type = NodeType.Score,
+            Title = "Local",
+            DatabaseSongId = local.DatabaseSongId,
+            DatabaseSong = local.DatabaseSong,
+            DatabaseChart = local.DatabaseChart,
+            OnlineSong = online
+        };
+        var notDownloaded = new SongListNode { Type = NodeType.Score, Title = "List Title", OnlineSong = online };
+        var oldLists = new[] { Flat(downloaded) };
+        var newLists = new[] { Flat(notDownloaded) };
+
+        Assert.Equal(
+            "online:approvedtx-1",
+            Select(oldLists, newLists, SongSelectionCursorRule.StableIdentity(downloaded)));
+        Assert.Null(SongSelectionCursorRule.LocalSongIdentity(notDownloaded));
+    }
+
+    private static OnlineSong Online(string id) => new(
+        id, "Title", "Artist", "approvedtx", new DateOnly(2026, 12, 16), 150, 200, 0, false, false,
+        new[] { new OnlineChart("MASTER", 735, 2000) });
 }

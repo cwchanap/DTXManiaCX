@@ -6,6 +6,7 @@ using System.Linq;
 using System.Threading;
 using DTXMania.Game.Lib.Config;
 using DTXMania.Game.Lib.Song.Entities;
+using DTXMania.Game.Lib.Song.Online;
 
 // Type aliases for EF Core entities
 using SongScore = DTXMania.Game.Lib.Song.Entities.SongScore;
@@ -187,6 +188,11 @@ namespace DTXMania.Game.Lib.Song
         /// Set on a level folder's entry for a song: the library's node it stands for.
         /// </summary>
         internal SongViewSource? ViewSource { get; set; }
+
+        /// <summary>
+        /// Set on a row of the Latest songs tab: the list song it shows (DTXCX-85).
+        /// </summary>
+        public OnlineSong? OnlineSong { get; set; }
 
         #endregion
 

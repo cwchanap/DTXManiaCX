@@ -1,8 +1,12 @@
 using System;
+using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
+using System.Text.Json;
 using DTXMania.Game.Lib.Song;
+using DTXMania.Game.Lib.Song.Entities;
 using Xunit;
+using SongEntity = DTXMania.Game.Lib.Song.Entities.Song;
 
 namespace DTXMania.Test.Song;
 
@@ -143,5 +147,122 @@ public sealed class SongAuthorStoreTests : IDisposable
         Assert.True(store.CanSave);
         Assert.Equal("First", store.Current.OfFolder(_directory));
         Assert.Equal(saved, File.ReadAllText(FilePath));
+    }
+
+    [Fact]
+    public void OldFileWithoutOnline_ShouldBeRead()
+    {
+        Directory.CreateDirectory(_directory);
+        var chart = ChartPath("song.dtx");
+        File.WriteAllText(FilePath, JsonSerializer.Serialize(new Dictionary<string, object>
+        {
+            ["songs"] = new Dictionary<string, string> { [chart] = "Own" },
+            ["folders"] = new Dictionary<string, string> { [_directory] = "Folder" }
+        }));
+
+        var store = SongAuthorStore.Load(FilePath);
+
+        Assert.True(store.CanSave);
+        Assert.Equal("Own", store.Current.Songs[chart]);
+        Assert.Equal("Folder", store.Current.OfFolder(_directory));
+        Assert.Empty(store.Current.Online);
+    }
+
+    [Fact]
+    public void OnlineMap_ShouldBeReplacedOnlyWhenItDiffers()
+    {
+        Directory.CreateDirectory(_directory);
+        var chart = ChartPath("song.dtx");
+        var map = new Dictionary<string, string> { [chart] = "List" };
+        var text = JsonSerializer.Serialize(new Dictionary<string, object>
+        {
+            ["songs"] = new Dictionary<string, string>(),
+            ["folders"] = new Dictionary<string, string>(),
+            ["online"] = map
+        }) + "\n";
+        File.WriteAllText(FilePath, text);
+        var store = SongAuthorStore.Load(FilePath);
+
+        Assert.True(store.TryReplaceOnlineAuthors(new Dictionary<string, string>(map)));
+        Assert.Equal(text, File.ReadAllText(FilePath));
+
+        Assert.True(store.TryReplaceOnlineAuthors(new Dictionary<string, string>
+        {
+            [chart] = "Changed"
+        }));
+        Assert.NotEqual(text, File.ReadAllText(FilePath));
+        Assert.Equal("Changed", store.Current.Online[chart]);
+        Assert.Equal("Changed", SongAuthorStore.Load(FilePath).Current.Online[chart]);
+    }
+
+    [Fact]
+    public void OnlineMap_ShouldBeReplacedAsAWhole()
+    {
+        var first = ChartPath("first.dtx");
+        var second = ChartPath("second.dtx");
+        var store = SongAuthorStore.Load(FilePath);
+
+        Assert.True(store.TryReplaceOnlineAuthors(new Dictionary<string, string> { [first] = "First" }));
+        Assert.True(store.TryReplaceOnlineAuthors(new Dictionary<string, string> { [second] = "Second" }));
+
+        var reloaded = SongAuthorStore.Load(FilePath).Current;
+        Assert.False(reloaded.Online.ContainsKey(first));
+        Assert.Equal("Second", reloaded.Online[second]);
+    }
+
+    [Fact]
+    public void OnlineMap_ShouldStayWhenThereIsNoList()
+    {
+        var chart = ChartPath("song.dtx");
+        var store = SongAuthorStore.Load(FilePath);
+        Assert.True(store.TryReplaceOnlineAuthors(new Dictionary<string, string> { [chart] = "List" }));
+        var saved = File.ReadAllText(FilePath);
+
+        Assert.True(store.TryReplaceOnlineAuthors(null));
+
+        Assert.Equal(saved, File.ReadAllText(FilePath));
+        Assert.Equal("List", store.Current.Online[chart]);
+    }
+
+    [Fact]
+    public void UnreadableFile_ShouldStayAndNotUseTheListAuthors()
+    {
+        Directory.CreateDirectory(_directory);
+        const string text = "not json";
+        File.WriteAllText(FilePath, text);
+        var store = SongAuthorStore.Load(FilePath);
+        var chart = ChartPath("song.dtx");
+
+        Assert.False(store.TryReplaceOnlineAuthors(new Dictionary<string, string> { [chart] = "List" }));
+
+        Assert.False(store.CanSave);
+        Assert.Equal(text, File.ReadAllText(FilePath));
+        Assert.Empty(store.Current.Online);
+        Assert.Equal("", store.Current.Of(SongWithChart(chart)));
+    }
+
+    [Fact]
+    public void SavingAPlayerSetting_ShouldKeepTheOnlineMap()
+    {
+        var chart = ChartPath("song.dtx");
+        var store = SongAuthorStore.Load(FilePath);
+        Assert.True(store.TryReplaceOnlineAuthors(new Dictionary<string, string> { [chart] = "List" }));
+
+        Assert.True(store.TrySave(store.Current.WithFolder(_directory, "Folder")));
+
+        var reloaded = SongAuthorStore.Load(FilePath).Current;
+        Assert.Equal("Folder", reloaded.OfFolder(_directory));
+        Assert.Equal("List", reloaded.Online[chart]);
+    }
+
+    private string ChartPath(string fileName) =>
+        SongPathIdentity.Normalize(Path.Combine(_directory, fileName));
+
+    private static SongListNode SongWithChart(string chartPath)
+    {
+        var song = new SongEntity { Title = "Song" };
+        var chart = new SongChart { FilePath = chartPath, Song = song };
+        song.Charts.Add(chart);
+        return new SongListNode { Type = NodeType.Score, DatabaseSong = song };
     }
 }

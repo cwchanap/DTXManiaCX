@@ -168,7 +168,20 @@ namespace DTXMania.Test.Stage
                     });
 
                 var nodeEntity = new DTXMania.Game.Lib.Song.Entities.Song { Id = songId, Title = "Song", IsBookmarked = false };
-                var node = new SongListNode { Type = NodeType.Score, Title = "Song", DatabaseSong = nodeEntity };
+                var nodeCharts = new[]
+                {
+                    new SongChart { FilePath = basicPath, HasDrumChart = true, DrumLevel = 30 },
+                    new SongChart { FilePath = advancedPath, HasDrumChart = true, DrumLevel = 55 }
+                };
+                nodeEntity.Charts = nodeCharts;
+                var node = new SongListNode
+                {
+                    Type = NodeType.Score,
+                    Title = "Song",
+                    DatabaseSong = nodeEntity,
+                    DatabaseChart = nodeCharts[0],
+                    ExistingCharts = nodeCharts
+                };
                 // Mirror the published difficulty-slot layout (slot 0 = BASIC, slot 1 =
                 // ADVANCED) so the non-default difficulty below is genuinely selectable.
                 node.Scores[0] = new SongScore { Instrument = EInstrumentPart.DRUMS, DifficultyLevel = 30 };

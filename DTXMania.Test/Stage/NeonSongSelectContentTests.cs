@@ -8,6 +8,7 @@ using DTXMania.Game.Lib.Resources;
 using DTXMania.Game.Lib.Song;
 using DTXMania.Game.Lib.Song.Components;
 using DTXMania.Game.Lib.Song.Entities;
+using DTXMania.Game.Lib.Song.Online;
 using DTXMania.Game.Lib.Stage.SongSelection;
 using DTXMania.Test.TestData;
 using Xunit;
@@ -125,6 +126,42 @@ namespace DTXMania.Test.Stage
             Assert.Equal(5, content.Cards.Count);
             Assert.Equal(0, content.SelectedCard);
             Assert.Equal("guitar1.dtx", node.GetCurrentDifficultyChart(0)!.FilePath);
+        }
+
+        [Fact]
+        public void Create_OnlineRowWithTwoChartsOfTheSameLevel_ShouldShowTwoCardsInTwoColoursAndFollowEachStep()
+        {
+            var firstLanes = new[] { 1, 2, 3, 4, 5, 6, 7, 8, 9, 10 };
+            var secondLanes = new[] { 10, 9, 8, 7, 6, 5, 4, 3, 2, 1 };
+            var online = new OnlineSong(
+                "approvedtx-1", "Orbit Lines", "苍井ミラ", "approvedtx",
+                new DateOnly(2026, 12, 16), 150, 200, 0, false, false,
+                new[]
+                {
+                    new OnlineChart("First", 735, 100, firstLanes),
+                    new OnlineChart("Second", 735, 200, secondLanes)
+                });
+            var matching = LatestSongsBuilder.Match(
+                new OnlineSongList(new[] { online }), Array.Empty<SongListNode>());
+            var row = Assert.Single(LatestSongsBuilder.BuildRows(matching));
+            var display = new SongListDisplay { CurrentList = new List<SongListNode> { row } };
+
+            var contents = new List<NeonSongSelectContent>();
+            for (int press = 0; press < 3; press++)
+            {
+                contents.Add(NeonSongSelectContent.Create(row, display.CurrentDifficulty, 100));
+                display.CycleDifficulty();
+            }
+
+            Assert.All(contents, content =>
+            {
+                Assert.Equal(new[] { "First", "Second" }, content.Cards.Select(card => card.Name));
+                Assert.Equal(new[] { 0, 1 }, content.Cards.Select(card => card.Tier));
+            });
+            Assert.Equal(new[] { 0, 1, 0 }, contents.Select(content => content.SelectedCard));
+            Assert.Equal(firstLanes, contents[0].LaneCounts);
+            Assert.Equal(secondLanes, contents[1].LaneCounts);
+            Assert.Equal(firstLanes, contents[2].LaneCounts);
         }
 
         [Fact]

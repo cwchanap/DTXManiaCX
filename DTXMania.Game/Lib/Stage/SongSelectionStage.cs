@@ -4238,7 +4238,7 @@ namespace DTXMania.Game.Lib.Stage
         private void StartDelete(SongListNode song, SongDeletionPlan plan)
         {
             ClearPreparedPreviewState();
-            _deletingSongIdentity = SongSelectionCursorRule.StableIdentity(song);
+            _deletingSongIdentity = SongSelectionCursorRule.LocalSongIdentity(song);
             _deletingSongId = song.DatabaseSongId ?? song.DatabaseSong?.Id;
             _deleteStartedHierarchyVersion = Library.CurrentHierarchyVersion;
             _runningDelete = Task.Run(() => _deleteSongAsync == null
@@ -4355,7 +4355,7 @@ namespace DTXMania.Game.Lib.Stage
 
             var selected = _selectedSong ?? _songListDisplay?.SelectedSong;
             if (selected?.Type == NodeType.Score
-                && StringComparer.Ordinal.Equals(GetStableSelectionIdentity(selected), songIdentity))
+                && StringComparer.Ordinal.Equals(SongSelectionCursorRule.LocalSongIdentity(selected), songIdentity))
             {
                 LoadPreviewSound(selected);
             }
@@ -4408,7 +4408,7 @@ namespace DTXMania.Game.Lib.Stage
             if (row == null || row.Type != NodeType.Score)
                 return false;
 
-            var identity = SongSelectionCursorRule.StableIdentity(row);
+            var identity = SongSelectionCursorRule.LocalSongIdentity(row);
             if (identity == null)
                 return false;
 
