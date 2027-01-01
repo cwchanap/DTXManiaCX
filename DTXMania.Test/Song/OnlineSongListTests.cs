@@ -71,6 +71,20 @@ public sealed class OnlineSongListTests
     }
 
     [Fact]
+    public void TryParse_WithIdEndingInNewline_ShouldLeaveThatSongOut()
+    {
+        var json = $$"""
+        {"songs": [
+          {{SongJson("good")}},
+          {{SongJson("song\\n")}}
+        ]}
+        """;
+
+        Assert.True(OnlineSongList.TryParse(json, out var list));
+        Assert.Equal(new[] { "good" }, list!.Songs.Select(song => song.Id).ToArray());
+    }
+
+    [Fact]
     public void TryParse_WithoutUsableIdOrCharts_ShouldLeaveThatSongOut()
     {
         var json = $$"""

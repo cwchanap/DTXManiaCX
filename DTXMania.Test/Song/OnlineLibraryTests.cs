@@ -53,7 +53,8 @@ public sealed class OnlineLibraryTests : IDisposable
         Func<string?>? address = null,
         TimeSpan? timeout = null,
         ILogger<OnlineLibrary>? logger = null,
-        string? previewFolder = null)
+        string? previewFolder = null,
+        Action? onSkippedBeforeCleanup = null)
     {
         handler ??= new FakeHttpHandler();
         var folder = previewFolder ?? Path.Combine(_root, Guid.NewGuid().ToString("N"), "LibraryPreviews");
@@ -62,7 +63,8 @@ public sealed class OnlineLibraryTests : IDisposable
             client,
             address ?? (() => BaseAddress),
             folder,
-            logger);
+            logger,
+            onSkippedBeforeCleanup);
         _disposables.Add(library);
         return (library, handler, folder);
     }
@@ -735,6 +737,127 @@ public sealed class OnlineLibraryTests : IDisposable
         await library.StartupCleanup.WaitAsync(TimeSpan.FromSeconds(2));
 
         Assert.Empty(Directory.GetFileSystemEntries(folder));
+    }
+
+    [Fact]
+    public async Task FetchFile_ForOldListAfterNewListBecameCurrent_ShouldStayWithTheOldList()
+    {
+        var (library, handler, _) = CreateLibrary();
+        var oldStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var releaseOld = new TaskCompletionSource<HttpResponseMessage>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var listCalls = 0;
+        var imageCalls = 0;
+        handler.Respond = async (request, _, _) =>
+        {
+            if (IsListRequest(request))
+            {
+                var call = System.Threading.Interlocked.Increment(ref listCalls);
+                return call == 1
+                    ? JsonResponse(ListJson(SongJson("same-id")), etag: "\"v1\"")
+                    : JsonResponse(ListJson(SongJson("same-id")), etag: "\"v2\"");
+            }
+
+            if (System.Threading.Interlocked.Increment(ref imageCalls) == 1)
+            {
+                oldStarted.TrySetResult();
+                return await releaseOld.Task;
+            }
+            return BytesResponse(Encoding.UTF8.GetBytes("new"), "image/png");
+        };
+
+        await library.RequestListAsync();
+        var oldSong = library.Current!.Songs[0];
+        await library.RequestListAsync();
+        var newSong = library.Current!.Songs[0];
+        Assert.NotSame(oldSong, newSong);
+
+        var oldFetch = library.FetchFileAsync(oldSong, OnlineFileKind.Image, () => true);
+        await oldStarted.Task.WaitAsync(TimeSpan.FromSeconds(2));
+        var newFetch = library.FetchFileAsync(newSong, OnlineFileKind.Image, () => true);
+        await WaitUntilAsync(
+            () => handler.Requests.Count(request => request.Url.EndsWith("/image", StringComparison.Ordinal)) == 2,
+            timeoutMs: 500);
+        var newPath = await newFetch.WaitAsync(TimeSpan.FromSeconds(2));
+        Assert.NotNull(newPath);
+        Assert.StartsWith("2-", Path.GetFileName(newPath!));
+        Assert.Equal("new", File.ReadAllText(newPath!));
+
+        releaseOld.SetResult(BytesResponse(Encoding.UTF8.GetBytes("old"), "image/png"));
+        var oldPath = await oldFetch.WaitAsync(TimeSpan.FromSeconds(2));
+        Assert.NotNull(oldPath);
+        Assert.StartsWith("1-", Path.GetFileName(oldPath!));
+        Assert.Equal("old", File.ReadAllText(oldPath!));
+        Assert.NotEqual(newPath, oldPath);
+        Assert.Equal("new", File.ReadAllText(newPath!));
+
+        var currentPath = await library.FetchFileAsync(newSong, OnlineFileKind.Image, () => true);
+        Assert.Equal(newPath, currentPath);
+        Assert.Equal(2, handler.Requests.Count(request => request.Url.EndsWith("/image", StringComparison.Ordinal)));
+    }
+
+    [Fact]
+    public async Task FetchFile_SkippedOperation_ShouldNotDeleteReplacementTemporaryFile()
+    {
+        var skippedEntered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var releaseSkipped = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var (library, handler, folder) = CreateLibrary(onSkippedBeforeCleanup: () =>
+        {
+            skippedEntered.TrySetResult();
+            releaseSkipped.Task.GetAwaiter().GetResult();
+        });
+        var songs = Enumerable.Range(0, 4).Select(index => $"blocker-{index}").Append("shared").ToArray();
+        var blockersStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var releaseBlockers = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var blockerRequests = 0;
+        var replacementFirstRead = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var releaseReplacementBody = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var first = new byte[] { 1, 2 };
+        var second = new byte[] { 3, 4 };
+        handler.Respond = async (request, _, _) =>
+        {
+            if (IsListRequest(request))
+                return JsonResponse(ListJson(songs.Select(id => SongJson(id)).ToArray()));
+            if (request.RequestUri!.AbsolutePath.Contains("blocker-", StringComparison.Ordinal))
+            {
+                if (System.Threading.Interlocked.Increment(ref blockerRequests) == 4)
+                    blockersStarted.TrySetResult();
+                await releaseBlockers.Task.WaitAsync(TimeSpan.FromSeconds(5));
+                return BytesResponse(new byte[] { 9 }, "image/png");
+            }
+            var content = new StreamContent(new GatedStream(first, second, replacementFirstRead, releaseReplacementBody));
+            content.Headers.ContentType = new MediaTypeHeaderValue("image/png");
+            return new HttpResponseMessage(HttpStatusCode.OK) { Content = content };
+        };
+        await library.RequestListAsync();
+        var list = library.Current!.Songs;
+        var shared = list.Single(song => song.Id == "shared");
+
+        var blockerFetches = list.Where(song => song.Id.StartsWith("blocker-", StringComparison.Ordinal))
+            .Select(song => library.FetchFileAsync(song, OnlineFileKind.Image, () => true))
+            .ToArray();
+        await blockersStarted.Task.WaitAsync(TimeSpan.FromSeconds(2));
+
+        var oldWanted = true;
+        var oldFetch = library.FetchFileAsync(shared, OnlineFileKind.Image, () => oldWanted);
+        await Task.Delay(50);
+        oldWanted = false;
+        releaseBlockers.SetResult();
+        await Task.WhenAll(blockerFetches).WaitAsync(TimeSpan.FromSeconds(2));
+        await skippedEntered.Task.WaitAsync(TimeSpan.FromSeconds(2));
+
+        var replacementFetch = library.FetchFileAsync(shared, OnlineFileKind.Image, () => true);
+        await replacementFirstRead.Task.WaitAsync(TimeSpan.FromSeconds(2));
+        Assert.NotEmpty(Directory.GetFiles(folder, "*.tmp"));
+
+        releaseSkipped.SetResult();
+        Assert.Null(await oldFetch.WaitAsync(TimeSpan.FromSeconds(2)));
+        releaseReplacementBody.SetResult();
+        var path = await replacementFetch.WaitAsync(TimeSpan.FromSeconds(2));
+
+        Assert.NotNull(path);
+        Assert.True(File.Exists(path));
+        Assert.Equal(first.Concat(second).ToArray(), File.ReadAllBytes(path!));
+        Assert.Empty(Directory.GetFiles(folder, "*.tmp"));
     }
 
     [Fact]

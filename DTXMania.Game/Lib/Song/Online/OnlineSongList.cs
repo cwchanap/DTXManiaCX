@@ -14,7 +14,7 @@ namespace DTXMania.Game.Lib.Song.Online;
 public sealed class OnlineSongList
 {
     private static readonly Regex IdPattern =
-        new("^[a-z0-9-]+$", RegexOptions.Compiled | RegexOptions.CultureInvariant);
+        new(@"\A[a-z0-9-]+\z", RegexOptions.Compiled | RegexOptions.CultureInvariant);
 
     public OnlineSongList(IEnumerable<OnlineSong> songs)
     {
