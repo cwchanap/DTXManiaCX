@@ -2241,6 +2241,8 @@ public sealed class SongSelectionStageDeleteTests : IDisposable
         screen.Tap(Keys.Delete);
 
         Assert.Null(screen.DeletePrompt);
+        screen.WaitFor(() => screen.ErrorBox != null);
+        Assert.Equal(SongDeletePrompt.RescanRequiredText, screen.ErrorBox!.Message);
         Assert.True(File.Exists(chart));
     }
 

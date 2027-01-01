@@ -80,9 +80,17 @@ namespace DTXMania.Game.Lib.Song
         /// path), reached through a linked folder below its root, or its
         /// folder's real location cannot be read.
         /// </summary>
-        public SongDeletionPlan? CreatePlan(SongListNode song)
+        public SongDeletionPlan? CreatePlan(SongListNode song) =>
+            CreatePlan(song, out _);
+
+        /// <summary>
+        /// <see cref="CreatePlan(SongListNode)"/>, plus whether the missing plan
+        /// means the row no longer matches its scan and needs a rescan.
+        /// </summary>
+        internal SongDeletionPlan? CreatePlan(SongListNode song, out bool rescanNeeded)
         {
             ArgumentNullException.ThrowIfNull(song);
+            rescanNeeded = false;
 
             var chartRecords = SongAuthors.ChartEntitiesOf(song);
             if (chartRecords.Count == 0)
@@ -121,7 +129,10 @@ namespace DTXMania.Game.Lib.Song
             // still carry the scanned fingerprint before any deletion is
             // offered; otherwise only a rescan can say what this song is now.
             if (!PresentChartsMatchScannedFingerprints(chartRecords))
+            {
+                rescanNeeded = true;
                 return null;
+            }
 
             // The song's folder is the one with its chart files. A folder
             // above with a set.def owns it only when the file really names
