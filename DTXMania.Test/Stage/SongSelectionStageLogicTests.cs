@@ -1160,8 +1160,8 @@ namespace DTXMania.Test.Stage
         public void ExecuteInputCommand_MoveLeftOnSong_ShouldCycleBackwardDifficulty()
         {
             var stage = CreateStage();
-            var song = CreateScoreNode("Song", CreateScores(0, 2, 4));
-            song.Scores[2]!.PlayHistoryLines = ["1.26/6/13 Cleared (A: 85.00)"];
+            var song = CreateScoreNode("Song", CreateScores(0, 1, 2, 3, 4));
+            song.Scores[3]!.PlayHistoryLines = ["1.26/6/13 Cleared (A: 85.00)"];
             song.Scores[4]!.PlayHistoryLines = ["2.26/6/12 Cleared (S: 92.00)"];
             var display = new SongListDisplay
             {
@@ -1181,9 +1181,9 @@ namespace DTXMania.Test.Stage
 
             InvokePrivateMethod(stage, "ExecuteInputCommand", new InputCommand(InputCommandType.MoveLeft, 0.0));
 
-            Assert.Equal(2, GetPrivateField<int>(stage, "_currentDifficulty"));
-            Assert.Equal(2, display.CurrentDifficulty);
-            Assert.Equal(2, GetPrivateField<int>(statusPanel, "_currentDifficulty"));
+            Assert.Equal(3, GetPrivateField<int>(stage, "_currentDifficulty"));
+            Assert.Equal(3, display.CurrentDifficulty);
+            Assert.Equal(3, GetPrivateField<int>(statusPanel, "_currentDifficulty"));
             Assert.True(historyPanel.Visible);
             Assert.Equal(
                 new[] { "1.26/6/13 Cleared (A: 85.00)" },
@@ -1251,9 +1251,9 @@ namespace DTXMania.Test.Stage
 
             InvokePrivateMethod(stage, "ExecuteInputCommand", new InputCommand(InputCommandType.MoveRight, 0.0));
 
-            Assert.Equal(2, GetPrivateField<int>(stage, "_currentDifficulty"));
-            Assert.Equal(2, display.CurrentDifficulty);
-            Assert.Equal(2, GetPrivateField<int>(statusPanel, "_currentDifficulty"));
+            Assert.Equal(1, GetPrivateField<int>(stage, "_currentDifficulty"));
+            Assert.Equal(1, display.CurrentDifficulty);
+            Assert.Equal(1, GetPrivateField<int>(statusPanel, "_currentDifficulty"));
             cursorSound.Verify(x => x.Play(SongSelectionUILayout.Audio.NavigationSoundVolume), Times.Once);
         }
 
@@ -3328,9 +3328,9 @@ namespace DTXMania.Test.Stage
 
             InvokePrivateMethod(stage, "ExecuteInputCommand", new InputCommand(InputCommandType.MoveLeft, 0.0));
 
-            Assert.Equal(2, GetPrivateField<int>(stage, "_currentDifficulty"));
-            Assert.Equal(2, display.CurrentDifficulty);
-            Assert.Equal(2, GetPrivateField<int>(statusPanel, "_currentDifficulty"));
+            Assert.Equal(3, GetPrivateField<int>(stage, "_currentDifficulty"));
+            Assert.Equal(3, display.CurrentDifficulty);
+            Assert.Equal(3, GetPrivateField<int>(statusPanel, "_currentDifficulty"));
             cursorSound.Verify(x => x.Play(SongSelectionUILayout.Audio.NavigationSoundVolume), Times.Once);
         }
 
@@ -3353,14 +3353,14 @@ namespace DTXMania.Test.Stage
 
             InvokePrivateMethod(stage, "ExecuteInputCommand", new InputCommand(InputCommandType.MoveRight, 0.0));
 
-            Assert.Equal(2, GetPrivateField<int>(stage, "_currentDifficulty"));
-            Assert.Equal(2, display.CurrentDifficulty);
-            Assert.Equal(2, GetPrivateField<int>(statusPanel, "_currentDifficulty"));
+            Assert.Equal(1, GetPrivateField<int>(stage, "_currentDifficulty"));
+            Assert.Equal(1, display.CurrentDifficulty);
+            Assert.Equal(1, GetPrivateField<int>(statusPanel, "_currentDifficulty"));
             cursorSound.Verify(x => x.Play(SongSelectionUILayout.Audio.NavigationSoundVolume), Times.Once);
         }
 
         [Theory]
-        [InlineData(1.3, 2)] // two hits within 0.5 s
+        [InlineData(1.3, 1)] // two hits within 0.5 s
         [InlineData(1.6, 0)] // too far apart
         public void HandlePadLaneHit_HiHatTwice_StepsDifficulty(double secondHitTime, int expectedDifficulty)
         {
@@ -3815,8 +3815,8 @@ namespace DTXMania.Test.Stage
 
             InvokePrivateMethod(stage, "CycleDifficulty", 1);
 
-            Assert.Equal(2, GetPrivateField<int>(stage, "_currentDifficulty"));
-            Assert.Equal(2, display.CurrentDifficulty);
+            Assert.Equal(1, GetPrivateField<int>(stage, "_currentDifficulty"));
+            Assert.Equal(1, display.CurrentDifficulty);
             cursorSound.Verify(x => x.Play(SongSelectionUILayout.Audio.NavigationSoundVolume), Times.Once);
         }
 
@@ -3838,9 +3838,9 @@ namespace DTXMania.Test.Stage
 
             InvokePrivateMethod(stage, "CycleDifficulty", -1);
 
-            Assert.Equal(2, GetPrivateField<int>(stage, "_currentDifficulty"));
-            Assert.Equal(2, display.CurrentDifficulty);
-            Assert.Equal(2, GetPrivateField<int>(statusPanel, "_currentDifficulty"));
+            Assert.Equal(3, GetPrivateField<int>(stage, "_currentDifficulty"));
+            Assert.Equal(3, display.CurrentDifficulty);
+            Assert.Equal(3, GetPrivateField<int>(statusPanel, "_currentDifficulty"));
             cursorSound.Verify(x => x.Play(SongSelectionUILayout.Audio.NavigationSoundVolume), Times.Once);
         }
 

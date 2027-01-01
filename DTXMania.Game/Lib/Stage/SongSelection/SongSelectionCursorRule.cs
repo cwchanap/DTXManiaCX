@@ -89,8 +89,10 @@ namespace DTXMania.Game.Lib.Stage.SongSelection
         }
 
         /// <summary>
-        /// The stable identity of a row: the song's id, its first chart path, or a
-        /// folder's key — null for the Back and Random rows and for rows without one.
+        /// The stable identity of a row: on the Latest songs tab the list song's id, otherwise
+        /// the song's id or its first chart path, or a folder's key — null for the Back and
+        /// Random rows and for rows without one. Two list songs for one local song therefore
+        /// stay two rows.
         /// </summary>
         public static string? StableIdentity(SongListNode? node)
         {
@@ -104,6 +106,34 @@ namespace DTXMania.Game.Lib.Stage.SongSelection
             if (node?.Type != NodeType.Score)
                 return null;
 
+            if (node.OnlineSong is { } online)
+                return $"online:{online.Id}";
+
+            return LocalScoreIdentity(node);
+        }
+
+        /// <summary>
+        /// The identity of the local song a row stands for, ignoring the list song it shows:
+        /// the song's id or its first chart path, or a folder's key. Deleting goes by this so
+        /// every row of one local song (also a second Latest songs row) is blocked together.
+        /// </summary>
+        public static string? LocalSongIdentity(SongListNode? node)
+        {
+            if (node?.Type == NodeType.Box)
+            {
+                return SongBrowseState.GetFolderKey(node) is { } folderKey
+                    ? $"box:{folderKey}"
+                    : null;
+            }
+
+            if (node?.Type != NodeType.Score)
+                return null;
+
+            return LocalScoreIdentity(node);
+        }
+
+        private static string? LocalScoreIdentity(SongListNode node)
+        {
             int songId = node.DatabaseSongId ?? node.DatabaseSong?.Id ?? 0;
             if (songId > 0)
                 return $"song:{songId}";

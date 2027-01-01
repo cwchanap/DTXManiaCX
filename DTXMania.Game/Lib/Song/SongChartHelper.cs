@@ -120,22 +120,21 @@ namespace DTXMania.Game.Lib.Song
 
         /// <summary>
         /// The next difficulty slot of a song in the given direction (1 or -1), counted
-        /// from the chart it shows for the cursor and wrapping around. Null when the song
-        /// has fewer than two difficulties, so there is nothing to step to.
+        /// from the chart it shows for the cursor and wrapping around. Counts the charts
+        /// that fill the slots so a song without scores still steps (DTXCX-85). Null when
+        /// the song has fewer than two charts, so there is nothing to step to.
         /// </summary>
         internal static int? StepDifficulty(this SongListNode? node, int difficultyCursor, int direction)
         {
-            var scores = node?.Scores;
-            if (scores == null || scores.Count(score => score != null) < 2)
+            if (node == null)
                 return null;
 
-            int slot = Math.Clamp(node.ResolveEffectiveDifficultyIndex(difficultyCursor), 0, scores.Length - 1);
-            do
-            {
-                slot = (slot + direction + scores.Length) % scores.Length;
-            }
-            while (scores[slot] == null);
-            return slot;
+            var charts = SongGroupBuilder.SlotCharts(node);
+            if (charts.Count < 2)
+                return null;
+
+            int slot = Math.Clamp(node.ResolveEffectiveDifficultyIndex(difficultyCursor), 0, charts.Count - 1);
+            return (slot + direction + charts.Count) % charts.Count;
         }
 
         /// <summary>

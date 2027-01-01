@@ -9,6 +9,7 @@ using DTXMania.Game.Lib.Song.Entities;
 using System.Collections.Generic;
 using System.Linq;
 using SongScore = DTXMania.Game.Lib.Song.Entities.SongScore;
+using SongEntity = DTXMania.Game.Lib.Song.Entities.Song;
 using DTXMania.Test.TestData;
 
 namespace DTXMania.Test.UI
@@ -674,10 +675,17 @@ namespace DTXMania.Test.UI
         public void SongListDisplay_DifficultyChanged_ShouldFireOnCycle()
         {
             var display = new SongListDisplay();
+            var charts = new[]
+            {
+                new SongChart { FilePath = "/a.dtx", HasDrumChart = true, DrumLevel = 30 },
+                new SongChart { FilePath = "/b.dtx", HasDrumChart = true, DrumLevel = 60 }
+            };
             var song = new SongListNode
             {
                 Type = NodeType.Score,
                 Title = "Test",
+                DatabaseSong = new SongEntity { Title = "Test", Charts = charts.ToList() },
+                ExistingCharts = charts,
                 Scores = new SongScore[]
                 {
                     new SongScore { Instrument = EInstrumentPart.DRUMS },

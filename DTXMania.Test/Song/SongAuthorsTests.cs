@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using DTXMania.Game.Lib.Song;
@@ -151,6 +152,112 @@ public class SongAuthorsTests
 
         Assert.Equal("", SongAuthors.Empty.Of(empty));
         Assert.Empty(SongAuthors.Empty.WithSong(empty, "Own").Songs);
+    }
+
+    [Fact]
+    public void Of_ShouldFallBackToTheListAuthor()
+    {
+        var song = CreateSong("Pack/Sub/a.dtx");
+        var authors = SongAuthors.Empty.WithOnline(new Dictionary<string, string>
+        {
+            [At("Pack/Sub/a.dtx")] = "List"
+        });
+
+        Assert.Equal("List", authors.Of(song));
+    }
+
+    [Fact]
+    public void SongAndFolderSettings_ShouldWinOverTheListAuthor()
+    {
+        var song = CreateSong("Pack/Sub/a.dtx");
+        var authors = SongAuthors.Empty.WithOnline(new Dictionary<string, string>
+        {
+            [At("Pack/Sub/a.dtx")] = "List"
+        });
+
+        var withFolder = authors.WithFolder(At("Pack"), "Outer");
+        Assert.Equal("Outer", withFolder.Of(song));
+
+        var withOwn = withFolder.WithSong(song, "Own");
+        Assert.Equal("Own", withOwn.Of(song));
+    }
+
+    [Fact]
+    public void NoAuthor_ShouldBeatTheListOnASongAndInASubfolder()
+    {
+        var song = CreateSong("Pack/Demo/Song/a.dtx");
+        var authors = SongAuthors.Empty.WithOnline(new Dictionary<string, string>
+        {
+            [At("Pack/Demo/Song/a.dtx")] = "List"
+        });
+
+        Assert.Equal("", authors.WithSong(song, "").Of(song));
+
+        var withFolder = authors.WithFolder(At("Pack"), "Outer");
+        Assert.Equal("Outer", withFolder.Of(song));
+        var withNoAuthorFolder = withFolder.WithFolder(At("Pack/Demo"), "");
+        Assert.Equal("", withNoAuthorFolder.Of(song));
+    }
+
+    [Fact]
+    public void FolderWithNothingSetAbove_ShouldLeaveNothingBehind()
+    {
+        var song = CreateSong("Pack/Sub/a.dtx");
+        var authors = SongAuthors.Empty.WithOnline(new Dictionary<string, string>
+        {
+            [At("Pack/Sub/a.dtx")] = "List"
+        });
+
+        var changed = authors.WithFolder(At("Pack"), "");
+
+        Assert.Empty(changed.Folders);
+        Assert.Null(changed.OwnOfFolder(At("Pack")));
+        Assert.Equal("List", changed.Of(song));
+    }
+
+    [Fact]
+    public void FolderSetLater_ShouldWinAndRemovingItShouldBringTheListAuthorBack()
+    {
+        var song = CreateSong("Pack/Sub/a.dtx");
+        var authors = SongAuthors.Empty.WithOnline(new Dictionary<string, string>
+        {
+            [At("Pack/Sub/a.dtx")] = "List"
+        });
+
+        var withFolder = authors.WithFolder(At("Pack"), "Later");
+        Assert.Equal("Later", withFolder.Of(song));
+
+        var removed = withFolder.WithFolder(At("Pack"), "");
+        Assert.Empty(removed.Folders);
+        Assert.Equal("List", removed.Of(song));
+    }
+
+    [Fact]
+    public void PickingTheListAuthorOnASong_ShouldRemoveItsOwnSetting()
+    {
+        var song = CreateSong("Pack/a.dtx");
+        var authors = SongAuthors.Empty
+            .WithOnline(new Dictionary<string, string> { [At("Pack/a.dtx")] = "List" })
+            .WithSong(song, "Own");
+
+        var picked = authors.WithSong(song, "list");
+
+        Assert.Empty(picked.Songs);
+        Assert.Equal("List", picked.Of(song));
+    }
+
+    [Fact]
+    public void PlacingASetting_ShouldKeepTheListAuthors()
+    {
+        var song = CreateSong("Pack/a.dtx");
+        var authors = SongAuthors.Empty.WithOnline(new Dictionary<string, string>
+        {
+            [At("Pack/a.dtx")] = "List"
+        });
+
+        var changed = authors.WithSong(song, "Own").WithFolder(At("Pack"), "Folder");
+
+        Assert.Equal("List", changed.Online[At("Pack/a.dtx")]);
     }
 
     private static string At(string path) => SongPathIdentity.Normalize(Path.Combine(Root, path));

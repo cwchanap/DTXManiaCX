@@ -117,7 +117,7 @@ namespace DTXMania.Game.Lib.Song
 
             return ((IEnumerable<SongChart>?)song.ExistingCharts ?? song.DatabaseSong?.Charts ?? Enumerable.Empty<SongChart>())
                 .GetDifficultySlotCharts()
-                .Take(song.Scores.Length)
+                .Take(song.Scores?.Length ?? 5)
                 .ToList();
         }
 
@@ -234,7 +234,11 @@ namespace DTXMania.Game.Lib.Song
                 Children = songs.ToList()
             };
 
-        private static SongListNode CreateView(
+        /// <summary>
+        /// A view of a library node showing only <paramref name="slots"/> of its chart set.
+        /// Shared by the By level folders and the Latest songs tab's downloaded rows.
+        /// </summary>
+        internal static SongListNode CreateView(
             SongListNode song, IReadOnlyList<SongChart> charts, IReadOnlyList<int> slots)
         {
             var view = new SongListNode

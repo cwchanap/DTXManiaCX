@@ -51,7 +51,7 @@ namespace DTXMania.Game.Lib.Song
                     ?? throw new JsonException("The file holds no authors.");
                 return new SongAuthorStore(
                     path,
-                    new SongAuthors(file.Songs ?? new(), file.Folders ?? new()),
+                    new SongAuthors(file.Songs ?? new(), file.Folders ?? new(), file.Online ?? new()),
                     canSave: true,
                     logger);
             }
@@ -81,7 +81,8 @@ namespace DTXMania.Game.Lib.Song
             try
             {
                 Directory.CreateDirectory(Path.GetDirectoryName(_path)!);
-                var file = new AuthorsFile(Sorted(authors.Songs), Sorted(authors.Folders));
+                var file = new AuthorsFile(
+                    Sorted(authors.Songs), Sorted(authors.Folders), Sorted(authors.Online));
                 File.WriteAllText(temporaryPath, JsonSerializer.Serialize(file, JsonOptions));
                 File.Move(temporaryPath, _path, overwrite: true);
             }
@@ -95,6 +96,26 @@ namespace DTXMania.Game.Lib.Song
             return true;
         }
 
+        /// <summary>
+        /// Replaces the list's authors by chart file when <paramref name="online"/> is given and
+        /// differs from what is saved. Without a list (null) the file and the saved list's
+        /// authors stay as they are. Returns false only when a change was needed and could not
+        /// be written; the file and current authors then stay as they were.
+        /// </summary>
+        internal bool TryReplaceOnlineAuthors(IEnumerable<KeyValuePair<string, string>>? online)
+        {
+            if (online is null)
+                return true;
+            if (!CanSave)
+                return false;
+
+            var current = _current;
+            var updated = current.WithOnline(online);
+            if (updated.HasSameOnline(current))
+                return true;
+            return TrySave(updated);
+        }
+
         // Written in the order the entries are added in.
         private static Dictionary<string, string> Sorted(IReadOnlyDictionary<string, string> settings) =>
             new(settings.OrderBy(setting => setting.Key, StringComparer.Ordinal));
@@ -103,6 +124,7 @@ namespace DTXMania.Game.Lib.Song
         // in Japanese ハッピー and はっぴー would be one folder.
         private sealed record AuthorsFile(
             Dictionary<string, string>? Songs,
-            Dictionary<string, string>? Folders);
+            Dictionary<string, string>? Folders,
+            Dictionary<string, string>? Online);
     }
 }

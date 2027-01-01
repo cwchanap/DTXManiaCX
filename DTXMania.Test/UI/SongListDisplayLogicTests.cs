@@ -146,8 +146,14 @@ public class SongListDisplayLogicTests
     }
 
     [Fact]
-    public void CycleDifficulty_WhenCurrentSlotIsMissing_ShouldWrapToNextAvailableScore()
+    public void CycleDifficulty_WithMissingScoreSlots_ShouldStepThroughTheChartsAndWrap()
     {
+        var charts = new[]
+        {
+            new SongChart { FilePath = "/a.dtx", HasDrumChart = true, DrumLevel = 30 },
+            new SongChart { FilePath = "/b.dtx", HasDrumChart = true, DrumLevel = 60 }
+        };
+        var song = new SongEntity { Title = "Song", Charts = charts.ToList() };
         var display = new SongListDisplay
         {
             CurrentList =
@@ -156,6 +162,8 @@ public class SongListDisplayLogicTests
                 {
                     Type = NodeType.Score,
                     Title = "Song",
+                    DatabaseSong = song,
+                    ExistingCharts = charts,
                     Scores =
                     [
                         null,
@@ -178,7 +186,7 @@ public class SongListDisplayLogicTests
         Assert.Equal(1, args!.NewDifficulty);
 
         display.CycleDifficulty();
-        Assert.Equal(4, display.CurrentDifficulty);
+        Assert.Equal(0, display.CurrentDifficulty);
     }
 
     [Fact]

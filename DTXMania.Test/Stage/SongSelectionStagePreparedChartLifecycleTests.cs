@@ -37,10 +37,19 @@ public sealed class SongSelectionStagePreparedChartLifecycleTests
         try
         {
             var node = CreateNode("prepared", chartPath, previewFile: "preview.wav");
+            var secondChart = new SongChart
+            {
+                Id = node.DatabaseChart!.Id + 1,
+                FilePath = chartPath + ".2.dtx",
+                HasDrumChart = true,
+                DrumLevel = 55
+            };
+            node.DatabaseSong!.Charts.Add(secondChart);
+            node.ExistingCharts = new[] { node.DatabaseChart, secondChart };
             node.Scores = new[]
             {
                 node.Scores![0],
-                new SongScore { ChartId = node.DatabaseChart!.Id + 1, Instrument = EInstrumentPart.DRUMS }
+                new SongScore { ChartId = secondChart.Id, Instrument = EInstrumentPart.DRUMS }
             };
             var resourceManager = new Mock<IResourceManager>();
             var sound = new Mock<ISound>();
@@ -89,10 +98,19 @@ public sealed class SongSelectionStagePreparedChartLifecycleTests
         try
         {
             var node = CreateNode("song", chartPath, previewFile: "preview.wav");
+            var secondChart = new SongChart
+            {
+                Id = node.DatabaseChart!.Id + 1,
+                FilePath = chartPath + ".2.dtx",
+                HasDrumChart = true,
+                DrumLevel = 55
+            };
+            node.DatabaseSong!.Charts.Add(secondChart);
+            node.ExistingCharts = new[] { node.DatabaseChart, secondChart };
             node.Scores = new[]
             {
                 node.Scores![0],
-                new SongScore { ChartId = node.DatabaseChart!.Id + 1, Instrument = EInstrumentPart.DRUMS }
+                new SongScore { ChartId = secondChart.Id, Instrument = EInstrumentPart.DRUMS }
             };
             var resourceManager = new Mock<IResourceManager>();
             var sound = new Mock<ISound>();
