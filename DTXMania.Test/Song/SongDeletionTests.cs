@@ -153,7 +153,8 @@ public sealed class SongDeletionTests : IDisposable
 
         Write(chart, "a different replacement chart with more bytes");
 
-        Assert.Null(Deletion().CreatePlan(song));
+        Assert.Null(Deletion().CreatePlan(song, out bool rescanNeeded));
+        Assert.True(rescanNeeded);
         Assert.True(File.Exists(chart));
     }
 

@@ -4142,9 +4142,14 @@ namespace DTXMania.Game.Lib.Stage
             // Nothing opens on folders, Back, Random or a protected song: the plan is null
             // for songs outside the active roots and for the bundled songs folder, compared
             // by real on-disk location, and when the folder's real location cannot be read.
-            var plan = new SongDeletion(library.ActiveRoots, Library.BundledSongsRoot).CreatePlan(song);
+            var plan = new SongDeletion(library.ActiveRoots, Library.BundledSongsRoot)
+                .CreatePlan(song, out bool rescanNeeded);
             if (plan == null)
+            {
+                if (rescanNeeded)
+                    _pendingDeleteError = (SongDeletePrompt.ErrorTitle, SongDeletePrompt.RescanRequiredText);
                 return;
+            }
 
             OpenDeletePrompt(song, plan);
         }

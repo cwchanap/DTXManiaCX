@@ -34,6 +34,7 @@ namespace DTXMania.Game.Lib.Stage.SongSelection
         public const string ErrorButtonLabel = "OK";
         public const string ListShowsWhatIsLeft = "The list shows what is left.";
         public const string FilesChangedText = "The song's files changed and nothing was deleted.\n" + ListShowsWhatIsLeft;
+        public const string RescanRequiredText = "This song no longer matches the scanned files.\nRestart the game to rescan before deleting it.";
         public const string ListNotRefreshedText = "The song was deleted, but the list could not be refreshed.";
 
         /// <summary>The body for a delete whose list could not be refreshed while
