@@ -5968,6 +5968,7 @@ public class PerformanceStageDeterministicTests
     }
 
     [Theory]
+    [InlineData(0, 0.05f)]
     [InlineData(40, 0.2f)]
     [InlineData(100, 0.5f)]
     [InlineData(999, 1.0f)]
