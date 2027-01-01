@@ -123,6 +123,27 @@ public sealed class SongDeletionTests : IDisposable
     // ---------- Only the charts: the folder stays ----------
 
     [Fact]
+    public async Task MissingChartWithAReplacementFolder_ShouldDeleteOnlyTheStaleChartPath()
+    {
+        var folder = Dir("Solo");
+        Write(P("Solo", "notes.txt"), "unrelated");
+        var song = Song(P("Solo", "a.dtx")); // already missing when Delete opens
+
+        var plan = Deletion().CreatePlan(song);
+
+        Assert.NotNull(plan);
+        Assert.False(plan!.DeletesWholeFolder);
+        Assert.Equal(SongDeletionReason.FolderStays, plan.Reason);
+        Assert.Equal(new[] { P("Solo", "a.dtx") }, plan.Files);
+
+        var result = await Deletion().ExecuteAsync(song, plan);
+
+        Assert.Equal(SongDeletionOutcome.Deleted, result.Outcome);
+        Assert.True(Directory.Exists(folder));
+        Assert.True(File.Exists(P("Solo", "notes.txt")));
+    }
+
+    [Fact]
     public async Task TwoSongsInOneFolder_ShouldDeleteOnlyTheChartsOfOne()
     {
         Dir("Both");
@@ -860,14 +881,15 @@ public sealed class SongDeletionTests : IDisposable
 
         if (SongPathIdentity.IsCaseSensitive)
         {
-            // Linux: the library's SONG.DTX names nothing on disk, so the
-            // stale-set.def check fails before any walk: only the plan's
-            // chart goes and the folder stays, with nothing counted as
-            // foreign.
+            // Linux: the library's SONG.DTX names nothing on disk. The
+            // set.def beside it is not an ancestor owner, so the walk sees
+            // the real lowercase chart as foreign: only the plan's chart path
+            // goes and the folder stays because it has other charts.
             Assert.NotNull(plan);
             Assert.False(plan!.DeletesWholeFolder);
-            Assert.Equal(SongDeletionReason.FolderStays, plan.Reason);
+            Assert.Equal(SongDeletionReason.FolderHasOtherCharts, plan.Reason);
             Assert.Equal(new[] { P("Pack", "SONG.DTX") }, plan.Files);
+            Assert.DoesNotContain(P("Pack", "song.dtx"), plan.Files);
         }
         else
         {

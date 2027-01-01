@@ -190,4 +190,10 @@ public class SongDeletePromptTests
             $"曲  /  歌手\nDeletes its folder: 1 chart, 1 file, 0.0 MB.\n{SongDeletePrompt.UndoLine}",
             message);
     }
+
+    [Fact]
+    public void RefreshFailedText_DoesNotClaimTheListIsCurrent()
+    {
+        Assert.DoesNotContain(SongDeletePrompt.ListShowsWhatIsLeft, SongDeletePrompt.RefreshFailedText);
+    }
 }
