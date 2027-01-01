@@ -33,8 +33,9 @@ BEAT_CLICK = ("02", "click.ogg", "Metronome Beat.ogg")
 CLICKS = (ACCENT_CLICK, BEAT_CLICK)
 BEATS_PER_BAR = 4
 COUNT_IN_BARS = 2
-# Same loudness as the in-game metronome at its default volume (MetronomeVolumeRange.Default).
-CLICK_VOLUME = 70
+# Same loudness as the in-game metronome at its default volume (MetronomeVolumeRange:
+# the click files play at their own level at 200%, so the default 70% is 35 here).
+CLICK_VOLUME = 35
 
 # DTX drum channel per lane, in the order rows are written.
 CHANNELS = {

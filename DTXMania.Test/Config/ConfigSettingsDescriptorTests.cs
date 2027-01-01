@@ -230,7 +230,7 @@ namespace DTXMania.Test.Config
         [InlineData("MetronomeVolume", 0, 10)]
         [InlineData("MetronomeVolume", 74, 70)]
         [InlineData("MetronomeVolume", 75, 80)]
-        [InlineData("MetronomeVolume", 101, 100)]
+        [InlineData("MetronomeVolume", 201, 200)]
         [InlineData("Risky", -4, 0)]
         [InlineData("Risky", 99, 10)]
         [InlineData("Risky", 7, 7)]
@@ -606,7 +606,7 @@ namespace DTXMania.Test.Config
         [InlineData("ScrollSpeed", 50, 400, 50)]
         [InlineData("PlaySpeedPercent", 50, 150, 5)]
         [InlineData("PitchSemitones", -12, 12, 1)]
-        [InlineData("MetronomeVolume", 10, 100, 10)]
+        [InlineData("MetronomeVolume", 10, 200, 10)]
         [InlineData("Risky", 0, 10, 1)]
         [InlineData("InputAdjustMs", -99, 99, 1)]
         public void OrdinaryHandle_IntegerUiSpec_ShouldMatchIndependentBounds(
