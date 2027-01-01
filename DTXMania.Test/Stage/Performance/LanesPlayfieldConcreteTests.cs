@@ -304,7 +304,7 @@ public class LanesPlayfieldConcreteTests
     }
 
     [Fact]
-    public void Base_ShouldDropHitNotesAtOnceAndLetMissedOnesFallOn()
+    public void Base_ShouldDropNotesOnceJudgedAndLetUnjudgedOnesFallOn()
     {
         var resources = CreateResources(out _);
         var visuals = new RecordingVisuals(resources.Object);
@@ -312,18 +312,18 @@ public class LanesPlayfieldConcreteTests
         visuals.Notes.PastMs = 100;
         using var field = new LanesPlayfield(resources.Object, new ConfigData(), visuals);
         var chart = new ParsedChart("hit-notes.dtx") { Bpm = 120 };
-        foreach (var ms in new[] { 1000.0, 1010, 1100, 1110 })
+        foreach (var ms in new[] { 1000.0, 1010, 1020, 1100, 1110 })
             chart.Notes.Add(new Note { TimeMs = ms, LaneIndex = 1 });
         var manager = new ChartManager(chart);
         var ids = manager.AllNotes.Select(note => note.Id).ToArray();
 
         field.OnJudgement(new JudgementEvent(ids[0], 1, 50, JudgementType.Good), default, false);
         field.OnJudgement(new JudgementEvent(ids[1], 1, 50, JudgementType.Miss), default, false);
-        field.OnJudgement(new JudgementEvent(ids[2], 1, -40, JudgementType.Perfect), default, false);
+        field.OnJudgement(new JudgementEvent(ids[3], 1, -40, JudgementType.Perfect), default, false);
         field.DrawBase(null!, manager, true, 1060);
 
-        Assert.Equal(new[] { 1010.0, 1110 }, Assert.Single(visuals.Notes.NoteDraws).Times);
-        Assert.Equal(new[] { 1010.0, 1110 }, Assert.Single(visuals.Notes.OverlayDraws).Times);
+        Assert.Equal(new[] { 1020.0, 1110 }, Assert.Single(visuals.Notes.NoteDraws).Times);
+        Assert.Equal(new[] { 1020.0, 1110 }, Assert.Single(visuals.Notes.OverlayDraws).Times);
     }
 
     [Fact]

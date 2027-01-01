@@ -91,7 +91,7 @@ namespace DTXMania.Game.Lib.Stage.Performance
         private readonly double[] _padMs = new double[PerformanceUILayout.LaneCount];
         private readonly float[] _flash = new float[PerformanceUILayout.LaneCount];
         private readonly ProgressSectionBar _sections = new();
-        private readonly HitNotes _hitNotes = new();
+        private readonly JudgedNotes _judgedNotes = new();
         private int _scrollSpeedPercent;
         private bool _transportActive;
         // The last frame drawn while the song played. Stopping the audio (Back, or the end
@@ -231,7 +231,7 @@ namespace DTXMania.Game.Lib.Stage.Performance
         public void OnJudgement(JudgementEvent judgement, PerformanceFrameState frame, bool showHitTiming)
         {
             _sections.Record(judgement.NoteRef, judgement.Type);
-            _hitNotes.Record(judgement);
+            _judgedNotes.Record(judgement);
             if (judgement.IsHit())
             {
                 Effects.Spawn(judgement.Lane, judgement.Type, judgement.Channel, _colorCodedLeftBass);
@@ -407,7 +407,7 @@ namespace DTXMania.Game.Lib.Stage.Performance
             int chipHeight = Layout.ChipCell(0).Height;
             double lookAhead = LaneScroll.LookAheadMs(Layout.HitLineY, speed, chipHeight);
             double past = LaneScroll.PastMs(Layout.HitLineY, speed, chipHeight);
-            foreach (var note in _hitNotes.StillShown(chart, songTimeMs, lookAhead, past))
+            foreach (var note in _judgedNotes.StillShown(chart, songTimeMs, lookAhead, past))
             {
                 double y = LaneScroll.NoteY(Layout.HitLineY, speed, note.TimeMs, songTimeMs);
                 if (note.LaneIndex < 0 || note.LaneIndex >= PerformanceUILayout.LaneCount)

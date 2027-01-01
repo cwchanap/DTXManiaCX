@@ -264,14 +264,13 @@ public class NeonLanesPlayfieldTests
     [Theory]
     [InlineData(100)]
     [InlineData(400)]
-    public void DrawBase_AfterAMissedNotePassesTheHitLine_ShouldLetItFallOffTheScreenBehindLineAndPads(int scrollSpeed)
+    public void DrawBase_AfterAnUnjudgedNotePassesTheHitLine_ShouldLetItFallOnBehindLineAndPads(int scrollSpeed)
     {
         var rig = new NeonPlayfieldRig();
         using var playfield = rig.Create(new ConfigData { ScrollSpeed = scrollSpeed })!;
         var chart = NeonPlayfieldRig.Chart((0, 1000, 0x1A));
         double leftMs = (PerformanceUILayout.LaneHeight + PerformanceNeonLayout.ChipCell(0).Height / 2.0 - 581)
             / LaneScroll.PixelsPerMs(scrollSpeed);
-        playfield.OnJudgement(new JudgementEvent(chart.AllNotes[0].Id, 0, 200, JudgementType.Miss), default, false);
 
         var falling = Assert.Single(rig.Base(playfield, TexturePath.NeonPlayChips, chart, songMs: 999 + leftMs));
         Assert.Empty(rig.Base(playfield, TexturePath.NeonPlayChips, chart, songMs: 1001 + leftMs));
@@ -284,7 +283,8 @@ public class NeonLanesPlayfieldTests
     [Theory]
     [InlineData(JudgementType.Perfect)]
     [InlineData(JudgementType.Poor)]
-    public void DrawBase_AfterAHit_ShouldDrawTheNoteNoMore(JudgementType judgement)
+    [InlineData(JudgementType.Miss)]
+    public void DrawBase_AfterAJudgement_ShouldDrawTheNoteNoMore(JudgementType judgement)
     {
         var rig = new NeonPlayfieldRig();
         using var playfield = rig.Create(new ConfigData { ScrollSpeed = 200 })!;
@@ -292,7 +292,7 @@ public class NeonLanesPlayfieldTests
 
         playfield.OnJudgement(new JudgementEvent(chart.AllNotes[0].Id, 0, -20, judgement), default, false);
 
-        // 20 ms before the hit note's time only the second note is left.
+        // 20 ms before the judged note's time only the second note is left.
         var chip = Assert.Single(rig.Base(playfield, TexturePath.NeonPlayChips, chart, songMs: 980));
         Assert.Equal(
             PerformanceNeonLayout.ChipBounds(0, 581 - 120 * LaneScroll.PixelsPerMs(200)),

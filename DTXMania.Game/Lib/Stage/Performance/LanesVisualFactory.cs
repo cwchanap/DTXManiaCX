@@ -106,6 +106,6 @@ namespace DTXMania.Game.Lib.Stage.Performance
         public JudgementTextPopupManager CreateFontPopups() => new(device, resources);
         public SpriteJudgementTextPopupManager CreateSpritePopups(Action<JudgementEvent> fallback) => new(resources, fallback);
         public HitTimingFeedbackDisplay CreateTiming() => new(resources);
-        public ILanesPadRenderer CreatePads() => new PadRenderer(device, resources);
+        public ILanesPadRenderer CreatePads() => new PadRenderer(device, resources, hitEffect.FollowsNx);
     }
 }

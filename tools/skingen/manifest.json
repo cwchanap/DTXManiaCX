@@ -4455,6 +4455,13 @@
       },
       "width": 8
     },
+    "Graphics/ScreenPlayDrums pads flush.png": {
+      "height": null,
+      "note": "NX skin art: the lit pads the classic Lanes screen shows on a hit; skipped when absent, and CX Neon draws its own pads",
+      "optional": true,
+      "recipe": null,
+      "width": null
+    },
     "Graphics/ScreenResult Excellent.png": {
       "height": 190,
       "optional": false,

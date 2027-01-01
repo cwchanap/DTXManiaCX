@@ -37,7 +37,7 @@ namespace DTXMania.Game.Lib.Stage.Performance
         // NX section progress bar; null when the skin keeps the plain fill.
         private readonly ProgressSectionBar? _sectionBar;
         private readonly bool _allAutoPlay;
-        private readonly HitNotes _hitNotes = new();
+        private readonly JudgedNotes _judgedNotes = new();
         // Release acquired textures in acquisition order, including on constructor failure.
         private readonly List<(ITexture Texture, bool Cached)> _ownedTextures = new();
         private bool _disposed;
@@ -139,7 +139,7 @@ namespace DTXMania.Game.Lib.Stage.Performance
             _combo.Combo = frame.Combo;
             _skillMeter.Skill = frame.Achievement;
             _sectionBar?.Record(judgement.NoteRef, judgement.Type);
-            _hitNotes.Record(judgement);
+            _judgedNotes.Record(judgement);
             if (judgement.IsHit())
             {
                 _effects.Spawn(judgement.Lane, judgement.Type, judgement.Channel, _colorCodedLeftBass);
@@ -163,7 +163,7 @@ namespace DTXMania.Game.Lib.Stage.Performance
             _pads.Draw(batch);
             if (transportActive && chart != null)
             {
-                var notes = _hitNotes.StillShown(chart, songTimeMs, NoteLookAhead(), _notes.PastMs).ToList();
+                var notes = _judgedNotes.StillShown(chart, songTimeMs, NoteLookAhead(), _notes.PastMs).ToList();
                 _notes.DrawNotes(batch, notes, songTimeMs);
                 _notes.DrawNoteOverlays(batch, notes, songTimeMs);
             }
