@@ -1440,6 +1440,7 @@ public class ConfigStageLogicTests
                 i => Assert.Equal("Play Speed", i.Name),
                 i => Assert.Equal("Pitch", i.Name),
                 i => Assert.Equal("Metronome", i.Name),
+                i => Assert.Equal("Metronome Volume", i.Name),
                 i => Assert.Equal("Auto Play", i.Name),
                 i => Assert.Equal("Left Cymbal", i.Name),
                 i => Assert.Equal("Hi-Hat", i.Name),

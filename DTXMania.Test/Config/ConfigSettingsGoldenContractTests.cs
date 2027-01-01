@@ -148,6 +148,7 @@ namespace DTXMania.Test.Config
                     ("Play Speed: 1.00x", "Sets gameplay tempo independently from visual scroll speed."),
                     ("Pitch: 0 st", "Shifts audio pitch without changing the selected gameplay speed."),
                     ("Metronome: OFF", "Accents each measure start and clicks later quarter-note beats during gameplay."),
+                    ("Metronome Volume: 70%", "Sets how loud the metronome clicks are over the music."),
                     ("Auto Play: None", "Enables or disables Auto Play for all drum lanes."),
                     ("Left Cymbal: OFF", "Toggles Auto Play for the Left Cymbal lane."),
                     ("Hi-Hat: OFF", "Toggles Auto Play for the Hi-Hat lane."),
@@ -196,6 +197,7 @@ namespace DTXMania.Test.Config
                     config.PlaySpeedPercent = 125;
                     config.PitchSemitones = 3;
                     config.Metronome = true;
+                    config.MetronomeVolume = 40;
                     config.AutoPlayLanes.UnionWith(new[] { 0, 2, 5 });
                     config.AutoAddGauge = false;
                     config.NoFail = true;
@@ -236,6 +238,7 @@ namespace DTXMania.Test.Config
                     ("Play Speed: 1.25x", "Sets gameplay tempo independently from visual scroll speed. FFmpeg unavailable; reset Play Speed to 1.00x and Pitch to 0 st before playing."),
                     ("Pitch: +3 st", "Shifts audio pitch without changing the selected gameplay speed. FFmpeg unavailable; reset Play Speed to 1.00x and Pitch to 0 st before playing."),
                     ("Metronome: ON", "Accents each measure start and clicks later quarter-note beats during gameplay."),
+                    ("Metronome Volume: 40%", "Sets how loud the metronome clicks are over the music."),
                     ("Auto Play: Mixed", "Enables or disables Auto Play for all drum lanes."),
                     ("Left Cymbal: ON", "Toggles Auto Play for the Left Cymbal lane."),
                     ("Hi-Hat: OFF", "Toggles Auto Play for the Hi-Hat lane."),

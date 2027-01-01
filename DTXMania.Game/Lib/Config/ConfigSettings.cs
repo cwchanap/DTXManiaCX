@@ -4,7 +4,7 @@ using System.Collections.Generic;
 namespace DTXMania.Game.Lib.Config
 {
     /// <summary>
-    /// The single declarative catalog of the 27 live scalar settings (HPA-803).
+    /// The single declarative catalog of the live scalar settings (HPA-803).
     /// Each ordinary setting has one typed immutable descriptor here — canonical
     /// nameof key, get/set delegates, type codec, one Normalize delegate and its
     /// optional UI metadata — registered once in <see cref="All"/>. The eight
@@ -67,6 +67,18 @@ namespace DTXMania.Game.Lib.Config
             SettingCodecs.Bool,
             label: "Metronome",
             baseDescription: "Accents each measure start and clicks later quarter-note beats during gameplay.");
+
+        public static ConfigSetting<int> MetronomeVolume { get; } = new(
+            nameof(ConfigData.MetronomeVolume),
+            config => config.MetronomeVolume,
+            (config, value) => config.MetronomeVolume = value,
+            SettingCodecs.Int32,
+            MetronomeVolumeRange.SnapAndClamp,
+            label: "Metronome Volume",
+            baseDescription: "Sets how loud the metronome clicks are over the music.",
+            integerUi: new IntegerUiSpec(
+                MetronomeVolumeRange.Min, MetronomeVolumeRange.Max, MetronomeVolumeRange.Step,
+                MetronomeVolumeRange.Format));
 
         public static ConfigSetting<bool> RandomSelectFromSubBox { get; } = new(
             nameof(ConfigData.RandomSelectFromSubBox),
@@ -293,6 +305,7 @@ namespace DTXMania.Game.Lib.Config
             PlaySpeedPercent,
             PitchSemitones,
             Metronome,
+            MetronomeVolume,
             RandomSelectFromSubBox,
             NoFail,
             Risky,

@@ -89,6 +89,7 @@ namespace DTXMania.Game.Lib.Stage
 
         private PlaybackModifiers _playbackModifiers = new(100, 0);
         private bool _metronomeEnabled;
+        private float _metronomeVolume;
         private AudioPreparationProgress? _audioPreparationProgress;
         private DateTime _audioPreparationStartedUtc;
         private string? _loadErrorMessage;
@@ -295,6 +296,7 @@ namespace DTXMania.Game.Lib.Stage
             if (!ReferenceEquals(scope, BackgroundWork)) return;
             _clockOriginTicks = _realTimeClock?.Invoke() ?? 0;
             _metronomeEnabled = config.Metronome;
+            _metronomeVolume = MetronomeVolumeRange.ToSoundVolume(config.MetronomeVolume);
             _playbackModifiers = new PlaybackModifiers(
                 PlaySpeedRange.SnapAndClamp(config.PlaySpeedPercent),
                 PitchRange.SnapAndClamp(config.PitchSemitones));
@@ -1145,6 +1147,7 @@ namespace DTXMania.Game.Lib.Stage
                     Logger,
                     _playbackModifiers,
                     _metronomeEnabled,
+                    _metronomeVolume,
                     PlayMetronomeClick,
                     _game?.SoundFactory ?? LiveGameSoundFactory.Default);
                 _audioSession = session;

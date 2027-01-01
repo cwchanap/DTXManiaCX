@@ -45,6 +45,10 @@ MAX_DETERMINISTIC_DURATION_SECONDS = 1.0
 # (and about 2 ms to the 8 kHz validation fixtures). Keep a small measured
 # allowance without accepting materially longer deterministic assets.
 DETERMINISTIC_DURATION_TOLERANCE_SECONDS = 0.005
+# ffmpeg's sine source runs at 1/8 of full scale (-18 dB). This brings the
+# metronome clicks near full scale, so the game's Metronome Volume setting,
+# which can only turn a sound down, has room to work with.
+SINE_GAIN_DB = 18
 
 
 def load_sounds(manifest_path):
@@ -125,10 +129,10 @@ def ffmpeg_sine_command(sound, ogg_path):
         "ffmpeg", "-y",
         "-f", "lavfi",
         "-i", "sine=frequency=%s:duration=%s" % (frequency, duration),
-        "-af", "afade=t=out:st=%s:d=%s" % (fade_start, fade_duration),
+        "-af", "volume=%sdB,afade=t=out:st=%s:d=%s" % (SINE_GAIN_DB, fade_start, fade_duration),
         "-ac", "2",
         "-ar", str(MAX_RUNTIME_SAMPLE_RATE),
-        "-c:a", "vorbis", "-strict", "experimental", "-qscale:a", "5",
+        "-c:a", "libvorbis", "-qscale:a", "5",
         ogg_path,
     ]
 

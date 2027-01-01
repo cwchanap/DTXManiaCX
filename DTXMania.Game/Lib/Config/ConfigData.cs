@@ -41,6 +41,9 @@ namespace DTXMania.Game.Lib.Config
         public int PlaySpeedPercent { get; set; } = PlaySpeedRange.Default;
         public int PitchSemitones { get; set; } = PitchRange.Default;
         public bool Metronome { get; set; } = false;
+
+        /// <summary>Loudness of the metronome clicks, in percent.</summary>
+        public int MetronomeVolume { get; set; } = MetronomeVolumeRange.Default;
         public bool RandomSelectFromSubBox { get; set; } = false;
         public HashSet<int> AutoPlayLanes { get; } = new();
         public bool NoFail { get; set; } = false;
