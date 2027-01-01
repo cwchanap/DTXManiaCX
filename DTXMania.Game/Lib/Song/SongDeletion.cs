@@ -183,9 +183,9 @@ namespace DTXMania.Game.Lib.Song
             if (!charts.Any(File.Exists))
                 return ChartsOnlyPlan(charts, SongDeletionReason.FolderStays);
 
-            // A song whose charts span sibling folders is a charts-only removal:
-            // removing the first folder wholesale would strand the other folders'
-            // media while the prompt and size described only the first tree.
+            // A chart outside the selected folder makes this a charts-only removal:
+            // removing that folder wholesale would strand the other folders'
+            // media while the prompt and size described only that tree.
             if (!EveryChartIsInsideFolder(charts, folder))
                 return ChartsOnlyPlan(charts, SongDeletionReason.FolderStays);
 
@@ -195,7 +195,7 @@ namespace DTXMania.Game.Lib.Song
         /// <summary>
         /// Carries a confirmed plan out. Before the first removal the plan is
         /// made again and compared — including what every entry was on disk
-        /// (<see cref="SongDeletionEntry"/>) — and anything different deletes
+        /// (<see cref="SongDeletionEntry"/>) — and any detected difference deletes
         /// nothing (<see cref="SongDeletionOutcome.FilesChanged"/>). Files go
         /// in the plan's order — other files first, then the set.def and the
         /// chart files, folders last — and the first failure ends it, naming
@@ -234,6 +234,8 @@ namespace DTXMania.Game.Lib.Song
             var started = Stopwatch.StartNew();
             while (true)
             {
+                if (IsConfirmedAbsent(path))
+                    return true;
                 // Containment is re-checked before every attempt, retries
                 // included: a link swapped in after the second look must not
                 // redirect a deletion outside the root.
@@ -257,6 +259,19 @@ namespace DTXMania.Game.Lib.Song
                         return false;
                     await Task.Delay(InUseRetryPoll);
                 }
+            }
+        }
+
+        private static bool IsConfirmedAbsent(string path)
+        {
+            try
+            {
+                File.GetAttributes(path);
+                return false;
+            }
+            catch (Exception exception)
+            {
+                return exception is FileNotFoundException or DirectoryNotFoundException;
             }
         }
 
