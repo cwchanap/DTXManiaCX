@@ -193,6 +193,10 @@ namespace DTXMania.Game.Lib.Stage
         // another tab showed; used once when By author is next opened, so a folder or song
         // that left hands the cursor to its neighbour and the folders rebuild only on use.
         private CursorListLevel[]? _pendingByAuthorCursorLists;
+        // Latest songs' rows from just before the list changed while another tab showed;
+        // used once when Latest is next opened, so a removed remembered song hands the
+        // cursor to its neighbour per the cursor rule.
+        private CursorListLevel[]? _pendingLatestCursorLists;
 
         // Quick Settings popup (bass drum x2, NX quick config)
         private QuickSettingsPopup? _quickSettingsPopup = null;
@@ -1173,6 +1177,8 @@ namespace DTXMania.Game.Lib.Stage
 
             _onlineList = current;
             _tabs.SetLatestSongsAvailable(current != null);
+            if (_tabs.ActiveTab != SongSelectionTab.LatestSongs && _latestRows is { } oldRows)
+                _pendingLatestCursorLists = new[] { new CursorListLevel { Rows = oldRows } };
             if (current == null)
             {
                 _onlineMatching = null;
@@ -2505,6 +2511,7 @@ namespace DTXMania.Game.Lib.Stage
             // not what a tab switch in this update is still showing of the outgoing tab.
             var oldLists = ConsumeStashedCursorLists()
                 ?? ConsumePendingByAuthorCursorLists()
+                ?? ConsumePendingLatestCursorLists()
                 ?? (_listedTab == _tabs.ActiveTab ? CaptureDisplayCursorLists() : null);
             ListActiveTab();
             ApplyCursorRuleAfterRefresh(oldLists);
@@ -2521,6 +2528,20 @@ namespace DTXMania.Game.Lib.Stage
 
             var pending = _pendingByAuthorCursorLists;
             _pendingByAuthorCursorLists = null;
+            return pending;
+        }
+
+        /// <summary>
+        /// Latest songs' rows captured when the list changed while another tab showed;
+        /// consumed once when Latest is next listed.
+        /// </summary>
+        private CursorListLevel[]? ConsumePendingLatestCursorLists()
+        {
+            if (_tabs.ActiveTab != SongSelectionTab.LatestSongs)
+                return null;
+
+            var pending = _pendingLatestCursorLists;
+            _pendingLatestCursorLists = null;
             return pending;
         }
 
