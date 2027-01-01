@@ -193,7 +193,7 @@ namespace DTXMania.Game.Lib.Stage
         // another tab showed; used once when By author is next opened, so a folder or song
         // that left hands the cursor to its neighbour and the folders rebuild only on use.
         private CursorListLevel[]? _pendingByAuthorCursorLists;
-        // Latest songs' rows from just before the list changed while another tab showed;
+        // Latest songs' rows kept when they are discarded before Latest is listed again;
         // used once when Latest is next opened, so a removed remembered song hands the
         // cursor to its neighbour per the cursor rule.
         private CursorListLevel[]? _pendingLatestCursorLists;
@@ -526,7 +526,7 @@ namespace DTXMania.Game.Lib.Stage
             // projecting the activation snapshot so reconciliation never renders rows of the
             // previous activation.
             _tabs.ResetForActivation();
-            _latestRows = null;
+            DiscardLatestRows();
             // Each visit asks the library again; while a request runs, the last answer stays.
             _ = _game.OnlineLibrary?.RequestListAsync();
 
@@ -1151,12 +1151,26 @@ namespace DTXMania.Game.Lib.Stage
             return _latestRows;
         }
 
+        /// <summary>
+        /// Discards the Latest songs rows so they are rebuilt from the next answer, keeping
+        /// the first discarded set while none is pending: Latest's next listing uses it for
+        /// the cursor rule, so a removed remembered song hands the cursor to its neighbour.
+        /// </summary>
+        private void DiscardLatestRows()
+        {
+            if (_latestRows is not { } oldRows)
+                return;
+
+            _pendingLatestCursorLists ??= new[] { new CursorListLevel { Rows = oldRows } };
+            _latestRows = null;
+        }
+
         private void InvalidateLatestRows()
         {
             if (_latestRows == null)
                 return;
 
-            _latestRows = null;
+            DiscardLatestRows();
             if (_tabs.ActiveTab == SongSelectionTab.LatestSongs)
                 _tabs.RequestAsyncTabListRefresh();
         }
@@ -1177,19 +1191,17 @@ namespace DTXMania.Game.Lib.Stage
 
             _onlineList = current;
             _tabs.SetLatestSongsAvailable(current != null);
-            if (_tabs.ActiveTab != SongSelectionTab.LatestSongs && _latestRows is { } oldRows)
-                _pendingLatestCursorLists = new[] { new CursorListLevel { Rows = oldRows } };
             if (current == null)
             {
                 _onlineMatching = null;
-                _latestRows = null;
+                DiscardLatestRows();
                 // The stored list authors stay as they are while the tab is hidden (spec §7).
                 return;
             }
 
             _onlineMatching = LatestSongsBuilder.Match(
                 current, _intake.AppliedSnapshot?.RootSongs ?? Array.Empty<SongListNode>());
-            _latestRows = null;
+            DiscardLatestRows();
             CursorListsBeforeRefresh? byAuthorStash = null;
             if (_tabs.ActiveTab == SongSelectionTab.ByAuthor)
             {
@@ -1219,12 +1231,12 @@ namespace DTXMania.Game.Lib.Stage
             if (_onlineList == null)
             {
                 _onlineMatching = null;
-                _latestRows = null;
+                DiscardLatestRows();
                 return;
             }
 
             _onlineMatching = LatestSongsBuilder.Match(_onlineList, snapshot.RootSongs);
-            _latestRows = null;
+            DiscardLatestRows();
             SaveOnlineListAuthors(_onlineMatching);
         }
 
@@ -2532,8 +2544,8 @@ namespace DTXMania.Game.Lib.Stage
         }
 
         /// <summary>
-        /// Latest songs' rows captured when the list changed while another tab showed;
-        /// consumed once when Latest is next listed.
+        /// Latest songs' rows discarded before Latest was listed again; consumed once
+        /// when Latest is next listed.
         /// </summary>
         private CursorListLevel[]? ConsumePendingLatestCursorLists()
         {
