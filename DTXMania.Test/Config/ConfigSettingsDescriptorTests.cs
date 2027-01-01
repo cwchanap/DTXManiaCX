@@ -15,7 +15,7 @@ namespace DTXMania.Test.Config
     /// <summary>
     /// HPA-803 phase-2 permanent descriptor contracts: one typed scalar catalog
     /// (<see cref="ConfigSettings.All"/>) covers exactly the 31 live scalar
-    /// ConfigData properties; the 20 ordinary edit handles are public
+    /// ConfigData properties; the 23 ordinary edit handles are public
     /// <see cref="ConfigSetting{T}"/> instances while the eight persistence-only
     /// descriptors (SkinPath/SystemSkinRoot/UseBoxDefSkin/ScreenWidth/
     /// ScreenHeight/EnableGameApi/GameApiPort/GameApiKey) share the catalog
