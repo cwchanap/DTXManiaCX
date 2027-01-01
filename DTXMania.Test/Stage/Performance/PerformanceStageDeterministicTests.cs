@@ -4438,7 +4438,6 @@ public class PerformanceStageDeterministicTests
         UpdateUntil(stage, () => stage.AudioSession != null);
 
         stage.DrawPlayfieldBase(null!);
-        stage.DrawPlayfieldOverlay(null!);
         stage.DrawPlayfieldHud(null!);
         stage.DrawPlayfieldAdditive(null!);
         var judgement = stage.Rules!.JudgementManager!;

@@ -104,7 +104,7 @@ public class NeonLanesPlayfieldTests
 
         rig.Skin.AssertNothingHeld();
         Assert.Contains(optional, art => art.Path == TexturePath.ResultDefaultPreview);
-        Assert.Contains(optional, art => art.Path == TexturePath.GetDrumChipFireLanePath(0));
+        Assert.Contains(optional, art => art.Path == TexturePath.NeonPlayHits);
         Assert.Contains(optional, art => art.Path == TexturePath.LagNumbers);
         Assert.All(optional, art => art.Texture.Verify(t => t.RemoveReference(), Times.Once, art.Path));
         rig.Skin.Graphics.VerifyRemove(g => g.DeviceReset -= It.IsAny<EventHandler>(), Times.Once);
@@ -264,15 +264,39 @@ public class NeonLanesPlayfieldTests
     [Theory]
     [InlineData(100)]
     [InlineData(400)]
-    public void DrawBase_AfterAMissedNotePassesTheHitLine_ShouldNotDrawItOverThePads(int scrollSpeed)
+    public void DrawBase_AfterAMissedNotePassesTheHitLine_ShouldLetItFallOffTheScreenBehindLineAndPads(int scrollSpeed)
     {
         var rig = new NeonPlayfieldRig();
         using var playfield = rig.Create(new ConfigData { ScrollSpeed = scrollSpeed })!;
         var chart = NeonPlayfieldRig.Chart((0, 1000, 0x1A));
-        double pastGraceMs = (LaneScroll.GracePixels + 1) / LaneScroll.PixelsPerMs(scrollSpeed);
+        double leftMs = (PerformanceUILayout.LaneHeight + PerformanceNeonLayout.ChipCell(0).Height / 2.0 - 581)
+            / LaneScroll.PixelsPerMs(scrollSpeed);
+        playfield.OnJudgement(new JudgementEvent(chart.AllNotes[0].Id, 0, 200, JudgementType.Miss), default, false);
 
-        Assert.Single(rig.Base(playfield, TexturePath.NeonPlayChips, chart, songMs: 1000));
-        Assert.Empty(rig.Base(playfield, TexturePath.NeonPlayChips, chart, songMs: 1000 + pastGraceMs));
+        var falling = Assert.Single(rig.Base(playfield, TexturePath.NeonPlayChips, chart, songMs: 999 + leftMs));
+        Assert.Empty(rig.Base(playfield, TexturePath.NeonPlayChips, chart, songMs: 1001 + leftMs));
+        // The batch draws larger depths first.
+        Assert.True(falling.Depth > Assert.Single(rig.Base(playfield, TexturePath.NeonPlayHitLine)).Depth);
+        Assert.All(
+            rig.Base(playfield, TexturePath.NeonPlayPadStrip), pad => Assert.True(falling.Depth > pad.Depth));
+    }
+
+    [Theory]
+    [InlineData(JudgementType.Perfect)]
+    [InlineData(JudgementType.Poor)]
+    public void DrawBase_AfterAHit_ShouldDrawTheNoteNoMore(JudgementType judgement)
+    {
+        var rig = new NeonPlayfieldRig();
+        using var playfield = rig.Create(new ConfigData { ScrollSpeed = 200 })!;
+        var chart = NeonPlayfieldRig.Chart((0, 1000, 0x1A), (0, 1100, 0x1A));
+
+        playfield.OnJudgement(new JudgementEvent(chart.AllNotes[0].Id, 0, -20, judgement), default, false);
+
+        // 20 ms before the hit note's time only the second note is left.
+        var chip = Assert.Single(rig.Base(playfield, TexturePath.NeonPlayChips, chart, songMs: 980));
+        Assert.Equal(
+            PerformanceNeonLayout.ChipBounds(0, 581 - 120 * LaneScroll.PixelsPerMs(200)),
+            chip.Destination);
     }
 
     [Fact]
@@ -470,6 +494,20 @@ public class NeonLanesPlayfieldTests
         Assert.Equal(JudgementType.Miss, playfield.Word(5)!.Value.Judgement);
         Assert.Equal(JudgementType.Perfect, playfield.Word(9)!.Value.Judgement);
         Assert.Null(playfield.Word(8));
+    }
+
+    [Theory]
+    [InlineData(true, TexturePath.NeonPlayHits, "Graphics/ScreenPlayDrums chip fire_LC.png")]
+    [InlineData(false, "Graphics/ScreenPlayDrums chip fire_LC.png", TexturePath.NeonPlayHits)]
+    public void HitEffect_ShouldUseTheSharpPicturesInGameplayOnly(bool followsNx, string used, string unused)
+    {
+        var rig = new NeonPlayfieldRig();
+        var optional = rig.OfferOptionalArt();
+        using var playfield = rig.Create(
+            hitEffect: followsNx ? NxAttackEffectSettings.Nx : NxAttackEffectSettings.Default)!;
+
+        Assert.Contains(optional, art => art.Path == used);
+        Assert.DoesNotContain(optional, art => art.Path == unused);
     }
 
     [Theory]

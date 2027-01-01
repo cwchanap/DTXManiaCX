@@ -346,10 +346,10 @@ public sealed class ResultNeonLayoutTests
     }
 
     [Theory]
-    [InlineData(JudgementType.Perfect, 170f, 200f)] // cyan
-    [InlineData(JudgementType.Great, 290f, 335f)]   // pink
-    [InlineData(JudgementType.Good, 120f, 160f)]    // green
-    [InlineData(JudgementType.Poor, 30f, 55f)]      // gold
+    [InlineData(JudgementType.Perfect, 40f, 55f)]   // gold
+    [InlineData(JudgementType.Great, 110f, 140f)]   // green
+    [InlineData(JudgementType.Good, 190f, 215f)]    // blue
+    [InlineData(JudgementType.Poor, 265f, 285f)]    // purple
     [InlineData(JudgementType.Miss, 340f, 360f)]    // red
     public void Rows_EachJudgment_ShouldHaveItsOwnColour(JudgementType judgement, float fromHue, float toHue)
     {

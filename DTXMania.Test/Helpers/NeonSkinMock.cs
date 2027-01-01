@@ -67,6 +67,7 @@ internal sealed class NeonSkinMock
         [TexturePath.NeonPlayLanes] = new Point(764, 720),
         [TexturePath.NeonPlayPadStrip] = new Point(702, 111),
         [TexturePath.NeonPlayChips] = new Point(880, 33),
+        [TexturePath.NeonPlayHits] = new Point(1600, 184),
         [TexturePath.NeonPlayJudgements] = new Point(410, 46),
         [TexturePath.NeonPlayCombo] = new Point(1000, 272),
         [TexturePath.NeonPlayIcons] = new Point(84, 28),

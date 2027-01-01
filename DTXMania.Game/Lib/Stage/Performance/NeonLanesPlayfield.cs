@@ -29,9 +29,19 @@ namespace DTXMania.Game.Lib.Stage.Performance
             TexturePath.NeonBackground, TexturePath.NeonTitleSwoosh, TexturePath.UiIcons, TexturePath.PadCaps,
             TexturePath.NeonTransitionChip, TexturePath.NeonTransitionChipShade,
             TexturePath.NeonPlayLanes, TexturePath.NeonPlayLaneTint, TexturePath.NeonPlayPadStrip,
-            TexturePath.NeonPlayHitLine, TexturePath.NeonPlayChips, TexturePath.NeonPlayJudgements,
+            TexturePath.NeonPlayHitLine, TexturePath.NeonPlayChips, TexturePath.NeonPlayHits,
+            TexturePath.NeonPlayJudgements,
             TexturePath.NeonPlayCombo, TexturePath.NeonPlayLeftPanel, TexturePath.NeonPlayRightPanel,
             TexturePath.NeonPlayIcons, TexturePath.NeonPlayJacketFrame, TexturePath.NeonPlayBars
+        };
+
+        // The offline render keeps the effect it was given, with the skin's older, softer pictures.
+        private static readonly NxAttackEffectSettings SharpHitEffect = new()
+        {
+            FollowsNx = true,
+            Art = new NxHitArt(
+                TexturePath.NeonPlayHits, Layout.HitSparkCell, Layout.HitStarCell,
+                TexturePath.NeonPlayChips, Layout.ChipPiece)
         };
 
         private static readonly Rectangle[] LaneFrameSides = { Layout.LanesLeftFrame, Layout.LanesRightFrame };
@@ -46,12 +56,12 @@ namespace DTXMania.Game.Lib.Stage.Performance
         private const float TintDepth = 0.84f;
         private const float FlashDepth = 0.80f;
         private const float MeasureLineDepth = 0.70f;
+        private const float ChipDepth = 0.65f;
         private const float HitLineDepth = 0.60f;
         private const float PadBoxDepth = 0.50f;
         private const float PadBoxGlowDepth = 0.49f;
         private const float PadDepth = 0.48f;
         private const float PadGlowDepth = 0.47f;
-        private const float ChipDepth = 0.30f;
         private const float SectionDepth = 0.22f;
         private const float WashDepth = 0.21f;
         private const float NowLineDepth = 0.20f;
@@ -81,6 +91,7 @@ namespace DTXMania.Game.Lib.Stage.Performance
         private readonly double[] _padMs = new double[PerformanceUILayout.LaneCount];
         private readonly float[] _flash = new float[PerformanceUILayout.LaneCount];
         private readonly ProgressSectionBar _sections = new();
+        private readonly HitNotes _hitNotes = new();
         private int _scrollSpeedPercent;
         private bool _transportActive;
         // The last frame drawn while the song played. Stopping the audio (Back, or the end
@@ -91,7 +102,7 @@ namespace DTXMania.Game.Lib.Stage.Performance
         private NeonLanesPlayfield(
             NeonViewArt art, NeonFontSet fonts, IResourceManager resources, GraphicsDevice? device,
             IGraphicsManager graphics, ITexture? jacket, NeonPlayContent content, ConfigData config,
-            bool showCombo, IReadOnlySet<int> autoPlayLanes,
+            bool showCombo, IReadOnlySet<int> autoPlayLanes, NxAttackEffectSettings hitEffect,
             Func<NeonLabel, Vector2, NeonGradientText?>? renderTitle, ILogger? logger)
         {
             _art = art;
@@ -109,7 +120,8 @@ namespace DTXMania.Game.Lib.Stage.Performance
             _words = new NeonJudgementText(art[TexturePath.NeonPlayJudgements], fonts);
             _hud = new NeonLanesHud(
                 art, fonts, device, jacket, content, showCombo, renderTitle, logger);
-            Effects = new NxAttackEffectManager(resources, geometry: Layout.Geometry);
+            Effects = new NxAttackEffectManager(
+                resources, hitEffect.FollowsNx ? SharpHitEffect : hitEffect, geometry: Layout.Geometry);
             Timing = new HitTimingFeedbackDisplay(resources, Layout.Geometry);
             _hud.UpdateTitle();
             graphics.DeviceReset += OnDeviceReset;
@@ -123,6 +135,7 @@ namespace DTXMania.Game.Lib.Stage.Performance
         /// <param name="config">The display options no run state holds; read once, here.</param>
         /// <param name="showCombo">The run's frozen combo option.</param>
         /// <param name="autoPlayLanes">The run's frozen autoplay lanes.</param>
+        /// <param name="hitEffect">The look of the hit effect.</param>
         /// <param name="renderTitle">Makes the title texture; null uses the gold title.</param>
         public static NeonLanesPlayfield? TryCreate(
             IResourceManager resources,
@@ -133,6 +146,7 @@ namespace DTXMania.Game.Lib.Stage.Performance
             ConfigData config,
             bool showCombo,
             IReadOnlySet<int> autoPlayLanes,
+            NxAttackEffectSettings hitEffect,
             ILogger? logger = null,
             Func<NeonLabel, Vector2, NeonGradientText?>? renderTitle = null)
         {
@@ -157,7 +171,7 @@ namespace DTXMania.Game.Lib.Stage.Performance
                     var content = new NeonPlayContent(song, difficulty, resources.CurrentTheme ?? SkinTheme.Empty);
                     return new NeonLanesPlayfield(
                         art, fonts, resources, graphicsDevice, graphicsManager, jacket, content, config,
-                        showCombo, autoPlayLanes, renderTitle, logger);
+                        showCombo, autoPlayLanes, hitEffect, renderTitle, logger);
                 }
             }
             catch (Exception ex)
@@ -217,6 +231,7 @@ namespace DTXMania.Game.Lib.Stage.Performance
         public void OnJudgement(JudgementEvent judgement, PerformanceFrameState frame, bool showHitTiming)
         {
             _sections.Record(judgement.NoteRef, judgement.Type);
+            _hitNotes.Record(judgement);
             if (judgement.IsHit())
             {
                 Effects.Spawn(judgement.Lane, judgement.Type, judgement.Channel, _colorCodedLeftBass);
@@ -251,11 +266,6 @@ namespace DTXMania.Game.Lib.Stage.Performance
                 DrawSections(spriteBatch, songTimeMs);
         }
 
-        // Chips and the lane flash are part of the base step.
-        public void DrawOverlay(SpriteBatch spriteBatch, ChartManager? chart, bool transportActive, double songTimeMs)
-        {
-        }
-
         public void DrawColumns(SpriteBatch spriteBatch, PerformanceFrameState frame)
         {
             if (_transportActive)
@@ -282,6 +292,8 @@ namespace DTXMania.Game.Lib.Stage.Performance
         public void DrawHud(SpriteBatch spriteBatch, PerformanceFrameState frame) => Timing.Draw(spriteBatch);
 
         public void DrawAdditive(SpriteBatch spriteBatch) => Effects.Draw(spriteBatch);
+
+        public BlendState AdditiveBlend => Effects.Blend;
 
         public void Dispose()
         {
@@ -345,11 +357,13 @@ namespace DTXMania.Game.Lib.Stage.Performance
         private void DrawMeasureLines(SpriteBatch batch, ChartManager chart, double songTimeMs)
         {
             double speed = LaneScroll.PixelsPerMs(_scrollSpeedPercent);
-            double lookAhead = LaneScroll.LookAheadMs(Layout.HitLineY, speed, Layout.ChipCell(0).Height);
-            foreach (var line in chart.GetActiveMeasureLines(songTimeMs, lookAhead, LaneScroll.GracePixels / speed))
+            int chipHeight = Layout.ChipCell(0).Height;
+            double lookAhead = LaneScroll.LookAheadMs(Layout.HitLineY, speed, chipHeight);
+            double past = LaneScroll.PastMs(Layout.HitLineY, speed, chipHeight);
+            foreach (var line in chart.GetActiveMeasureLines(songTimeMs, lookAhead, past))
             {
                 double y = LaneScroll.NoteY(Layout.HitLineY, speed, line.TimeMs, songTimeMs);
-                if (y < 0 || LaneScroll.IsPastHitLine(y, Layout.HitLineY))
+                if (y < 0)
                     continue;
                 Fill(
                     batch, new Rectangle(Layout.LaneTint.X, (int)Math.Floor(y), Layout.LaneTint.Width, 1),
@@ -390,12 +404,13 @@ namespace DTXMania.Game.Lib.Stage.Performance
         {
             var chips = _art[TexturePath.NeonPlayChips];
             double speed = LaneScroll.PixelsPerMs(_scrollSpeedPercent);
-            double lookAhead = LaneScroll.LookAheadMs(Layout.HitLineY, speed, Layout.ChipCell(0).Height);
-            foreach (var note in chart.GetActiveNotes(songTimeMs, lookAhead))
+            int chipHeight = Layout.ChipCell(0).Height;
+            double lookAhead = LaneScroll.LookAheadMs(Layout.HitLineY, speed, chipHeight);
+            double past = LaneScroll.PastMs(Layout.HitLineY, speed, chipHeight);
+            foreach (var note in _hitNotes.StillShown(chart, songTimeMs, lookAhead, past))
             {
                 double y = LaneScroll.NoteY(Layout.HitLineY, speed, note.TimeMs, songTimeMs);
-                if (note.LaneIndex < 0 || note.LaneIndex >= PerformanceUILayout.LaneCount
-                    || LaneScroll.IsPastHitLine(y, Layout.HitLineY))
+                if (note.LaneIndex < 0 || note.LaneIndex >= PerformanceUILayout.LaneCount)
                     continue;
                 // DTX channel 1C is the left bass drum, on the left pedal's lane.
                 var cell = _colorCodedLeftBass && note.Channel == 0x1C

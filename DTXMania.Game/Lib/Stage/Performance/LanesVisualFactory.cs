@@ -10,7 +10,7 @@ namespace DTXMania.Game.Lib.Stage.Performance
     internal interface ILanesNoteRenderer : IDisposable
     {
         double EffectiveLookAheadMs { get; }
-        double MeasureLinePastGraceMs { get; }
+        double PastMs { get; }
         void SetBpm(double bpm);
         void SetScrollSpeed(int speed);
         void TriggerLaneFlash(int lane);
@@ -89,7 +89,7 @@ namespace DTXMania.Game.Lib.Stage.Performance
 
     internal sealed class LanesVisualFactory(
         GraphicsDevice device, IResourceManager resources, Texture2D? whitePixel,
-        SongChart? chart) : ILanesVisualFactory
+        SongChart? chart, NxAttackEffectSettings hitEffect) : ILanesVisualFactory
     {
         public LaneBackgroundRenderer CreateBackground() => new(resources);
         public ILanesJudgementLine CreateLine()
@@ -102,7 +102,7 @@ namespace DTXMania.Game.Lib.Stage.Performance
         public ILanesSkillPanel CreateSkillPanel() => new SkillPanelDisplay(resources, device, chart);
         public ILanesSkillMeter CreateSkillMeter() => new SkillMeterDisplay(resources, device);
         public ILanesNoteRenderer CreateNotes() => new NoteRenderer(device, resources);
-        public NxAttackEffectManager CreateEffects() => new(resources);
+        public NxAttackEffectManager CreateEffects() => new(resources, hitEffect);
         public JudgementTextPopupManager CreateFontPopups() => new(device, resources);
         public SpriteJudgementTextPopupManager CreateSpritePopups(Action<JudgementEvent> fallback) => new(resources, fallback);
         public HitTimingFeedbackDisplay CreateTiming() => new(resources);

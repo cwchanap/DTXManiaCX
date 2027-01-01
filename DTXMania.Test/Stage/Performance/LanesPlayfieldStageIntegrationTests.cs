@@ -724,13 +724,11 @@ public class LanesPlayfieldStageIntegrationTests
         UpdateUntil(stage, () => stage.AudioSession != null);
 
         stage.DrawPlayfieldBase(null!);
-        stage.DrawPlayfieldOverlay(null!);
         Assert.Empty(visuals.Notes.NoteDraws);
         Assert.Empty(visuals.Notes.OverlayDraws);
         stage.Update(1.0);
         stage.Update(1.0);
         stage.DrawPlayfieldBase(null!);
-        stage.DrawPlayfieldOverlay(null!);
         Assert.Equal(1500, Assert.Single(visuals.Notes.NoteDraws).Time);
         Assert.Equal(1500, Assert.Single(visuals.Notes.MeasureDraws).Time);
         Assert.Equal(1500, Assert.Single(visuals.Notes.OverlayDraws).Time);
@@ -738,7 +736,6 @@ public class LanesPlayfieldStageIntegrationTests
         stage.AudioSession!.Timer!.Pause(new GameTime(TimeSpan.FromSeconds(2), TimeSpan.Zero));
         stage.Update(3);
         stage.DrawPlayfieldBase(null!);
-        stage.DrawPlayfieldOverlay(null!);
         Assert.Equal(1500, visuals.Notes.NoteDraws[1].Time);
         Assert.Equal(1500, visuals.Notes.MeasureDraws[1].Time);
         Assert.Equal(1500, visuals.Notes.OverlayDraws[1].Time);
@@ -775,7 +772,6 @@ public class LanesPlayfieldStageIntegrationTests
         var batch = (SpriteBatch)System.Runtime.CompilerServices.RuntimeHelpers
             .GetUninitializedObject(typeof(SpriteBatch));
         stage.DrawPlayfieldBase(batch);
-        stage.DrawPlayfieldOverlay(batch);
 
         Assert.Equal(0, DrawCallCount(spriteTexture));
         Assert.Equal(0, DrawCallCount(timingTexture));

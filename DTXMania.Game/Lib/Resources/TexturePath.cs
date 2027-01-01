@@ -765,6 +765,8 @@ namespace DTXMania.Game.Lib.Resources
         public const string NeonPlayHitLine = "Graphics/7_neon_hit_line.png";
         // 880x33: ten lane chips and the bass-coloured left pedal chip.
         public const string NeonPlayChips = "Graphics/7_neon_chips.png";
+        // 1600x184: the ten lanes' hit sparks and their stars.
+        public const string NeonPlayHits = "Graphics/7_neon_hits.png";
         // 410x46: the five words, plain and glowing.
         public const string NeonPlayJudgements = "Graphics/7_neon_judgements.png";
         // 1000x272: digit glows, digits and "COMBO".
@@ -1081,6 +1083,7 @@ namespace DTXMania.Game.Lib.Resources
                 NeonPlayPadStrip,
                 NeonPlayHitLine,
                 NeonPlayChips,
+                NeonPlayHits,
                 NeonPlayJudgements,
                 NeonPlayCombo,
                 NeonPlayLeftPanel,

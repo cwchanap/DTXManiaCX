@@ -447,6 +447,84 @@ public class NxAttackEffectManagerTests
         }
     }
 
+    [Theory]
+    [InlineData(JudgementType.Perfect, true)]
+    [InlineData(JudgementType.Great, true)]
+    [InlineData(JudgementType.Good, true)]
+    [InlineData(JudgementType.Poor, false)]
+    [InlineData(JudgementType.Miss, false)]
+    public void Spawn_AsNx_ShouldPlaySparkStarsAndPiecesWithoutWavesFromGoodUp(JudgementType judgement, bool plays)
+    {
+        var manager = CreateNxManager();
+
+        manager.Spawn(3, judgement, 0x12);
+
+        Assert.Equal(plays ? 2 : 0, manager.ActivePrimarySparkCountForTesting);
+        Assert.Equal(plays ? 16 : 0, manager.ActiveNxPiecesForTesting.Count(piece => piece.Source == null));
+        Assert.Equal(plays ? 2 : 0, manager.ActiveNxPiecesForTesting.Count(piece => piece.Source != null));
+        Assert.Equal(0, manager.ActiveParticleCountForTesting);
+    }
+
+    [Fact]
+    public void Spawn_AsNx_ShouldStartWhereNxDoes()
+    {
+        var manager = CreateNxManager();
+
+        manager.Spawn(1, JudgementType.Perfect, 0x11); // closed hi-hat
+
+        Assert.All(manager.ActivePrimarySparksForTesting, spark => Assert.Equal(new Vector2(391, 565), spark.Position));
+        Assert.All(
+            manager.ActiveNxPiecesForTesting.Where(piece => piece.Source == null),
+            star =>
+            {
+                Assert.Equal(new Vector2(391, 555), star.Position);
+                Assert.InRange(star.Scale, 0.299f, 0.591f);
+            });
+        // NX throws the chip's left half to both sides.
+        Assert.Equal(
+            new[] { (new Vector2(399, 564), new Rectangle(70, 640, 28, 64)), (new Vector2(379, 564), new Rectangle(70, 640, 28, 64)) },
+            manager.ActiveNxPiecesForTesting.Where(piece => piece.Source != null)
+                .Select(piece => (piece.Position, piece.Source!.Value)));
+    }
+
+    [Fact]
+    public void Update_AsNx_ShouldEndEveryPiece()
+    {
+        var manager = CreateNxManager();
+        manager.Spawn(1, JudgementType.Perfect, 0x11);
+
+        manager.Update(0.3);
+        Assert.Equal(2, manager.ActiveNxPiecesForTesting.Count);
+
+        manager.Update(0.15);
+        Assert.Empty(manager.ActiveNxPiecesForTesting);
+        Assert.Equal(0, manager.ActivePrimarySparkCountForTesting);
+    }
+
+    [Fact]
+    public void Draw_AsNx_ShouldAddStarsAtFullStrengthAndPiecesAtNxsTransparency()
+    {
+        var draws = SpawnAndCaptureDraws(1, 0x11, NxAttackEffectSettings.Nx, out var colors);
+
+        Assert.Equal(20, draws.Count);
+        var byPath = draws.Zip(colors).ToLookup(draw => draw.First.Path, draw => draw.Second);
+        Assert.All(byPath[TexturePath.GetDrumChipStarLanePath(1)], color => Assert.Equal(Color.White, color));
+        Assert.Equal(2, byPath[TexturePath.DrumChips].Count());
+        Assert.All(byPath[TexturePath.DrumChips], color => Assert.Equal(new Color(120, 120, 120, 120), color));
+    }
+
+    [Fact]
+    public void Blend_ShouldAddNxArtOnceByItsAlphaAndKeepTheOldBlendOtherwise()
+    {
+        Assert.Same(BlendState.Additive, CreateManager().Blend);
+        var nx = CreateNxManager().Blend;
+        Assert.Equal((Blend.One, Blend.One), (nx.ColorSourceBlend, nx.ColorDestinationBlend));
+    }
+
+    private static NxAttackEffectManager CreateNxManager() => CreateManager(
+        perLaneFallbackAvailable: true, starsAvailable: true, chipTextureAvailable: true, waveAvailable: true,
+        settings: NxAttackEffectSettings.Nx);
+
     private static Vector2 ClassicOrigin(int lane) =>
         new(LaneGeometry.Classic.CentreX(lane), LaneGeometry.Classic.HitLineY);
 
@@ -528,9 +606,15 @@ public class NxAttackEffectManagerTests
 
     /// <summary>Spawns one hit with every texture but the wave available and records what it draws.</summary>
     private static List<(string Path, Rectangle Destination, Rectangle? Source)> SpawnAndCaptureDraws(
-        int lane, int channel, bool colorCodedLeftBass = false, string sheetLayout = "nx")
+        int lane, int channel, bool colorCodedLeftBass = false, string sheetLayout = "nx") =>
+        SpawnAndCaptureDraws(lane, channel, NxAttackEffectSettings.Default, out _, colorCodedLeftBass, sheetLayout);
+
+    private static List<(string Path, Rectangle Destination, Rectangle? Source)> SpawnAndCaptureDraws(
+        int lane, int channel, NxAttackEffectSettings settings, out List<Color> colors,
+        bool colorCodedLeftBass = false, string sheetLayout = "nx")
     {
         var draws = new List<(string Path, Rectangle Destination, Rectangle? Source)>();
+        var tints = colors = new List<Color>();
         var resourceManager = new Mock<IResourceManager>();
         resourceManager.Setup(x => x.CurrentTheme).Returns(CreateTheme(sheetLayout));
         resourceManager.Setup(x => x.ResourceExists(It.IsAny<string>()))
@@ -542,10 +626,14 @@ public class NxAttackEffectManagerTests
                     It.IsAny<SpriteBatch>(), It.IsAny<Rectangle>(), It.IsAny<Rectangle?>(), It.IsAny<Color>(),
                     It.IsAny<float>(), It.IsAny<Vector2>(), It.IsAny<SpriteEffects>(), It.IsAny<float>()))
                 .Callback<SpriteBatch, Rectangle, Rectangle?, Color, float, Vector2, SpriteEffects, float>(
-                    (_, destination, source, _, _, _, _, _) => draws.Add((path, destination, source)));
+                    (_, destination, source, color, _, _, _, _) =>
+                    {
+                        draws.Add((path, destination, source));
+                        tints.Add(color);
+                    });
             return texture.Object;
         });
-        var manager = new NxAttackEffectManager(resourceManager.Object, random: new Random(0));
+        var manager = new NxAttackEffectManager(resourceManager.Object, settings, random: new Random(0));
 
         manager.Spawn(lane, JudgementType.Perfect, channel, colorCodedLeftBass);
         // Stand-in textures have no Texture2D, so skip the device-loss reload pass.

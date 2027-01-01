@@ -24,13 +24,15 @@ namespace DTXMania.Game.Lib.Stage.Performance
         void OnJudgement(JudgementEvent judgement, PerformanceFrameState frame, bool showHitTiming);
         void OnScrollSpeedChanged(int scrollSpeedPercent);
         void DrawBase(SpriteBatch spriteBatch, ChartManager? chart, bool transportActive, double songTimeMs);
-        void DrawOverlay(SpriteBatch spriteBatch, ChartManager? chart, bool transportActive, double songTimeMs);
         /// <summary>
-        /// Drawn between the overlay and the UI batches, while no batch is open. It opens its
+        /// Drawn between the base and the UI batches, while no batch is open. It opens its
         /// own and leaves none open.
         /// </summary>
         void DrawColumns(SpriteBatch spriteBatch, PerformanceFrameState frame) { }
         void DrawHud(SpriteBatch spriteBatch, PerformanceFrameState frame);
         void DrawAdditive(SpriteBatch spriteBatch);
+
+        /// <summary>How the batch given to <see cref="DrawAdditive"/> blends.</summary>
+        BlendState AdditiveBlend => BlendState.Additive;
     }
 }

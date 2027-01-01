@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Runtime.ExceptionServices;
 using DTXMania.Game.Lib.Config;
 using DTXMania.Game.Lib.Resources;
@@ -36,13 +37,14 @@ namespace DTXMania.Game.Lib.Stage.Performance
         // NX section progress bar; null when the skin keeps the plain fill.
         private readonly ProgressSectionBar? _sectionBar;
         private readonly bool _allAutoPlay;
+        private readonly HitNotes _hitNotes = new();
         // Release acquired textures in acquisition order, including on constructor failure.
         private readonly List<(ITexture Texture, bool Cached)> _ownedTextures = new();
         private bool _disposed;
 
         public LanesPlayfield(GraphicsDevice device, IResourceManager resources, Texture2D? whitePixel,
-            SongChart? chart, ConfigData config)
-            : this(resources, config, new LanesVisualFactory(device, resources, whitePixel, chart),
+            SongChart? chart, ConfigData config, NxAttackEffectSettings hitEffect)
+            : this(resources, config, new LanesVisualFactory(device, resources, whitePixel, chart, hitEffect),
                 whitePixel == null ? null : (batch, bounds, color, depth) =>
                     DrawProgressFill(batch, whitePixel, bounds, color, depth))
         {
@@ -137,6 +139,7 @@ namespace DTXMania.Game.Lib.Stage.Performance
             _combo.Combo = frame.Combo;
             _skillMeter.Skill = frame.Achievement;
             _sectionBar?.Record(judgement.NoteRef, judgement.Type);
+            _hitNotes.Record(judgement);
             if (judgement.IsHit())
             {
                 _effects.Spawn(judgement.Lane, judgement.Type, judgement.Channel, _colorCodedLeftBass);
@@ -155,18 +158,16 @@ namespace DTXMania.Game.Lib.Stage.Performance
             {
                 double lookAhead = _notes.EffectiveLookAheadMs > 0
                     ? _notes.EffectiveLookAheadMs : PerformanceUILayout.NoteDefaultLookAheadMs;
-                _notes.DrawMeasureLines(batch, chart.GetActiveMeasureLines(songTimeMs, lookAhead, _notes.MeasureLinePastGraceMs), songTimeMs);
+                _notes.DrawMeasureLines(batch, chart.GetActiveMeasureLines(songTimeMs, lookAhead, _notes.PastMs), songTimeMs);
             }
             _pads.Draw(batch);
             if (transportActive && chart != null)
-                _notes.DrawNotes(batch, chart.GetActiveNotes(songTimeMs, NoteLookAhead()), songTimeMs);
+            {
+                var notes = _hitNotes.StillShown(chart, songTimeMs, NoteLookAhead(), _notes.PastMs).ToList();
+                _notes.DrawNotes(batch, notes, songTimeMs);
+                _notes.DrawNoteOverlays(batch, notes, songTimeMs);
+            }
             DrawJudgementLine(batch, _lineTexture, _line, _hideJudgementLine);
-        }
-
-        public void DrawOverlay(SpriteBatch batch, ChartManager? chart, bool transportActive, double songTimeMs)
-        {
-            if (transportActive && chart != null)
-                _notes.DrawNoteOverlays(batch, chart.GetActiveNotes(songTimeMs, NoteLookAhead()), songTimeMs);
         }
 
         private double NoteLookAhead() => _notes.EffectiveLookAheadMs > 0 ? _notes.EffectiveLookAheadMs : 1500.0;
@@ -185,8 +186,8 @@ namespace DTXMania.Game.Lib.Stage.Performance
             DrawSpeedBadge(batch, _speedBadges, _gaugeBase, _scrollSpeedPercent);
             _score.Draw(batch);
             if (!_hideCombo) _combo.Draw(batch);
-            // Judgement feedback rides the HUD pass so it stays above the note overlays
-            // drawn in the earlier pass; sprite failure migrates to the font fallback
+            // Judgement feedback rides the HUD pass so it stays above the notes drawn in the
+            // earlier pass; sprite failure migrates to the font fallback
             // before that fallback draws in this same pass.
             _spritePopups.Draw(batch);
             _fontPopups.Draw(batch);
@@ -346,6 +347,8 @@ namespace DTXMania.Game.Lib.Stage.Performance
             theme.GetBool("Performance.ShowSpeedBadge", true);
 
         public void DrawAdditive(SpriteBatch batch) => _effects.Draw(batch);
+
+        public BlendState AdditiveBlend => _effects.Blend;
 
         private ITexture? Acquire(string path)
         {

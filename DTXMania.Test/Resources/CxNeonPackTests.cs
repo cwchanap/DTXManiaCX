@@ -306,6 +306,7 @@ namespace DTXMania.Test.Resources
             new object[] { TexturePath.NeonPlayPadStrip },
             new object[] { TexturePath.NeonPlayHitLine },
             new object[] { TexturePath.NeonPlayChips },
+            new object[] { TexturePath.NeonPlayHits },
             new object[] { TexturePath.NeonPlayJudgements },
             new object[] { TexturePath.NeonPlayCombo },
             new object[] { TexturePath.NeonPlayLeftPanel },

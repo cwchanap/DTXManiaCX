@@ -3407,6 +3407,15 @@
       },
       "width": 702
     },
+    "Graphics/7_neon_hits.png": {
+      "height": 184,
+      "optional": false,
+      "recipe": {
+        "source": "7_neon_hits.png",
+        "type": "copy"
+      },
+      "width": 1600
+    },
     "Graphics/7_neon_icons.png": {
       "height": 28,
       "optional": false,
