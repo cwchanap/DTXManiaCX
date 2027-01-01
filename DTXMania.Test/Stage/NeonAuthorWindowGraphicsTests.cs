@@ -234,6 +234,10 @@ public sealed class NeonAuthorWindowGraphicsTests
 
     private static SongListNode SongAt(string title, int jacket, string directory)
     {
+        Directory.CreateDirectory(directory);
+        var picture = Path.Combine(directory, $"{jacket}.png");
+        if (!File.Exists(picture))
+            File.WriteAllBytes(picture, Array.Empty<byte>());
         var chart = new SongChart
         {
             FilePath = Path.Combine(directory, "1.dtx"),

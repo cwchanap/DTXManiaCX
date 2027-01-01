@@ -73,20 +73,27 @@ public class StageAssetLoaderTests
         int peak = 0;
         int completed = 0;
         var workers = new List<Task>();
+        var dummyPath = Path.Combine(Path.GetTempPath(), "hpa1224-slot-" + Guid.NewGuid().ToString("N") + ".png");
+        File.WriteAllBytes(dummyPath, Array.Empty<byte>());
 
         try
         {
             for (int i = 0; i < requests; i++)
             {
+                // The third isStillWanted call is the check inside the decode slot;
+                // holding there measures decode-slot concurrency without a real decode.
+                int calls = 0;
                 workers.Add(loader.LoadTexture(
+                    _ => Task.FromResult<string?>(dummyPath),
                     () =>
                     {
+                        if (Interlocked.Increment(ref calls) != 3)
+                            return true;
                         lock (counterLock) { running++; peak = Math.Max(peak, running); }
                         release.Wait(TimeSpan.FromSeconds(5));
                         lock (counterLock) { running--; }
-                        return null;
+                        return true;
                     },
-                    () => true,
                     _ => completed++));
             }
 
@@ -110,6 +117,7 @@ public class StageAssetLoaderTests
 
         Assert.Equal(requests, completed);
         Assert.Equal(StageAssetLoader.MaxConcurrentImageDecodes, peak);
+        File.Delete(dummyPath);
     }
 
     [Fact]
@@ -170,6 +178,275 @@ public class StageAssetLoaderTests
         }
     }
 
+
+    [Fact]
+    public async Task LoadTexture_WhileFourPathsHang_ShouldStillLoadALocalPicture()
+    {
+        var scope = new StageBackgroundWorkScope();
+        var loader = CreateLoader(scope);
+        var imagePath = WriteTempPng();
+        var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var hanging = 0;
+        try
+        {
+            for (int i = 0; i < 4; i++)
+            {
+                _ = loader.LoadTexture(
+                    async token =>
+                    {
+                        if (Interlocked.Increment(ref hanging) == 4)
+                            started.TrySetResult();
+                        await Task.Delay(Timeout.InfiniteTimeSpan, token);
+                        return null;
+                    },
+                    () => true,
+                    _ => { });
+            }
+
+            await started.Task.WaitAsync(TimeSpan.FromSeconds(5));
+
+            TextureLoadResult? local = null;
+            var worker = loader.LoadTexture(
+                _ => Task.FromResult<string?>(imagePath),
+                () => true,
+                result => local = result);
+
+            // The local picture decodes while the four network paths still hang: a
+            // hanging path must not hold one of the decode slots.
+            await worker.WaitAsync(TimeSpan.FromSeconds(5));
+            scope.Drain();
+
+            Assert.NotNull(local);
+            Assert.Equal(imagePath, local!.Value.Path);
+            Assert.Equal(4, Volatile.Read(ref hanging));
+        }
+        finally
+        {
+            scope.Retire();
+            File.Delete(imagePath);
+        }
+    }
+
+    [Fact]
+    public async Task LoadSound_WhileFourPathsHang_ShouldStillLoadALocalSound()
+    {
+        var scope = new StageBackgroundWorkScope();
+        var factory = new DecodingSoundFactory();
+        var loader = new StageAssetLoader(() => scope, () => null, NullLogger.Instance, factory);
+        var audioPath = WriteTempAudioFile();
+        var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var hanging = 0;
+        try
+        {
+            for (int i = 0; i < 4; i++)
+            {
+                _ = loader.LoadSound(
+                    async token =>
+                    {
+                        if (Interlocked.Increment(ref hanging) == 4)
+                            started.TrySetResult();
+                        await Task.Delay(Timeout.InfiniteTimeSpan, token);
+                        return null;
+                    },
+                    () => true,
+                    _ => { });
+            }
+
+            await started.Task.WaitAsync(TimeSpan.FromSeconds(5));
+
+            ISound? local = null;
+            var worker = loader.LoadSound(
+                _ => Task.FromResult<string?>(audioPath),
+                () => true,
+                sound => local = sound);
+
+            await worker.WaitAsync(TimeSpan.FromSeconds(5));
+            scope.Drain();
+
+            Assert.NotNull(local);
+            Assert.Equal(1, factory.DecodeCount);
+            Assert.Equal(1, factory.CreatedCount);
+        }
+        finally
+        {
+            scope.Retire();
+            File.Delete(audioPath);
+        }
+    }
+
+    [Fact]
+    public async Task LoadTexture_WhenScopeRetiresWhilePathHangs_ShouldDropWithoutAnswer()
+    {
+        var scope = new StageBackgroundWorkScope();
+        var loader = CreateLoader(scope);
+        var resolverStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var resolverCanceled = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        int loaded = 0;
+
+        _ = loader.LoadTexture(
+            async token =>
+            {
+                resolverStarted.TrySetResult();
+                try
+                {
+                    await Task.Delay(Timeout.InfiniteTimeSpan, token);
+                }
+                catch (OperationCanceledException)
+                {
+                    resolverCanceled.TrySetResult();
+                    throw;
+                }
+                return null;
+            },
+            () => true,
+            _ => Interlocked.Increment(ref loaded));
+
+        await resolverStarted.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        scope.Retire();
+        await resolverCanceled.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        scope.Drain();
+
+        Assert.Equal(0, Volatile.Read(ref loaded));
+    }
+
+    [Fact]
+    public void LoadTexture_WhenPathArrivesAfterTheRequestWentStale_ShouldDropWithoutAnswer()
+    {
+        var scope = new StageBackgroundWorkScope();
+        var loader = CreateLoader(scope);
+        var pathGate = new TaskCompletionSource<string?>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var wanted = true;
+        int loaded = 0;
+        var imagePath = WriteTempPng();
+        try
+        {
+            var worker = loader.LoadTexture(
+                _ => pathGate.Task,
+                () => Volatile.Read(ref wanted),
+                _ => Interlocked.Increment(ref loaded));
+
+            Volatile.Write(ref wanted, false);
+            pathGate.SetResult(imagePath);
+            WaitForWorker(worker);
+            scope.Drain();
+
+            Assert.Equal(0, Volatile.Read(ref loaded));
+        }
+        finally
+        {
+            File.Delete(imagePath);
+        }
+    }
+
+
+    [Fact]
+    public async Task LoadSound_WhenPathIsPending_ShouldNotDecodeBeforeItArrives()
+    {
+        var scope = new StageBackgroundWorkScope();
+        var factory = new DecodingSoundFactory();
+        var loader = new StageAssetLoader(() => scope, () => null, NullLogger.Instance, factory);
+        var audioPath = WriteTempAudioFile();
+        var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var gate = new TaskCompletionSource<string?>(TaskCreationOptions.RunContinuationsAsynchronously);
+        int callbacks = 0;
+        try
+        {
+            var worker = loader.LoadSound(
+                _ =>
+                {
+                    started.TrySetResult();
+                    return gate.Task;
+                },
+                () => true,
+                _ => Interlocked.Increment(ref callbacks));
+
+            await started.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            Assert.Equal(0, Volatile.Read(ref factory.DecodeCount));
+
+            gate.SetResult(audioPath);
+            WaitForWorker(worker);
+            Assert.Equal(1, Volatile.Read(ref factory.DecodeCount));
+            scope.Drain();
+            Assert.Equal(1, Volatile.Read(ref callbacks));
+        }
+        finally
+        {
+            scope.Retire();
+            File.Delete(audioPath);
+        }
+    }
+
+    [Fact]
+    public async Task LoadSound_WhenScopeRetiresWhilePathHangs_ShouldDropWithoutAnswer()
+    {
+        var scope = new StageBackgroundWorkScope();
+        var factory = new DecodingSoundFactory();
+        var loader = new StageAssetLoader(() => scope, () => null, NullLogger.Instance, factory);
+        var resolverStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var resolverCanceled = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        int callbacks = 0;
+
+        _ = loader.LoadSound(
+            async token =>
+            {
+                resolverStarted.TrySetResult();
+                try
+                {
+                    await Task.Delay(Timeout.InfiniteTimeSpan, token);
+                }
+                catch (OperationCanceledException)
+                {
+                    resolverCanceled.TrySetResult();
+                    throw;
+                }
+                return null;
+            },
+            () => true,
+            _ => Interlocked.Increment(ref callbacks));
+
+        await resolverStarted.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        scope.Retire();
+        await resolverCanceled.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        scope.Drain();
+
+        Assert.Equal(0, Volatile.Read(ref callbacks));
+        Assert.Equal(0, Volatile.Read(ref factory.DecodeCount));
+    }
+
+    private static string WriteTempPng()
+    {
+        var path = Path.Combine(Path.GetTempPath(), "hpa1224-local-" + Guid.NewGuid().ToString("N") + ".png");
+        File.WriteAllBytes(
+            path,
+            Convert.FromBase64String(
+                "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGP4z8DwHwAFAAH/iZk9HQAAAABJRU5ErkJggg=="));
+        return path;
+    }
+
+    private sealed class DecodingSoundFactory : IGameSoundFactory
+    {
+        public int DecodeCount;
+        public int CreatedCount;
+
+        public bool AllowsSilentLoadFallback => true;
+
+        public DecodedSound Decode(string filePath, string? sourcePath = null, CancellationToken cancellationToken = default)
+        {
+            Interlocked.Increment(ref DecodeCount);
+            return new DecodedSound(new byte[4], 44100, Microsoft.Xna.Framework.Audio.AudioChannels.Mono);
+        }
+
+        public ISound Create(DecodedSound decoded, string sourcePath)
+        {
+            Interlocked.Increment(ref CreatedCount);
+            return new Moq.Mock<ISound>().Object;
+        }
+
+        public ISound? CreateSilent(string sourcePath) => null;
+
+        public void ReportLoadFailure(string sourcePath, Exception exception) =>
+            throw new InvalidOperationException("unexpected failure");
+    }
     private static string WriteTempAudioFile()
     {
         var path = Path.Combine(Path.GetTempPath(), "hpa-1019-preview-" + Guid.NewGuid().ToString("N") + ".ogg");

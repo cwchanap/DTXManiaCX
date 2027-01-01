@@ -127,6 +127,28 @@ public sealed class SongSelectionStageOnlineTests : IDisposable
         Assert.Equal(7, drawn.Count);
     }
 
+
+    [Fact]
+    public void Activate_ShouldGiveTheOnlineLibraryToTheRowListAndBigPicture()
+    {
+        var handler = new FakeHttpHandler
+        {
+            Respond = (_, _, _) => Task.FromResult(JsonResponse("{\"songs\":[]}"))
+        };
+        var online = new OnlineLibrary(
+            new OnlineLibraryClient(new HttpClient(handler)),
+            () => "http://library.test",
+            Path.Combine(_root, "previews"));
+        _disposables.Add(online);
+        var stage = CreateHeadlessStage(online);
+
+        stage.Activate();
+        Assert.Same(online, GetPrivateField<SongListDisplay>(stage, "_songListDisplay")!.OnlineLibrary);
+        Assert.Same(online, GetPrivateField<PreviewImagePanel>(stage, "_previewImagePanel")!.OnlineLibrary);
+        stage.Deactivate();
+        stage.Dispose();
+    }
+
     private SongSelectionStage CreateHeadlessStage(OnlineLibrary online)
     {
         var library = new SongLibrary(new SongDatabase(Path.Combine(_root, $"{Guid.NewGuid():N}.db")));

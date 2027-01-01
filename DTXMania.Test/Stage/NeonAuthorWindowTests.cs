@@ -126,6 +126,17 @@ public class NeonAuthorWindowTests
         Assert.Empty(_loader.TextureRequests);
     }
 
+
+    [Fact]
+    public void Open_WhenTheChartPictureIsMissing_ShouldAskForNothing()
+    {
+        _songs[2].DatabaseChart!.PreviewImage = "missing.png";
+
+        View().Update(Window());
+
+        Assert.Empty(_loader.TextureRequests);
+    }
+
     [Fact]
     public void ATypedNameTooLongForTheField_ShouldNeverStartWithHalfAnEmoji()
     {
@@ -185,9 +196,14 @@ public class NeonAuthorWindowTests
 
     private static SongListNode Song(string title)
     {
+        var songDirectory = Path.Combine(Pack, title);
+        Directory.CreateDirectory(songDirectory);
+        var imagePath = Path.Combine(songDirectory, $"{title}.png");
+        if (!File.Exists(imagePath))
+            File.WriteAllBytes(imagePath, Array.Empty<byte>());
         var chart = new SongChart
         {
-            FilePath = Path.Combine(Pack, title, "1.dtx"),
+            FilePath = Path.Combine(songDirectory, "1.dtx"),
             HasDrumChart = true,
             DrumLevel = 50,
             PreviewImage = $"{title}.png"
@@ -199,7 +215,7 @@ public class NeonAuthorWindowTests
             DatabaseSong = new SongEntity { Title = title, Charts = new List<SongChart> { chart } },
             DatabaseChart = chart,
             ExistingCharts = new[] { chart },
-            DirectoryPath = Path.Combine(Pack, title)
+            DirectoryPath = songDirectory
         };
     }
 }

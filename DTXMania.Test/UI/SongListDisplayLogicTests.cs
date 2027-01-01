@@ -1548,6 +1548,40 @@ public class SongListDisplayLogicTests
         rm.VerifyNoOtherCalls();
     }
 
+
+    [Fact]
+    public void UpdateBarCache_WhenChartPictureIsMissing_ShouldKeepDefaultWithoutAsking()
+    {
+        var loader = new FakeBackgroundAssetLoader();
+        var display = new SongListDisplay { AssetLoader = loader };
+        var songs = CreateSongsWithJackets(1);
+        songs[0].DatabaseChart!.PreviewImage = "absent.png";
+        display.CurrentList = songs;
+
+        InvokePrivate<object?>(display, "UpdateBarCache");
+
+        Assert.Empty(loader.TextureRequests);
+        Assert.Null(display.GetCachedBar(songs[0])!.PreviewImage);
+    }
+
+    [Trait("Category", "LinuxCase")]
+    [Fact]
+    public void UpdateBarCache_WhenChartPictureCaseDiffers_ShouldAskForTheExistingFile()
+    {
+        var loader = new FakeBackgroundAssetLoader();
+        var display = new SongListDisplay { AssetLoader = loader };
+        var songs = CreateSongsWithJackets(1);
+        songs[0].DatabaseChart!.PreviewImage = "JACKET0.PNG";
+        display.CurrentList = songs;
+
+        InvokePrivate<object?>(display, "UpdateBarCache");
+
+        var request = Assert.Single(loader.TextureRequests);
+        var path = request.ResolvePath();
+        Assert.NotNull(path);
+        Assert.True(File.Exists(path));
+    }
+
     [Fact]
     public void UpdateBarCache_WhenPreviewPathHasInvalidChars_ShouldSkipThatJacketWithoutThrowing()
     {
@@ -3470,11 +3504,17 @@ public class SongListDisplayLogicTests
 
     private static List<SongListNode> CreateSongsWithJackets(int count)
     {
-        // Paths only: the fake loader never touches the file system.
+        // The shared chart-picture lookup requires the named #PREIMAGE file to
+        // exist; the fake loader itself never reads it.
         var dir = Path.Combine(Path.GetTempPath(), "hpa1224-jackets");
         var songs = new List<SongListNode>();
         for (int i = 0; i < count; i++)
         {
+            var songDirectory = Path.Combine(dir, $"song{i}");
+            Directory.CreateDirectory(songDirectory);
+            var imagePath = Path.Combine(songDirectory, $"jacket{i}.png");
+            if (!File.Exists(imagePath))
+                File.WriteAllBytes(imagePath, Array.Empty<byte>());
             songs.Add(new SongListNode
             {
                 Type = NodeType.Score,
@@ -3482,7 +3522,7 @@ public class SongListDisplayLogicTests
                 Scores = new SongScore[5],
                 DatabaseChart = new SongChart
                 {
-                    FilePath = Path.Combine(dir, $"song{i}", "song.dtx"),
+                    FilePath = Path.Combine(songDirectory, "song.dtx"),
                     PreviewImage = $"jacket{i}.png"
                 }
             });

@@ -2,11 +2,13 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
+using System.Threading.Tasks;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
 using DTXMania.Game.Lib.UI;
 using DTXMania.Game.Lib.UI.Layout;
 using DTXMania.Game.Lib.Resources;
+using DTXMania.Game.Lib.Song.Online;
 
 namespace DTXMania.Game.Lib.Song.Components
 {
@@ -92,6 +94,9 @@ namespace DTXMania.Game.Lib.Song.Components
         /// shows the default preview.
         /// </summary>
         internal IBackgroundAssetLoader? AssetLoader { get; set; }
+
+        /// <summary>Fetches the big picture of a not-downloaded Latest songs row (DTXCX-85).</summary>
+        internal OnlineLibrary? OnlineLibrary { get; set; }
 
         /// <summary>
         /// Set by the stage each frame: while the song list is moving the rest
@@ -397,16 +402,24 @@ namespace DTXMania.Game.Lib.Song.Components
         /// Starts the off-thread load of the selected song's preview image. The
         /// song directory comes from node data on the update thread; finding the
         /// file and decoding it run on the worker. No image (or a failed load)
-        /// shows the default preview.
+        /// shows the default preview. A not-downloaded Latest songs row uses the
+        /// online library's picture instead of files on disk (DTXCX-85).
         /// </summary>
         private void BeginPreviewImageLoad()
         {
-            if (_currentSong?.Type != NodeType.Score)
+            if (_currentSong is not { Type: NodeType.Score } song)
                 return;
 
-            var songDirectory = GetSongDirectoryFromNode(_currentSong);
-            var activeRoots = _activeSongRootPaths;
             var request = _requestVersion;
+            if (SongGroupBuilder.IsOnlineListRow(song))
+            {
+                BeginOnlinePreviewImageLoad(song, request);
+                return;
+            }
+
+            var songDirectory = GetSongDirectoryFromNode(song);
+            var chartPreviewImage = GetChartPreviewImage(song);
+            var activeRoots = _activeSongRootPaths;
 
             if (AssetLoader == null || string.IsNullOrEmpty(songDirectory))
             {
@@ -418,10 +431,42 @@ namespace DTXMania.Game.Lib.Song.Components
             // image never puts its full-size pixels on the managed heap.
             _loadInFlight = true;
             AssetLoader.LoadTexture(
-                () => FindPreviewImagePath(songDirectory, activeRoots),
+                _ => Task.FromResult(FindPreviewImagePath(songDirectory, chartPreviewImage, activeRoots)),
                 () => request == Volatile.Read(ref _requestVersion),
                 result => CompletePreviewImageLoad(result.Texture),
                 GetPanelMetrics().ContentSize);
+        }
+
+        private void BeginOnlinePreviewImageLoad(SongListNode song, int request)
+        {
+            var onlineSong = song.OnlineSong;
+            var library = OnlineLibrary;
+            if (AssetLoader == null || library == null || onlineSong is not { HasImage: true })
+            {
+                CompletePreviewImageLoad(null);
+                return;
+            }
+
+            _loadInFlight = true;
+            Func<bool> isStillWanted = () => request == Volatile.Read(ref _requestVersion);
+            AssetLoader.LoadTexture(
+                async token => await library
+                    .FetchFileAsync(onlineSong, OnlineFileKind.Image, isStillWanted, token)
+                    .ConfigureAwait(false),
+                isStillWanted,
+                result => CompletePreviewImageLoad(result.Texture),
+                GetPanelMetrics().ContentSize);
+        }
+
+        /// <summary>The chart's own #PREIMAGE name; the first chart stands in when DatabaseChart is absent.</summary>
+        private static string? GetChartPreviewImage(SongListNode song)
+        {
+            if (song.DatabaseChart is { PreviewImage: { Length: > 0 } preview })
+                return preview;
+
+            var fallback = song.ExistingCharts?.FirstOrDefault()
+                ?? song.DatabaseSong?.Charts?.FirstOrDefault();
+            return string.IsNullOrEmpty(fallback?.PreviewImage) ? null : fallback.PreviewImage;
         }
 
         private void CompletePreviewImageLoad(ITexture? texture)
@@ -436,19 +481,28 @@ namespace DTXMania.Game.Lib.Song.Components
         }
 
         /// <summary>
-        /// Resolves the song directory and finds its preview image. Runs on the
-        /// worker thread: it only touches the file system and its arguments.
+        /// Resolves the song directory and finds its preview image: the chart's own
+        /// #PREIMAGE first, then the conventional preview, jacket and banner names.
+        /// Runs on the worker thread: it only touches the file system and its arguments.
         /// </summary>
-        internal static string? FindPreviewImagePath(string? songDirectory, IReadOnlyList<string> activeSongRootPaths)
+        internal static string? FindPreviewImagePath(
+            string? songDirectory, string? chartPreviewImage, IReadOnlyList<string> activeSongRootPaths)
         {
             if (string.IsNullOrEmpty(songDirectory))
                 return null;
 
             var resolvedDirectory = ResolveSongDirectoryPath(songDirectory, activeSongRootPaths);
-            return System.IO.Directory.Exists(resolvedDirectory)
-                ? FindPreviewImageFile(resolvedDirectory)
-                : null;
+            if (!System.IO.Directory.Exists(resolvedDirectory))
+                return null;
+
+            if (SongBarRenderer.ResolvePreviewImagePath(resolvedDirectory, chartPreviewImage) is { } chartPicture)
+                return chartPicture;
+
+            return FindPreviewImageFile(resolvedDirectory);
         }
+
+        internal static string? FindPreviewImagePath(string? songDirectory, IReadOnlyList<string> activeSongRootPaths) =>
+            FindPreviewImagePath(songDirectory, null, activeSongRootPaths);
 
         /// <summary>
         /// Get the song directory from a SongListNode by checking DatabaseSong charts and DirectoryPath

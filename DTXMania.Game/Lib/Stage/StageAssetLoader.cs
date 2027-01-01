@@ -1,4 +1,5 @@
 using System;
+using System.IO;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
@@ -10,10 +11,14 @@ namespace DTXMania.Game.Lib.Stage
 {
     /// <summary>
     /// <see cref="IBackgroundAssetLoader"/> over the active stage's
-    /// <see cref="StageBackgroundWorkScope"/> (HPA-1224): the decode runs on
-    /// the thread pool and the completion is applied by the scope's drain at
+    /// <see cref="StageBackgroundWorkScope"/> (HPA-1224): the path wait and decode
+    /// run on the thread pool and the completion is applied by the scope's drain at
     /// the start of the stage update. Work started by a retired activation is
     /// dropped with it. Without a live scope or graphics device nothing loads.
+    ///
+    /// DTXCX-85: a path may be slow to find (the online library fetches the file
+    /// first), so the path is awaited before a decode slot is taken. A slow fetch
+    /// therefore never occupies one of the image decode slots a local picture needs.
     /// </summary>
     internal sealed class StageAssetLoader : IBackgroundAssetLoader
     {
@@ -53,31 +58,57 @@ namespace DTXMania.Game.Lib.Stage
         }
 
         public Task LoadTexture(
-            Func<string?> resolvePath,
+            Func<CancellationToken, Task<string?>> resolvePath,
             Func<bool> isStillWanted,
             Action<TextureLoadResult> onLoaded,
             int thumbnailSize = 0,
             bool mipmaps = false)
         {
+            ArgumentNullException.ThrowIfNull(resolvePath);
+            ArgumentNullException.ThrowIfNull(isStillWanted);
+            ArgumentNullException.ThrowIfNull(onLoaded);
+
             var scope = _getScope();
             if (scope == null)
                 return Task.CompletedTask;
 
-            return scope.RunAsync<(string? Path, DecodedImage? Image, DecodedImage[] Smaller, bool CacheableFailure)>(
+            return scope.RunAsync<TextureWork>(
                 async token =>
                 {
+                    // A request that went stale in the queue is skipped before touching
+                    // the disk or the network.
+                    if (token.IsCancellationRequested || !isStillWanted())
+                        return TextureWork.DroppedWork;
+
+                    string? path;
+                    try
+                    {
+                        path = await resolvePath(token).ConfigureAwait(false);
+                    }
+                    catch (OperationCanceledException) when (token.IsCancellationRequested)
+                    {
+                        return TextureWork.DroppedWork;
+                    }
+
+                    // Wait for the path before taking a decode slot: a hanging network
+                    // fetch must not hold a slot a local picture needs.
+                    if (token.IsCancellationRequested || !isStillWanted())
+                        return TextureWork.DroppedWork;
+
+                    if (string.IsNullOrEmpty(path))
+                        return new TextureWork(null, null, [], false, false);
+
                     await _imageDecodeSlots.WaitAsync(token).ConfigureAwait(false);
                     try
                     {
-                        // A request that went stale while queued (the bar scrolled
-                        // away, the stage left) is skipped before touching the disk.
+                        // A request that went stale while waiting for a slot is skipped
+                        // before decoding.
                         if (token.IsCancellationRequested || !isStillWanted())
-                            return (null, null, [], false);
+                            return TextureWork.DroppedWork;
 
-                        var path = resolvePath();
                         var image = ImageFileDecoder.TryDecode(path, out var cacheableFailure, thumbnailSize);
                         var smaller = mipmaps && image != null ? image.Halves().ToArray() : [];
-                        return (path, image, smaller, cacheableFailure);
+                        return new TextureWork(path, image, smaller, cacheableFailure, false);
                     }
                     finally
                     {
@@ -86,7 +117,9 @@ namespace DTXMania.Game.Lib.Stage
                 },
                 decoded =>
                 {
-                    if (!isStillWanted())
+                    // A request the loader dropped gets no answer at all, so a row whose
+                    // request belonged to an earlier rest knows it still has no picture.
+                    if (decoded.Dropped || !isStillWanted())
                         return;
 
                     ITexture? texture = null;
@@ -117,38 +150,66 @@ namespace DTXMania.Game.Lib.Stage
         }
 
         public Task LoadSound(
-            string path,
+            Func<CancellationToken, Task<string?>> resolvePath,
             Func<bool> isStillWanted,
             Action<ISound?> onLoaded)
         {
+            ArgumentNullException.ThrowIfNull(resolvePath);
+            ArgumentNullException.ThrowIfNull(isStillWanted);
+            ArgumentNullException.ThrowIfNull(onLoaded);
+
             var scope = _getScope();
             if (scope == null)
                 return Task.CompletedTask;
 
-            return scope.Run(
-                // A stale request is skipped before any decode (an MP3 starts
-                // FFmpeg). A missing preview file is ordinary metadata drift,
-                // not a failure.
-                token => !token.IsCancellationRequested && isStillWanted() && System.IO.File.Exists(path)
-                    ? _soundFactory.Decode(path, path, token)
-                    : null,
-                decoded =>
+            // Per-call so a decode fault reports the path this request resolved.
+            string? soundPath = null;
+            return scope.RunAsync<SoundWork>(
+                async token =>
                 {
-                    if (!isStillWanted())
+                    if (token.IsCancellationRequested || !isStillWanted())
+                        return SoundWork.DroppedWork;
+
+                    string? path;
+                    try
+                    {
+                        path = await resolvePath(token).ConfigureAwait(false);
+                    }
+                    catch (OperationCanceledException) when (token.IsCancellationRequested)
+                    {
+                        return SoundWork.DroppedWork;
+                    }
+
+                    // The path wait happens before any decode work, so a slow network
+                    // preview never starts an MP3 decode (FFmpeg) that would hold up others.
+                    if (token.IsCancellationRequested || !isStillWanted())
+                        return SoundWork.DroppedWork;
+
+                    // A missing preview file is ordinary metadata drift, not a failure.
+                    if (string.IsNullOrEmpty(path) || !File.Exists(path))
+                        return new SoundWork(null, null, false);
+
+                    soundPath = path;
+                    var decoded = _soundFactory.Decode(path, path, token);
+                    return new SoundWork(path, decoded, false);
+                },
+                result =>
+                {
+                    if (result.Dropped || !isStillWanted())
                         return;
 
                     ISound? sound = null;
-                    if (decoded != null)
+                    if (result.Decoded != null)
                     {
                         try
                         {
-                            sound = _soundFactory.Create(decoded, path);
+                            sound = _soundFactory.Create(result.Decoded, result.Path!);
                             sound.AddReference();
                         }
                         catch (Exception ex)
                         {
-                            _logger.LogWarning(ex, "Preview sound could not be created: {Path}", path);
-                            _soundFactory.ReportLoadFailure(path, ex);
+                            _logger.LogWarning(ex, "Preview sound could not be created: {Path}", result.Path);
+                            _soundFactory.ReportLoadFailure(result.Path!, ex);
                         }
                     }
 
@@ -156,15 +217,31 @@ namespace DTXMania.Game.Lib.Stage
                 },
                 ex =>
                 {
-                    _logger.LogWarning(ex, "Preview sound could not be decoded: {Path}", path);
+                    _logger.LogWarning(ex, "Preview sound could not be decoded: {Path}", soundPath);
                     // A retired/canceled request must not poison a capture; only the
                     // current wanted preview failure is a real render failure.
                     if (isStillWanted())
                     {
-                        _soundFactory.ReportLoadFailure(path, ex);
+                        if (soundPath != null)
+                            _soundFactory.ReportLoadFailure(soundPath, ex);
                         onLoaded(null);
                     }
                 });
+        }
+
+        private readonly record struct TextureWork(
+            string? Path,
+            DecodedImage? Image,
+            DecodedImage[] Smaller,
+            bool CacheableFailure,
+            bool Dropped)
+        {
+            internal static TextureWork DroppedWork => new(null, null, [], false, true);
+        }
+
+        private readonly record struct SoundWork(string? Path, DecodedSound? Decoded, bool Dropped)
+        {
+            internal static SoundWork DroppedWork => new(null, null, true);
         }
     }
 }

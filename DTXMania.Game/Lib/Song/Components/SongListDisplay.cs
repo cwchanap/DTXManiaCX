@@ -11,6 +11,8 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
+using System.Threading;
+using DTXMania.Game.Lib.Song.Online;
 
 namespace DTXMania.Game.Lib.Song.Components
 {
@@ -173,6 +175,11 @@ namespace DTXMania.Game.Lib.Song.Components
         private readonly Dictionary<SongListNode, SongBarInfo> _barCache =
             new(ReferenceEqualityComparer.Instance);
         private readonly Stack<ITexture> _titleTargetPool = new();
+        // DTXCX-85: online row pictures belong to one rest of the list and are
+        // asked only for rows on screen. The version is read from worker threads.
+        private int _onlineRestVersion;
+        private int _visibleRows = SongSelectionUILayout.SongBars.VisibleItems;
+        private readonly HashSet<SongListNode> _onScreenNodes = new(ReferenceEqualityComparer.Instance);
         // Jackets whose decode failed stay on the default preview until RefreshDisplay;
         // a missing or guard-rejected file is not listed, so it is tried again once
         // its bar leaves the cache window and comes back.
@@ -412,6 +419,26 @@ namespace DTXMania.Game.Lib.Song.Components
         /// </summary>
         internal IBackgroundAssetLoader? AssetLoader { get; set; }
 
+        /// <summary>
+        /// How many rows the active skin draws on screen (DTXCX-85): 7 on CX Neon,
+        /// 13 on NX. Online row pictures are asked only for these rows.
+        /// </summary>
+        internal int VisibleRows
+        {
+            get => _visibleRows;
+            set
+            {
+                value = Math.Max(1, value);
+                if (_visibleRows == value)
+                    return;
+                _visibleRows = value;
+                InvalidateOnlineRequests();
+            }
+        }
+
+        /// <summary>Fetches pictures of not-downloaded Latest songs rows (DTXCX-85).</summary>
+        internal OnlineLibrary? OnlineLibrary { get; set; }
+
         #endregion
 
         #region Events
@@ -457,6 +484,7 @@ namespace DTXMania.Game.Lib.Song.Components
 
             // No wrapping: the display loops the list infinitely.
             _targetScrollCounter += SCROLL_UNIT;
+            InvalidateOnlineRequests();
         }
 
         /// <summary>
@@ -468,6 +496,7 @@ namespace DTXMania.Game.Lib.Song.Components
                 return;
 
             _targetScrollCounter -= SCROLL_UNIT;
+            InvalidateOnlineRequests();
         }
 
         /// <summary>
@@ -502,9 +531,12 @@ namespace DTXMania.Game.Lib.Song.Components
             _targetScrollCounter = index * SCROLL_UNIT;
             _currentScrollCounter = _targetScrollCounter;
             _scrollStepElapsedMs = 0.0;
+            InvalidateOnlineRequests();
 
             UpdateSelectionCore(forceSelectionEvent);
         }
+
+        private void InvalidateOnlineRequests() => Interlocked.Increment(ref _onlineRestVersion);
 
         /// <summary>
         /// Moves to the selected song's next difficulty in the given direction (1 or -1).
@@ -538,6 +570,7 @@ namespace DTXMania.Game.Lib.Song.Components
         {
             ReleaseBarCache();
             _failedPreviewImagePaths.Clear();
+            InvalidateOnlineRequests();
         }
 
         /// <summary>
@@ -1840,6 +1873,22 @@ namespace DTXMania.Game.Lib.Song.Components
                     ReleaseBarInfo(evicted);
             }
 
+            // Online rows ask only for rows on screen at rest; local rows keep asking
+            // for every cached bar, also while the list moves (DTXCX-85, spec §6).
+            UpdateOnScreenNodes(count);
+            foreach (var cached in _barCache.Values)
+            {
+                if (!SongGroupBuilder.IsOnlineListRow(cached.SongNode)
+                    || _onScreenNodes.Contains(cached.SongNode))
+                    continue;
+
+                // A failed row asks again only after it left the screen and came back.
+                cached.OnlinePreviewFailed = false;
+                cached.OnlinePreviewRest = -1;
+            }
+
+            bool atRest = IsScrollComplete;
+
             // 3. Fill: visible bars first, then the margin under a small budget.
             for (int barIndex = 0; barIndex < VISIBLE_ITEMS; barIndex++)
             {
@@ -1848,7 +1897,7 @@ namespace DTXMania.Game.Lib.Song.Components
 
                 var barInfo = GetOrCreateBarInfo(_currentList[songIndex], renderTitle: true);
                 if (barInfo != null)
-                    RequestPreviewImage(barInfo);
+                    RequestPreviewImage(barInfo, atRest);
             }
 
             if (!hasMargin)
@@ -1871,7 +1920,28 @@ namespace DTXMania.Game.Lib.Song.Components
                     // Failed renders count too, so the budget bounds the work.
                     if (canRender && !attemptedBefore && barInfo.TitleRenderAttempted)
                         marginRenders++;
-                    RequestPreviewImage(barInfo);
+                    RequestPreviewImage(barInfo, atRest);
+                }
+            }
+        }
+
+        /// <summary>
+        /// The rows the active skin draws at the current scroll position (DTXCX-85):
+        /// <see cref="VisibleRows"/> rows centred on the selected row. A small list shows
+        /// only its own rows, matching <see cref="TryResolveSlidingBar"/>.
+        /// </summary>
+        private void UpdateOnScreenNodes(int count)
+        {
+            _onScreenNodes.Clear();
+            int visibleRows = Math.Max(1, _visibleRows);
+            int centerRow = visibleRows / 2;
+            for (int slot = -centerRow; slot < visibleRows - centerRow; slot++)
+            {
+                if (TryResolveSlidingBar(
+                        _currentScrollCounter, slot, count, out int songIndex, out _, out float alpha,
+                        visibleRows, centerRow))
+                {
+                    _onScreenNodes.Add(_currentList[songIndex]);
                 }
             }
         }
@@ -1975,8 +2045,14 @@ namespace DTXMania.Game.Lib.Song.Components
         /// the jackets of its first songs instead. The result is dropped if the bar left the
         /// cache meanwhile.
         /// </summary>
-        private void RequestPreviewImage(SongBarInfo barInfo)
+        private void RequestPreviewImage(SongBarInfo barInfo, bool atRest)
         {
+            if (SongGroupBuilder.IsOnlineListRow(barInfo.SongNode))
+            {
+                RequestOnlinePreviewImage(barInfo, atRest);
+                return;
+            }
+
             if (barInfo.PreviewImageRequested)
                 return;
 
@@ -2005,6 +2081,65 @@ namespace DTXMania.Game.Lib.Song.Components
                 barInfo.PreviewImage?.RemoveReference();
                 barInfo.PreviewImage = jacket;
             });
+        }
+
+        /// <summary>
+        /// Starts an online row's picture request when the list rests with the row on
+        /// screen (DTXCX-85). A request belongs to one rest: a move invalidates it, the
+        /// loader drops it without an answer, and the row asks anew at the next rest.
+        /// </summary>
+        private void RequestOnlinePreviewImage(SongBarInfo barInfo, bool atRest)
+        {
+            if (AssetLoader == null || OnlineLibrary is not { } library)
+                return;
+
+            var onlineSong = barInfo.SongNode.OnlineSong;
+            if (onlineSong == null || barInfo.PreviewImage != null)
+                return;
+            if (!atRest || !_onScreenNodes.Contains(barInfo.SongNode))
+                return;
+
+            int rest = Volatile.Read(ref _onlineRestVersion);
+            if (barInfo.OnlinePreviewRest == rest)
+                return;
+
+            // The list says whether a picture exists; without one nothing is asked.
+            if (!onlineSong.HasImage)
+            {
+                barInfo.OnlinePreviewRest = rest;
+                return;
+            }
+
+            if (barInfo.OnlinePreviewFailed)
+                return;
+
+            barInfo.OnlinePreviewRest = rest;
+            var wanted = new Func<bool>(() =>
+                !barInfo.Released && Volatile.Read(ref _onlineRestVersion) == rest);
+            AssetLoader.LoadTexture(
+                async token => await library
+                    .FetchFileAsync(onlineSong, OnlineFileKind.Image, wanted, token)
+                    .ConfigureAwait(false),
+                wanted,
+                result =>
+                {
+                    if (barInfo.PreviewImage != null)
+                    {
+                        // A late duplicate is dropped and its texture released.
+                        result.Texture?.RemoveReference();
+                        return;
+                    }
+
+                    if (result.Texture != null)
+                    {
+                        barInfo.PreviewImage = result.Texture;
+                        return;
+                    }
+
+                    barInfo.OnlinePreviewFailed = true;
+                },
+                ThumbnailSize,
+                mipmaps: false);
         }
 
         private void LoadJacket(SongBarInfo barInfo, SongListNode song, int size, bool mipmaps, Action<ITexture> onLoaded)

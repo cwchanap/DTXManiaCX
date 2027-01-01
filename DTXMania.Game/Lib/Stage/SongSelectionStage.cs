@@ -347,8 +347,11 @@ namespace DTXMania.Game.Lib.Stage
             // HPA-802: the preview controller resolves the resource manager lazily,
             // only when a preview loads — construction does no filesystem work.
             _previewController = createPreviewInstance == null
-                ? new SongSelectionPreviewController(() => _resourceManager, _assetLoader, Logger)
-                : new SongSelectionPreviewController(() => _resourceManager, _assetLoader, Logger, createPreviewInstance);
+                ? new SongSelectionPreviewController(
+                    () => _resourceManager, _assetLoader, Logger, () => _game.OnlineLibrary)
+                : new SongSelectionPreviewController(
+                    () => _resourceManager, _assetLoader, Logger, createPreviewInstance,
+                    () => _game.OnlineLibrary);
             // HPA-802: the intake resolves the game-owned library lazily —
             // construction does no database or filesystem work.
             _intake = new SongSelectionLibraryIntake(() => Library);
@@ -876,7 +879,8 @@ namespace DTXMania.Game.Lib.Stage
                 ArtistFont = _artistFont,
                 SongTitleFont = _songTitleFont,
                 WhitePixel = _whitePixel,
-                AssetLoader = _assetLoader
+                AssetLoader = _assetLoader,
+                OnlineLibrary = _game.OnlineLibrary
             };            // Initialize Phase 2 enhanced rendering
             try
             {
@@ -909,7 +913,8 @@ namespace DTXMania.Game.Lib.Stage
                 HasStatusPanel = true, // We have a status panel, so use right-side positioning
                 WhitePixel = _whitePixel,
                 ActiveSongRootPaths = Array.Empty<string>(),
-                AssetLoader = _assetLoader
+                AssetLoader = _assetLoader,
+                OnlineLibrary = _game.OnlineLibrary
             };
 
             // The Neon view sets the list's jacket size, so it is made before the list is filled.
@@ -4088,6 +4093,17 @@ namespace DTXMania.Game.Lib.Stage
             // While its delete runs the song's preview does not start (spec §3).
             if (BlocksDeletedSong(selectedNode))
                 return;
+
+            // A not-downloaded Latest songs row asks the online library after the rest
+            // wait; a song without a preview stops any previous one and stays silent.
+            if (selectedNode != null && SongGroupBuilder.IsOnlineListRow(selectedNode))
+            {
+                if (selectedNode.OnlineSong is { } onlineSong)
+                    _previewController.RequestOnlinePreview(onlineSong);
+                else
+                    _previewController.Stop();
+                return;
+            }
 
             if (selectedNode?.DatabaseChart?.PreviewFile == null || string.IsNullOrEmpty(selectedNode.DatabaseChart.PreviewFile))
             {

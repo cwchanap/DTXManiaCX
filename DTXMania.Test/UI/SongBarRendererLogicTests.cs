@@ -201,17 +201,81 @@ public class SongBarRendererLogicTests
     }
 
     [Fact]
-    public void GetResolvedPreviewImagePath_ShouldResolveAgainstChartDirectory()
+    public void GetResolvedPreviewImagePath_ShouldResolveExistingFileAgainstChartDirectory()
     {
-        var chartPath = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "songs", "chart.dtx");
-        var node = new SongListNode
+        var dir = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "dtx-bar-preview-" + Guid.NewGuid().ToString("N"));
+        System.IO.Directory.CreateDirectory(dir);
+        try
         {
-            DatabaseChart = new SongChart { FilePath = chartPath, PreviewImage = "jacket.png" }
-        };
+            var chartPath = System.IO.Path.Combine(dir, "chart.dtx");
+            var jacketPath = System.IO.Path.Combine(dir, "jacket.png");
+            System.IO.File.WriteAllBytes(jacketPath, Array.Empty<byte>());
+            var node = new SongListNode
+            {
+                DatabaseChart = new SongChart { FilePath = chartPath, PreviewImage = "jacket.png" }
+            };
 
-        Assert.Equal(
-            System.IO.Path.GetFullPath(System.IO.Path.Combine(System.IO.Path.GetTempPath(), "songs", "jacket.png")),
-            SongBarRenderer.GetResolvedPreviewImagePath(node));
+            Assert.Equal(jacketPath, SongBarRenderer.GetResolvedPreviewImagePath(node));
+        }
+        finally
+        {
+            System.IO.Directory.Delete(dir, true);
+        }
+    }
+
+    [Trait("Category", "LinuxCase")]
+    [Fact]
+    public void GetResolvedPreviewImagePath_WhenNameCaseDiffers_ShouldFindTheOnDiskFile()
+    {
+        var dir = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "dtx-bar-preview-case-" + Guid.NewGuid().ToString("N"));
+        System.IO.Directory.CreateDirectory(dir);
+        try
+        {
+            var jacketPath = System.IO.Path.Combine(dir, "JACKET.PNG");
+            System.IO.File.WriteAllBytes(jacketPath, Array.Empty<byte>());
+            var node = new SongListNode
+            {
+                DatabaseChart = new SongChart
+                {
+                    FilePath = System.IO.Path.Combine(dir, "chart.dtx"),
+                    PreviewImage = "jacket.png"
+                }
+            };
+
+            var resolved = SongBarRenderer.GetResolvedPreviewImagePath(node);
+
+            Assert.NotNull(resolved);
+            Assert.True(System.IO.File.Exists(resolved));
+            Assert.Equal("JACKET.PNG", System.IO.Path.GetFileName(resolved), StringComparer.OrdinalIgnoreCase);
+        }
+        finally
+        {
+            System.IO.Directory.Delete(dir, true);
+        }
+    }
+
+    [Fact]
+    public void GetResolvedPreviewImagePath_WhenNamedFileIsMissing_ShouldReturnNull()
+    {
+        var dir = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "dtx-bar-missing-" + Guid.NewGuid().ToString("N"));
+        System.IO.Directory.CreateDirectory(dir);
+        try
+        {
+            var node = new SongListNode
+            {
+                DatabaseChart = new SongChart
+                {
+                    FilePath = System.IO.Path.Combine(dir, "chart.dtx"),
+                    PreviewImage = "absent.png"
+                }
+            };
+
+            Assert.Null(SongBarRenderer.GetResolvedPreviewImagePath(node));
+        }
+        finally
+        {
+            System.IO.Directory.Delete(dir, true);
+        }
     }
 
     [Fact]
