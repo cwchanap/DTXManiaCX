@@ -39,11 +39,13 @@ Non-goals:
 | -- | -- |
 | `OnlineSong`, `OnlineSongList` (new, `Lib/Song/Online`) | The library's answer as immutable data, newest first. Reads the JSON and says whether it is a valid list |
 | `OnlineLibraryClient` (new) | The HTTP contract: list, picture, preview sound. Owns the `HttpClient`. The only unit that knows addresses, headers and status codes |
-| `OnlineLibrary` (new) | Game-owned, reached through `IStageGame` like `SongAuthorStore`. Holds the current list or nothing, asks for it, and keeps the temp folder with preview files |
+| `OnlineLibrary` (new) | Game-owned, reached through `IStageGame` like `SongAuthorStore`. Holds the current list or nothing, asks for it, and fetches preview files into its temp folder |
 | `LatestSongsBuilder` (new, pure) | From the list and the applied library: finds the local song for each list song, makes the tab's rows, and gives the list's authors by chart file |
 | `SongAuthors`, `SongAuthorStore` | One more, weakest set of authors |
-| `SongSelectionStage` | Which tabs there are now, taking over a new list, what confirm, bookmark and the preview do on an online row |
-| Neon and NX drawing | The looks (section 6) |
+| `SongSelectionTabs` | Which tabs there are now, which one is next, and the way back to All Songs when the open tab goes |
+| `IBackgroundAssetLoader`, `StageAssetLoader` | Finding a file's path may now take time, and happens before the decode slots (section 6) |
+| `SongSelectionStage` | Taking over a new list, and what confirm, bookmark and the preview do on an online row |
+| Neon and NX drawing | The looks (section 8) |
 
 `OnlineLibrary.Current` is the list, or null when the tab must not show. The stage compares that reference on each update. There are no events and no status values, because nothing in the game may say why the tab is missing. DTXCX-86 adds one path to the client and one action to confirm.
 
@@ -54,7 +56,7 @@ Non-goals:
 - While a request runs, the last answer stays. So song select never waits, and the tab comes or goes when the answer arrives.
 - The last valid list stays in memory with its ETag also while the tab is hidden. An unchanged list keeps the same object, and then nothing is rebuilt.
 - A failed request writes one line to the log, at information level, without the address.
-- **Address.** `LibraryUrl` in `config.db`, without a place on the Config screen. Its default is the word `Default`, which stands for the built-in address `https://api.dtx.hapadona.com`, in the same way as `SkinPath`. So a saved config never pins an old address. An empty value turns the feature off. The E2E fixtures and the `dtx-video` sandbox write the empty value, and offline render never asks, so tests and recordings make no requests.
+- **Address.** `LibraryUrl` in `config.db`, without a place on the Config screen. Its default is the word `Default`, which stands for the built-in address `https://api.dtx.hapadona.com`, so a saved config never pins an old address. It is a plain stored text, and the word is looked up when the address is used. None of the clean-up or migration that `SkinPath` has is needed. An empty value turns the feature off. The E2E fixtures and the `dtx-video` sandbox write the empty value, and offline render never asks, so tests and recordings make no requests.
 
 ### 3. The list
 
@@ -73,32 +75,40 @@ Non-goals:
 
 A list song is downloaded if the applied library has a song with a chart of the same file size, drum level and BPM as one of its charts. BPM counts as equal within 0.01. `SongChart` has the size of every chart, so no file is read, and songs added by hand are found too.
 
+Matching and making rows are two steps:
+
+- **Matching** runs at once when a new list is taken over, and again when the applied library changes. Local charts are looked up by file size, so its time grows with the two lists added, not multiplied. The result gives the list's authors (section 7), so By author is right also if Latest songs was never opened.
+- **The rows** are made from that result when the tab is first shown, and again after the list, the library or the authors changed.
+
 Every row is a node of its own and carries its list song:
 
 - **Downloaded:** a view of the library's node with all its charts, as the By level tab makes them today. So panel, best scores, bookmark, author, delete and start work without special cases. Title, artist, picture and sound are the local ones. Only the date comes from the list.
 - **Not downloaded:** a node with in-memory charts that hold title, artist, BPM, length, levels and note counts, and no file path. Existing panels can draw it. It has no scores, no bookmark and no author setting.
 
-The rows are built on the update thread when the tab is first shown, and again when the list, the applied library or the authors change. The remembered row goes by the library id. So a song keeps its place when it is added or deleted. A song deleted from this tab stays selected and turns into a not-downloaded one.
+Changing the difficulty counts a song's score slots today, so it would stop on a song without scores. `SongChartHelper.StepDifficulty` counts the charts that fill the slots instead (`SongGroupBuilder.SlotCharts`). For local songs that is the same number. Charts with the same level stay in the list's order, because the slot sort keeps the order of equal charts.
+
+The remembered row goes by the library id. So a song keeps its place when it is added or deleted. A song deleted from this tab stays selected and turns into a not-downloaded one.
 
 On a row that is not downloaded, confirm, bookmark, E and Delete do nothing and make no sound. Starting is refused in `CanStartSongSelection`, where every way to start a song passes.
 
 ### 5. Tabs that come and go
 
-- The stage has one list of the tabs that are there now. Cycling, the Neon header, the NX strip and both click areas read it. `SongSelectionTab.Next` skips Latest songs while it is not available.
-- A new `Current` is taken over in the update, when no overlay is open and no stage change is running. If the tab was open and is gone, All Songs opens at its remembered row, without a sound.
-- The Neon header keeps its slots at the right edge, so the other six move one slot to the left when the tab appears.
+- `SongSelectionTabs` already owns the active tab. It now also has the one list of the tabs that are there now, and gives the next tab from it. The fixed `SongSelectionTab.Next` goes away. Cycling, the Neon header, the NX strip and both click areas read that list.
+- A new `Current` is taken over in the update, when the list rests, no overlay is open and no stage change is running. If the tab was open and is gone, All Songs opens at its remembered row, without a sound.
+- The Neon header keeps its slots at the right edge, so the other six move one slot to the left when the tab appears. Slot and highlight positions therefore always take the number of tabs. The short forms that assume all tabs are removed, so the compiler finds every caller, the E2E helper too. The highlight is placed without a slide when the number changes.
 - An empty list shows the tab with the message "No songs yet".
 
 ### 6. Pictures and preview sound
 
 Files come from `/library/songs/{id}/image` and `/preview`, and only if the list says that they exist.
 
-- **When.** Row pictures are asked for when the list has stopped, and only for rows on screen. The big picture and the sound wait as long as they do for local songs. So a scroll past a hundred songs asks for nothing in between.
-- **How.** Fetching comes before today's loading and does not change it: `OnlineLibrary` gives the path of a file on disk, then `IBackgroundAssetLoader` decodes it. At most four fetches run at once, apart from the decode slots, so a slow network cannot hold up local pictures. The same file is fetched once per run. A request that is no longer wanted when its turn comes is skipped. One that already runs ends and stays for later. Its result is dropped if the player has moved on.
-- **Where.** `Cache/LibraryPreviews` in the app data folder, emptied in the background at every start, before the first fetch. Files are named after the song id. The ending comes from the content type, because the sound decoder is chosen by it. An unknown type counts as no file.
+- **When.** Row pictures of songs that are not downloaded are asked for when the list has stopped, and only for rows on screen: 7 on CX Neon, 13 on NX skins. Today every row in the list's cache asks once, up to 25 and also while it moves. That stays so for local pictures. An online row that has not asked yet asks when the list rests with it on screen. The big picture and the sound wait as long as they do for local songs. So a scroll past a hundred songs asks for nothing in between.
+- **How.** One place waits for the network: `IBackgroundAssetLoader`. For pictures and sounds it takes a path that may need time to find, and waits for it before it takes a decode slot. Local files give theirs at once. So rows, big picture and preview sound share the loader's way of handing results to the update thread and of dropping them when the stage is left, and a slow network cannot hold up local pictures.
+- **Fetching** belongs to `OnlineLibrary`. At most four fetches run at once, and the same file is fetched once per run, also for two callers. A request that is no longer wanted when its turn comes is skipped. A fetch that already runs does not end with its caller: the file is finished under a temporary name, renamed and kept for later, and only the late picture or sound is dropped.
+- **Where.** `Cache/LibraryPreviews` in the app data folder, emptied in the background at every start, before the first fetch. Files are named after the song id. The ending comes from the content type, because the sound decoder is chosen by it. Only types that the game can decode count: PNG, JPEG and BMP, and WAV, OGG Vorbis, MP3 and XA. Any other, WebP for example, counts as no file.
 - **Missing or failed.** The default picture, and silence. It is asked for again on the next visit to the row.
 
-`PreviewImagePanel` takes the picture that the chart names first, and only then looks for files called preview, jacket or banner. Today it ignores `#PREIMAGE`, so many local songs show the default picture in the big frame although their row has the right one.
+`PreviewImagePanel` takes the picture that the chart names first, and only then looks for files called preview, jacket or banner. Today it ignores `#PREIMAGE`, so many local songs show the default picture in the big frame although their row has the right one. Rows, the Chart author window and the big picture then find the named file in one shared place, which also accepts a name that differs only in upper and lower case.
 
 ### 7. Authors from the list
 
@@ -110,7 +120,8 @@ Files come from `/library/songs/{id}/image` and `/preview`, and only if the list
 
 Any setting of the player wins, also "No author", and also one made later. For that, the folder search must tell "nothing set" from "No author", which look the same today.
 
-- `authors.json` gets a third map, `online`. It is replaced as a whole when a list and the library are both there and the result differs. When the tab is hidden it stays as it is, so the authors stay.
+- `authors.json` gets a third map, `online`. It is replaced as a whole after matching (section 4), and the file is written only if the result differs. When the tab is hidden it stays as it is, so the authors stay.
+- Saving stays on the update thread, like every save of this file, so the file keeps one writer and the Chart author window cannot overwrite the list's authors or the other way round. It happens only when the authors changed: after a weekly import, or when a listed song was added or removed on disk. A new list is taken over only while the song list rests, so a save for it never falls into a scroll. The plan measures it.
 - Going back works as in DTXCX-87: picking on a song what it would have anyway removes its own setting, and then it follows the list again.
 - By author is rebuilt on its next use and keeps its place.
 - If `authors.json` cannot be read, the list's authors are not used either.
@@ -123,30 +134,30 @@ Any setting of the player wins, also "No author", and also one made later. For t
 - Rows on this tab have a second line, `date · artist`, and the state icon before the level. The artist is cut first. With labels on, ON PC or ONLINE stands under the icon.
 - Downloaded: solid, with a green left edge, a light green tint and the green check (cell 13). Not downloaded: see-through with a thin outline, dark picture, softer text and the cloud.
 - Selected: the usual bright plate if downloaded. Dark blue glass with a bright outline and light text if not.
-- Left side: a round badge with check or cloud on the corner of the big picture. For a song that is not downloaded the record strip gives way to one with cloud, size, chart author and date; with labels SIZE, CHARTS BY and PUBLISHED. There is no bookmark and no author on the artist line.
-- Footer: the confirm button is dimmed on a song that is not downloaded.
-- The frames (two row plates, one selected plate, the strip and the badge) are drawn by `tools/skingen/neon_song_select.py` from the mockup's CSS, like the other `5_neon_*` frames. There is no painted art.
+- Left side: a round badge with check or cloud on the corner of the big picture. For a song that is not downloaded the record strip gives way to one with cloud, size, chart author and date; with labels SIZE, CHARTS BY and PUBLISHED. There is no bookmark, and the artist line leaves the author out, because the strip names it.
+- Footer: the confirm button is dimmed on a song that is not downloaded. Today its bright plate is part of both footer pictures. It becomes a frame of its own for each footer, drawn over the bar, and dimmed is the same frame drawn darker with its pads, icon and text. Bright must look as it does today. DTXCX-86 then only changes what stands on the plate.
+- The frames (two row plates, one selected plate, the strip, the badge and the two confirm plates) are drawn by `tools/skingen/neon_song_select.py` from the mockup's CSS, like the other `5_neon_*` frames. There is no painted art.
 
 **NX skins.** From `06`.
 
 - Check or cloud, 26 px, between picture and title; the title moves 29 px to the right.
 - Not downloaded: bar and picture at about 42% brightness, title at 84%. In the comment band "Download 11.2 MB" in the size of the artist's name, and under it a small "approvedtx, 2026-12-16". Downloaded: the song's own comment, as today.
 - The name "Latest" joins the tab names in the footer band, and is not there while the tab is hidden. The GALAXY WAVE ring hides, as on the folder tabs.
-- `ui_icons.png` is loaded under every skin for the two icons. The icon strip stays tied to `Arcade.Icons`.
+- The two icons come from `ui_icons.png`, which NX skins already load for the Chart author window. The stage loads it once and shares it between that window, the rows and the icon strip. The strip stays tied to `Arcade.Icons`.
 
 ### 9. Game state
 
 - `latestSongCount`: songs in the tab, or null while the tab is not there.
 - `selectedSongDownloaded`: true or false for a row of this tab, otherwise null.
 
-`selectedChartAuthor` gives the list's author for a song that is not downloaded.
+`selectedChartAuthor` gives the list's author for a song that is not downloaded, although the artist line does not show it.
 
 ## Affected files
 
-- **New:** the units in `Lib/Song/Online`, `LatestSongsBuilder`, five `5_neon_*` frames, a fake library server for the E2E project, and tests.
-- **Tab:** `SongSelectionTab`, `SongSelectionStage`, `SongListNode`, `SongSelectionCursorRule`, `SongGroupBuilder` (its view of a library node is shared).
-- **Pictures and sound:** `PreviewImagePanel`, `SongListDisplay`, `SongSelectionPreviewController`.
-- **Look:** `SongSelectionNeonLayout`, `SongSelectionUILayout`, `NeonIconCells`, `NeonListPanel`, `NeonListText`, `NeonLeftPanel`, `NeonSongSelectContent`, `NeonFooter`, `NeonSongSelectView`, `TexturePath`, `tools/skingen`.
+- **New:** the units in `Lib/Song/Online`, `LatestSongsBuilder`, seven `5_neon_*` frames, a fake library server for the E2E project, and tests.
+- **Tab:** `SongSelectionTab`, `SongSelectionTabs`, `SongSelectionStage`, `SongListNode`, `SongChartHelper`, `SongSelectionCursorRule`, `SongGroupBuilder` (its view of a library node is shared).
+- **Pictures and sound:** `IBackgroundAssetLoader`, `StageAssetLoader`, `PreviewImagePanel`, `SongListDisplay`, `SongBarRenderer`, `NeonAuthorWindow`, `SongSelectionPreviewController`.
+- **Look:** `SongSelectionNeonLayout`, `SongSelectionUILayout`, `NeonIconCells`, `NeonListPanel`, `NeonListText`, `NeonLeftPanel`, `NeonSongSelectContent`, `NeonFooter`, `NeonSongSelectView`, `TexturePath`, `tools/skingen` with both footer pictures.
 - **Authors:** `SongAuthors`, `SongAuthorStore`.
 - **Wiring:** `AppPaths`, `ConfigData`, `ConfigSettings`, `Game1`, `IStageGame`, `GameTelemetrySnapshot`, `GameStateSnapshot`, `E2EFixtureBuilder`, `RecordingSandbox`.
 
@@ -162,7 +173,8 @@ Any setting of the player wins, also "No author", and also one made later. For t
 - **Sign-in is not proven.** DTXWEB-34 starts by checking that the Cloudflare One app signs in a plain program. If that fails, its fallback is a service token on the gaming PC. Then `OnlineLibraryClient` would send two more headers, and the token needs a place to live. Nothing else in this plan changes.
 - **The answer format can still move** until DTXWEB-33 and 34 are built. It is read in one place.
 - **Not covered here:** a run against the real library. It needs DTXWEB-34 and the owner's PC, and belongs to that rollout.
-- **`SongSelectionStage` is large.** Matching, rows and network stay outside. The stage gets the tab list, taking over the list, and the guards.
+- **`SongSelectionStage` is large.** Matching, rows, network and the list of tabs stay outside. The stage gets taking over the list, and the guards.
+- **Preview formats are not fixed yet.** The tickets do not say which picture and sound types the library sends. Types the game cannot decode would leave songs without picture or sound, so this is checked before the build starts.
 
 ## Choices where the ticket and mockups leave room
 
