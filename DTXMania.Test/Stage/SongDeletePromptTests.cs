@@ -112,7 +112,7 @@ public class SongDeletePromptTests
     }
 
     [Fact]
-    public void ALongArtist_IsCutOnlyWhenItAloneWouldNotLeaveRoomForTheTitle()
+    public void ALongArtist_BesideAShortTitle_UsesTheRoomTheTitleDoesNotNeed()
     {
         var prompt = LatinFont();
         var title = "Short";
@@ -121,9 +121,11 @@ public class SongDeletePromptTests
         var line = SongDeletePrompt.NameLine(
             title, artist, ConfirmPrompt.TextWidth, prompt.Object, null);
 
-        // 80 chars at 8 px = 640 px alone: the artist is cut, the title keeps its place.
-        Assert.StartsWith(title + SongDeletePrompt.NameSeparator, line);
-        Assert.EndsWith(SongDeletePrompt.CutMark, line);
+        // 80 chars at 8 px = 640 px alone: the artist is still cut, but it gets the
+        // room the 5-char title does not need (51 chars plus the cut mark), not just half.
+        Assert.Equal(
+            title + SongDeletePrompt.NameSeparator + new string('a', 51) + SongDeletePrompt.CutMark,
+            line);
         Assert.True(prompt.Object.MeasureString(line).X <= ConfirmPrompt.TextWidth);
     }
 

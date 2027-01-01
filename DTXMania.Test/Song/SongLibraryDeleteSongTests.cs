@@ -197,6 +197,7 @@ public sealed class SongLibraryDeleteSongTests : IDisposable
             return hierarchy;
         });
         library = await ScannedLibraryAsync(prepareHierarchyFromDatabaseOnceAsync: seam);
+        using var libraryDisposal = library;
         var song = ScoreNodes(library.GetLibrarySnapshot().RootSongs)
             .Single(node => node.Title == "SongA");
         var plan = PlanFor(library, song);
@@ -238,6 +239,7 @@ public sealed class SongLibraryDeleteSongTests : IDisposable
             return hierarchy;
         });
         library = await ScannedLibraryAsync(prepareHierarchyFromDatabaseOnceAsync: seam);
+        using var libraryDisposal = library;
         var versionBefore = library.GetLibrarySnapshot().Version;
         var song = ScoreNodes(library.GetLibrarySnapshot().RootSongs)
             .Single(node => node.Title == "SongA");
@@ -280,6 +282,7 @@ public sealed class SongLibraryDeleteSongTests : IDisposable
             return hierarchy;
         });
         library = await ScannedLibraryAsync(prepareHierarchyFromDatabaseOnceAsync: seam);
+        using var libraryDisposal = library;
         var song = ScoreNodes(library.GetLibrarySnapshot().RootSongs)
             .Single(node => node.Title == "SongA");
         var plan = PlanFor(library, song);
@@ -345,6 +348,7 @@ public sealed class SongLibraryDeleteSongTests : IDisposable
                     _ => library.BuildEnumerationBatchAsync(paths, progress, token),
                     TaskScheduler.Default).Unwrap();
             });
+        using var libraryDisposal = library;
         Assert.True(await library.InitializeAsync(purgeDatabaseFirst: true));
         var setupScan = await library.EnumerateAndImportSongsAsync(new[] { SongsRoot });
         Assert.Equal(SongEnumerationOutcome.ImportedAndPublished, setupScan.Outcome);

@@ -622,7 +622,7 @@ public sealed class SongSelectionStageDeleteTests : IDisposable
         using var library = await ScannedLibraryAsync();
         await SeedPlayAsync(library, P("Pack", "a.dtx"), 100000);
         await library.Queries.SetBookmarkAsync(SongIdByTitle(library, "SongA"), true);
-        var screen = new Screen(library);
+        using var screen = new Screen(library);
 
         foreach (var tab in System.Enum.GetValues<SongSelectionTab>())
         {
@@ -661,7 +661,7 @@ public sealed class SongSelectionStageDeleteTests : IDisposable
         WriteChart("SongA", "700", P("Pack", "c.dtx"));
         WriteChart("SongB", "500", P("Other", "d.dtx"));
         using var library = await ScannedLibraryAsync();
-        var screen = new Screen(library);
+        using var screen = new Screen(library);
 
         screen.Go(SongSelectionTab.ByLevel);
         screen.OpenFolderWith("SongA");
@@ -684,7 +684,7 @@ public sealed class SongSelectionStageDeleteTests : IDisposable
         WriteChart("SongB", "500", P("Pack", "b.dtx"));
         WriteBoxDef(P("Pack", "box.def"));
         using var library = await ScannedLibraryAsync();
-        var screen = new Screen(library);
+        using var screen = new Screen(library);
 
         // The folder at the top of All Songs.
         screen.Select("Pack");
@@ -710,7 +710,7 @@ public sealed class SongSelectionStageDeleteTests : IDisposable
         // The whole songs root acts as the bundled songs folder: nothing inside is offered.
         WriteChart("SongA", "500", "Solo", "a.dtx");
         using var library = await ScannedLibraryAsync(bundledSongsRoot: SongsRoot);
-        var screen = new Screen(library);
+        using var screen = new Screen(library);
 
         screen.Select("SongA");
         screen.Tap(Keys.Delete);
@@ -723,9 +723,9 @@ public sealed class SongSelectionStageDeleteTests : IDisposable
     public async Task Delete_BeforeTheLibraryIsThere_ShouldDoNothing()
     {
         // An uninitialized library: the scan never ran, so no snapshot is applied.
-        var library = new SongLibrary(new SongDatabase(_dbPath));
+        using var library = new SongLibrary(new SongDatabase(_dbPath));
         Assert.True(await library.InitializeAsync(purgeDatabaseFirst: true));
-        var screen = new Screen(library);
+        using var screen = new Screen(library);
         Assert.Empty(screen.Titles);
 
         screen.Tap(Keys.Delete);
@@ -740,7 +740,7 @@ public sealed class SongSelectionStageDeleteTests : IDisposable
         WriteChart("Beta", "500", "Beta", "b.dtx");
         WriteChart("Gamma", "500", "Gamma", "c.dtx");
         using var library = await ScannedLibraryAsync();
-        var screen = new Screen(library);
+        using var screen = new Screen(library);
 
         screen.Hold(Keys.Down, Keys.Delete);
         Assert.Null(screen.DeletePrompt);
@@ -755,7 +755,7 @@ public sealed class SongSelectionStageDeleteTests : IDisposable
     {
         WriteChart("SongA", "500", "Solo", "a.dtx");
         using var library = await ScannedLibraryAsync();
-        var screen = new Screen(library);
+        using var screen = new Screen(library);
 
         screen.Hold(Keys.Tab, Keys.Delete);
         Assert.Null(screen.DeletePrompt);
@@ -776,7 +776,7 @@ public sealed class SongSelectionStageDeleteTests : IDisposable
     {
         WriteChart("SongA", "500", "Solo", "a.dtx");
         using var library = await ScannedLibraryAsync();
-        var screen = new Screen(library);
+        using var screen = new Screen(library);
         screen.Select("SongA");
         if (overlay == "search")
             screen.Search.Open(SongFilterCriteria.Default);
@@ -803,7 +803,7 @@ public sealed class SongSelectionStageDeleteTests : IDisposable
         WriteChart("SongB", "500", "Other", "b.dtx");
         var (create, entered, release) = GatedDeletion("a.dtx");
         using var library = await ScannedLibraryAsync(createSongDeletion: create);
-        var screen = new Screen(library);
+        using var screen = new Screen(library);
         screen.OpenDeletePrompt("SongA");
         screen.ConfirmDelete();
         await entered.Task.WaitAsync(TimeSpan.FromSeconds(10));
@@ -822,7 +822,7 @@ public sealed class SongSelectionStageDeleteTests : IDisposable
     {
         WriteChart("SongA", "500", "Solo", "a.dtx");
         using var library = await ScannedLibraryAsync();
-        var screen = new Screen(library);
+        using var screen = new Screen(library);
         var completion = new TaskCompletionSource<SongLibraryDeleteResult>(
             TaskCreationOptions.RunContinuationsAsynchronously);
         SetPrivateField(screen.Stage, "_runningDelete", completion.Task);
@@ -846,7 +846,7 @@ public sealed class SongSelectionStageDeleteTests : IDisposable
         WriteChart("SongA", "500", "Solo", "a.dtx");
         WriteChart("SongB", "500", "Other", "b.dtx");
         using var library = await ScannedLibraryAsync();
-        var screen = new Screen(library);
+        using var screen = new Screen(library);
         screen.Input.AddKeyMapping(Keys.Delete, InputCommandType.MoveDown);
 
         screen.Tap(Keys.Delete);
@@ -865,7 +865,7 @@ public sealed class SongSelectionStageDeleteTests : IDisposable
         WriteChart("SongB", "500", "Other", "b.dtx");
         WriteChart("SongC", "500", "Third", "c.dtx");
         using var library = await ScannedLibraryAsync();
-        var screen = new Screen(library);
+        using var screen = new Screen(library);
         screen.Select("SongB");
         screen.Tap(Keys.Delete);
         var prompt = screen.DeletePrompt;
@@ -894,7 +894,7 @@ public sealed class SongSelectionStageDeleteTests : IDisposable
         WriteChart("SongA", "500", "Solo", "a.dtx");
         WriteChart("SongB", "500", "Other", "b.dtx");
         using var library = await ScannedLibraryAsync();
-        var screen = new Screen(library);
+        using var screen = new Screen(library);
         screen.InstallCornerTabs();
         screen.Select("SongB");
         screen.Tap(Keys.Delete);
@@ -923,7 +923,7 @@ public sealed class SongSelectionStageDeleteTests : IDisposable
         WriteChart("SongB", "500", "Other", "b.dtx");
         WriteChart("SongC", "500", "Third", "c.dtx");
         using var library = await ScannedLibraryAsync();
-        var screen = new Screen(library);
+        using var screen = new Screen(library);
         screen.Select("SongB");
         screen.Tap(Keys.Delete);
 
@@ -959,7 +959,7 @@ public sealed class SongSelectionStageDeleteTests : IDisposable
     {
         WriteChart("SongA", "500", "Solo", "a.dtx");
         using var library = await ScannedLibraryAsync();
-        var screen = new Screen(library);
+        using var screen = new Screen(library);
         screen.OpenDeletePrompt("SongA");
 
         if (how == "cancelButton")
@@ -983,7 +983,7 @@ public sealed class SongSelectionStageDeleteTests : IDisposable
         WriteChart("SongB", "500", "Other", "b.dtx");
         using var library = await ScannedLibraryAsync();
         var probe = new PreviewProbe();
-        var screen = new Screen(library,
+        using var screen = new Screen(library,
             createPreviewInstance: probe.CreateInstance,
             assetLoader: probe.Loader);
         var activatedRequests = probe.Loader.SoundRequests.Count;
@@ -1010,7 +1010,7 @@ public sealed class SongSelectionStageDeleteTests : IDisposable
         WriteChart("SongB", "500", "Other", "b.dtx");
         using var library = await ScannedLibraryAsync();
         var probe = new PreviewProbe();
-        var screen = new Screen(library,
+        using var screen = new Screen(library,
             createPreviewInstance: probe.CreateInstance,
             assetLoader: probe.Loader);
         var activatedRequests = probe.Loader.SoundRequests.Count;
@@ -1041,7 +1041,7 @@ public sealed class SongSelectionStageDeleteTests : IDisposable
         await SeedPlayAsync(library, P("Solo", "a.dtx"), 50000);
         // The prepare path checks the preview file on disk; the load itself is stubbed.
         File.WriteAllBytes(P("Solo", "preview.wav"), Array.Empty<byte>());
-        var screen = new Screen(library);
+        using var screen = new Screen(library);
         StubPreviewSounds(screen.ResourceManager);
         var (prepared, error) = InvokePrivateMethod<(bool, string?)>(
             screen.Stage, "PrepareVideoChart", P("Solo", "a.dtx"));
@@ -1066,7 +1066,7 @@ public sealed class SongSelectionStageDeleteTests : IDisposable
         using var library = await ScannedLibraryAsync(createSongDeletion: create);
         // Random candidates walk the list in order: [SongA, SongB] — always SongA.
         var probe = new PreviewProbe();
-        var screen = new Screen(library,
+        using var screen = new Screen(library,
             randomCandidateIndex: _ => 0,
             createPreviewInstance: probe.CreateInstance,
             assetLoader: probe.Loader);
@@ -1123,7 +1123,7 @@ public sealed class SongSelectionStageDeleteTests : IDisposable
                 File.Delete(path);
             },
             deleteEmptyDirectory: _ => throw new IOException("folder in use")));
-        var screen = new Screen(library);
+        using var screen = new Screen(library);
         screen.OpenDeletePrompt("SongA");
         screen.ConfirmDelete();
         await entered.Task.WaitAsync(TimeSpan.FromSeconds(10));
@@ -1160,7 +1160,7 @@ public sealed class SongSelectionStageDeleteTests : IDisposable
             prepareHierarchyFromDatabaseOnceAsync: _ => Task.FromResult<SongDatabaseHierarchy?>(null));
         // Random candidates walk the list in order: [SongA, SongB] — always SongB.
         var probe = new PreviewProbe();
-        var screen = new Screen(library,
+        using var screen = new Screen(library,
             randomCandidateIndex: count => count - 1,
             createPreviewInstance: probe.CreateInstance,
             assetLoader: probe.Loader);
@@ -1212,7 +1212,7 @@ public sealed class SongSelectionStageDeleteTests : IDisposable
         WriteChart("SongA", "500", "Solo", "a.dtx");
         var (create, entered, release) = GatedDeletion("a.dtx");
         // The gated file's delete throws once released: the delete fails and pends an error.
-        var library = new SongLibrary(
+        using var library = new SongLibrary(
             new SongDatabase(_dbPath),
             createSongDeletion: roots => new SongDeletion(roots, null, deleteFile: path =>
             {
@@ -1227,7 +1227,7 @@ public sealed class SongSelectionStageDeleteTests : IDisposable
         Assert.True(await library.InitializeAsync(purgeDatabaseFirst: true));
         var scan = await library.EnumerateAndImportSongsAsync(new[] { SongsRoot });
         Assert.Equal(SongEnumerationOutcome.ImportedAndPublished, scan.Outcome);
-        var screen = new Screen(library);
+        using var screen = new Screen(library);
 
         // The player confirms the delete and opens Search & Filter while it runs.
         screen.OpenDeletePrompt("SongA");
@@ -1264,7 +1264,7 @@ public sealed class SongSelectionStageDeleteTests : IDisposable
     {
         WriteChart("SongA", "500", "Solo", "a.dtx");
         using var library = await ScannedLibraryAsync();
-        var screen = new Screen(library);
+        using var screen = new Screen(library);
         var box = new ConfirmPrompt(
             SongDeletePrompt.ErrorTitle,
             SongDeletePrompt.FilesChangedText,
@@ -1287,7 +1287,7 @@ public sealed class SongSelectionStageDeleteTests : IDisposable
     {
         WriteChart("SongA", "500", "Solo", "a.dtx");
         using var library = await ScannedLibraryAsync();
-        var screen = new Screen(library);
+        using var screen = new Screen(library);
         var box = new ConfirmPrompt(
             SongDeletePrompt.ErrorTitle,
             SongDeletePrompt.FilesChangedText,
@@ -1315,7 +1315,7 @@ public sealed class SongSelectionStageDeleteTests : IDisposable
     {
         WriteChart("SongA", "500", "Solo", "a.dtx");
         using var library = await ScannedLibraryAsync();
-        var screen = new Screen(library);
+        using var screen = new Screen(library);
         screen.OpenDeletePrompt("SongA");
 
         screen.Hit(lane);
@@ -1348,11 +1348,12 @@ public sealed class SongSelectionStageDeleteTests : IDisposable
                     _ => library.BuildEnumerationBatchAsync(paths, progress, token),
                     TaskScheduler.Default).Unwrap();
             });
+        using var libraryDisposal = library;
         Assert.True(await library.InitializeAsync(purgeDatabaseFirst: true));
         var setupScan = await library.EnumerateAndImportSongsAsync(new[] { SongsRoot });
         Assert.Equal(SongEnumerationOutcome.ImportedAndPublished, setupScan.Outcome);
 
-        var screen = new Screen(library);
+        using var screen = new Screen(library);
 
         // A scan from Config holds the slot: the library is loading, so nothing
         // opens (spec section 5). The execution-time busy check stays underneath.
@@ -1391,12 +1392,13 @@ public sealed class SongSelectionStageDeleteTests : IDisposable
                     _ => library.BuildEnumerationBatchAsync(paths, progress, token),
                     TaskScheduler.Default).Unwrap();
             });
+        using var libraryDisposal = library;
         Assert.True(await library.InitializeAsync(purgeDatabaseFirst: true));
         var setupScan = await library.EnumerateAndImportSongsAsync(new[] { SongsRoot });
         Assert.Equal(SongEnumerationOutcome.ImportedAndPublished, setupScan.Outcome);
 
         var logs = new RecordingLoggerFactory();
-        var screen = new Screen(library, loggerFactory: logs);
+        using var screen = new Screen(library, loggerFactory: logs);
 
         // The prompt opens while the library is idle; the scan starts after it.
         screen.OpenDeletePrompt("SongA");
@@ -1442,7 +1444,7 @@ public sealed class SongSelectionStageDeleteTests : IDisposable
         await library.Queries.SetBookmarkAsync(SongIdByTitle(library, "SongB"), true);
 
         var gate = new ReloadGate();
-        var screen = new Screen(library, gate);
+        using var screen = new Screen(library, gate);
         screen.Go(SongSelectionTab.RecentPlays);
         screen.WaitFor(() => screen.Tabs.RecentPlayNodes?.Count == 2);
 
@@ -1516,7 +1518,7 @@ public sealed class SongSelectionStageDeleteTests : IDisposable
                 File.Delete(path);
             });
         using var library = await ScannedLibraryAsync(createSongDeletion: _ => deletion);
-        var screen = new Screen(library);
+        using var screen = new Screen(library);
         screen.OpenDeletePrompt("SongA");
         screen.ConfirmDelete();
         await entered.Task.WaitAsync(TimeSpan.FromSeconds(10));
@@ -1548,7 +1550,7 @@ public sealed class SongSelectionStageDeleteTests : IDisposable
         WriteChart("Beta", "500", "Beta", "b.dtx");
         WriteChart("Gamma", "500", "Gamma", "c.dtx");
         using var library = await ScannedLibraryAsync();
-        var screen = new Screen(library);
+        using var screen = new Screen(library);
 
         screen.OpenDeletePrompt("Beta");
         screen.ConfirmDelete();
@@ -1565,7 +1567,7 @@ public sealed class SongSelectionStageDeleteTests : IDisposable
         WriteChart("Beta", "500", "Beta", "b.dtx");
         WriteChart("Gamma", "500", "Gamma", "c.dtx");
         using var library = await ScannedLibraryAsync();
-        var screen = new Screen(library);
+        using var screen = new Screen(library);
 
         screen.OpenDeletePrompt("Gamma");
         screen.ConfirmDelete();
@@ -1581,7 +1583,7 @@ public sealed class SongSelectionStageDeleteTests : IDisposable
         WriteChart("SongA", "500", P("Pack", "a.dtx"));
         WriteChart("SongB", "700", P("Other", "b.dtx"));
         using var library = await ScannedLibraryAsync();
-        var screen = new Screen(library);
+        using var screen = new Screen(library);
         screen.Go(SongSelectionTab.ByLevel);
         screen.OpenFolderWith("SongA");
         screen.Select("SongA");
@@ -1602,7 +1604,7 @@ public sealed class SongSelectionStageDeleteTests : IDisposable
         WriteChart("SongA", "500", P("Pack", "a.dtx"));
         WriteChart("SongB", "700", P("Other", "b.dtx"));
         using var library = await ScannedLibraryAsync();
-        var screen = new Screen(library);
+        using var screen = new Screen(library);
         screen.Go(SongSelectionTab.ByArtist);
         screen.OpenFolderWith("SongA");
         screen.Select("SongA");
@@ -1625,7 +1627,7 @@ public sealed class SongSelectionStageDeleteTests : IDisposable
         WriteBoxDef(P("Pack", "box.def"));
         WriteBoxDef(P("Other", "box.def"));
         using var library = await ScannedLibraryAsync();
-        var screen = new Screen(library);
+        using var screen = new Screen(library);
         screen.OpenFolderWith("SongA"); // opens Pack
         screen.Select("SongA");
 
@@ -1648,7 +1650,7 @@ public sealed class SongSelectionStageDeleteTests : IDisposable
         WriteBoxDef(P("Pack", "Inner", "box.def"));
         WriteBoxDef(P("Lone", "box.def"));
         using var library = await ScannedLibraryAsync();
-        var screen = new Screen(library);
+        using var screen = new Screen(library);
         screen.OpenFolderWith("Inner"); // opens Pack
         screen.OpenFolderWith("SongZ"); // opens Inner
         screen.Select("SongZ");
@@ -1673,7 +1675,7 @@ public sealed class SongSelectionStageDeleteTests : IDisposable
         WriteBoxDef(P("Mid", "box.def"));
         WriteBoxDef(P("Omega", "box.def"));
         using var library = await ScannedLibraryAsync();
-        var screen = new Screen(library);
+        using var screen = new Screen(library);
         screen.OpenFolderWith("SongInMid"); // opens Mid
         screen.Select("SongInMid");
 
@@ -1698,7 +1700,7 @@ public sealed class SongSelectionStageDeleteTests : IDisposable
         WriteBoxDef(P("Lone", "box.def"));
         WriteBoxDef(P("Sigma", "box.def"));
         using var library = await ScannedLibraryAsync();
-        var screen = new Screen(library);
+        using var screen = new Screen(library);
         screen.OpenFolderWith("Inner"); // opens Pack
         screen.OpenFolderWith("SongZ"); // opens Inner
         screen.Select("SongZ");
@@ -1720,7 +1722,7 @@ public sealed class SongSelectionStageDeleteTests : IDisposable
         WriteArtistChart("SongM", "500", "Mid Artist", "Mid", "m.dtx");
         WriteArtistChart("SongZ", "500", "Zeta Artist", "Omega", "z.dtx");
         using var library = await ScannedLibraryAsync();
-        var screen = new Screen(library);
+        using var screen = new Screen(library);
         screen.Go(SongSelectionTab.ByArtist);
         screen.OpenFolderWith("SongM"); // opens Mid Artist
         screen.Select("SongM");
@@ -1740,7 +1742,7 @@ public sealed class SongSelectionStageDeleteTests : IDisposable
     {
         WriteChart("SongA", "500", "Solo", "a.dtx");
         using var library = await ScannedLibraryAsync();
-        var screen = new Screen(library);
+        using var screen = new Screen(library);
         Assert.Equal(new[] { "SongA", "Random Select" }, screen.Titles);
 
         screen.OpenDeletePrompt("SongA");
@@ -1759,7 +1761,7 @@ public sealed class SongSelectionStageDeleteTests : IDisposable
         WriteChart("Beta", "500", "Beta", "b.dtx");
         WriteChart("Gamma", "500", "Gamma", "c.dtx");
         using var library = await ScannedLibraryAsync();
-        var screen = new Screen(library);
+        using var screen = new Screen(library);
         InvokePrivateMethod(screen.Stage, "OnFilterApplied", screen.Stage,
             SongFilterCriteria.Default with { SearchQuery = "a" });
         screen.Settle();
@@ -1780,7 +1782,7 @@ public sealed class SongSelectionStageDeleteTests : IDisposable
         WriteDtx("Beta", "500", preview: "b.wav", "Beta", "b.dtx");
         WriteDtx("Gamma", "500", preview: "c.wav", "Gamma", "c.dtx");
         using var library = await ScannedLibraryAsync();
-        var screen = new Screen(library);
+        using var screen = new Screen(library);
         StubPreviewSounds(screen.ResourceManager);
 
         screen.OpenDeletePrompt("Beta");
@@ -1807,7 +1809,7 @@ public sealed class SongSelectionStageDeleteTests : IDisposable
         WriteChart("Gamma", "500", "Gamma", "c.dtx");
         var (create, entered, release) = GatedDeletion("b.dtx");
         using var library = await ScannedLibraryAsync(createSongDeletion: create);
-        var screen = new Screen(library);
+        using var screen = new Screen(library);
         screen.OpenDeletePrompt("Beta");
         screen.ConfirmDelete();
         await entered.Task.WaitAsync(TimeSpan.FromSeconds(10));
@@ -1829,7 +1831,7 @@ public sealed class SongSelectionStageDeleteTests : IDisposable
     {
         WriteChart("SongA", "500", "Solo", "a.dtx");
         using var library = await ScannedLibraryAsync();
-        var screen = new Screen(library);
+        using var screen = new Screen(library);
         screen.Select("SongA");
         var identity = SongSelectionCursorRule.StableIdentity(screen.Selected);
 
@@ -1866,7 +1868,7 @@ public sealed class SongSelectionStageDeleteTests : IDisposable
     {
         WriteChart("SongA", "500", "Solo", "a.dtx");
         using var library = await ScannedLibraryAsync();
-        var screen = new Screen(library);
+        using var screen = new Screen(library);
         screen.Select("SongA");
         var identity = SongSelectionCursorRule.StableIdentity(screen.Selected);
         screen.Intake.Reset();
@@ -1892,7 +1894,7 @@ public sealed class SongSelectionStageDeleteTests : IDisposable
     {
         WriteChart("SongA", "500", "Solo", "a.dtx");
         using var library = await ScannedLibraryAsync();
-        var screen = new Screen(library);
+        using var screen = new Screen(library);
         screen.Select("SongA");
         var identity = SongSelectionCursorRule.StableIdentity(screen.Selected);
         var intake = screen.Intake;
@@ -1929,7 +1931,7 @@ public sealed class SongSelectionStageDeleteTests : IDisposable
             roots, null,
             deleteFile: _ => throw new InvalidOperationException("still playing")));
         var probe = new PreviewProbe();
-        var screen = new Screen(library,
+        using var screen = new Screen(library,
             createPreviewInstance: probe.CreateInstance,
             assetLoader: probe.Loader);
         var activatedRequests = probe.Loader.SoundRequests.Count;
@@ -1960,7 +1962,7 @@ public sealed class SongSelectionStageDeleteTests : IDisposable
         File.WriteAllBytes(P("Other", "preview.wav"), Array.Empty<byte>());
         using var library = await ScannedLibraryAsync();
         var probe = new PreviewProbe();
-        var screen = new Screen(library,
+        using var screen = new Screen(library,
             createPreviewInstance: probe.CreateInstance,
             assetLoader: probe.Loader);
         var activatedRequests = probe.Loader.SoundRequests.Count;
@@ -2005,7 +2007,7 @@ public sealed class SongSelectionStageDeleteTests : IDisposable
         await SeedPlayAsync(library, P("Beta", "b.dtx"), 99000);
         await SeedPlayAsync(library, P("Alpha", "a.dtx"), 100000);
         var gate = new ReloadGate();
-        var screen = new Screen(library, gate);
+        using var screen = new Screen(library, gate);
         screen.Go(SongSelectionTab.RecentPlays);
         screen.WaitFor(() => screen.Tabs.RecentPlayNodes?.Count == 3);
         Assert.Equal(new[] { "Alpha", "Beta", "Gamma" },
@@ -2031,7 +2033,7 @@ public sealed class SongSelectionStageDeleteTests : IDisposable
         WriteChart("SongB", "500", "Other", "b.dtx");
         using var library = await ScannedLibraryAsync(
             prepareHierarchyFromDatabaseOnceAsync: _ => Task.FromResult<SongDatabaseHierarchy?>(null));
-        var screen = new Screen(library);
+        using var screen = new Screen(library);
 
         // The first failed rebuild's restriction survives the second delete.
         screen.OpenDeletePrompt("SongB");
@@ -2082,7 +2084,7 @@ public sealed class SongSelectionStageDeleteTests : IDisposable
                     ? Task.FromResult<SongDatabaseHierarchy?>(null)
                     : hierarchyLibrary!.Hierarchy.PrepareHierarchyFromDatabaseOnceAsync(paths));
         hierarchyLibrary = library;
-        var screen = new Screen(library);
+        using var screen = new Screen(library);
         screen.OpenDeletePrompt("SongB");
         screen.ConfirmDelete();
         screen.WaitForDeleteTakenIn();
@@ -2129,7 +2131,7 @@ public sealed class SongSelectionStageDeleteTests : IDisposable
         using var library = await ScannedLibraryAsync(createSongDeletion: create);
         await SeedPlayAsync(library, P("Solo", "a.dtx"), 50000);
         File.WriteAllBytes(P("Solo", "preview.wav"), Array.Empty<byte>());
-        var screen = new Screen(library);
+        using var screen = new Screen(library);
 
         screen.OpenDeletePrompt("SongA");
         screen.ConfirmDelete();
@@ -2155,7 +2157,7 @@ public sealed class SongSelectionStageDeleteTests : IDisposable
             prepareHierarchyFromDatabaseOnceAsync: _ => Task.FromResult<SongDatabaseHierarchy?>(null));
         await SeedPlayAsync(library, P("Solo", "a.dtx"), 50000);
         File.WriteAllBytes(P("Solo", "preview.wav"), Array.Empty<byte>());
-        var screen = new Screen(library);
+        using var screen = new Screen(library);
 
         screen.OpenDeletePrompt("SongA");
         screen.ConfirmDelete();
@@ -2183,7 +2185,7 @@ public sealed class SongSelectionStageDeleteTests : IDisposable
         await SeedPlayAsync(library, P("Other", "d.dtx"), 98000);
         await library.Queries.SetBookmarkAsync(SongIdByTitle(library, "SongA"), true);
         var gate = new ReloadGate();
-        var screen = new Screen(library, gate);
+        using var screen = new Screen(library, gate);
         screen.Go(SongSelectionTab.RecentPlays);
         screen.WaitFor(() => screen.Tabs.RecentPlayNodes?.Count == 2);
 
@@ -2232,7 +2234,7 @@ public sealed class SongSelectionStageDeleteTests : IDisposable
         using var library = await ScannedLibraryAsync(
             createSongDeletion: _ => deletion,
             prepareHierarchyFromDatabaseOnceAsync: _ => Task.FromResult<SongDatabaseHierarchy?>(null));
-        var screen = new Screen(library);
+        using var screen = new Screen(library);
 
         screen.OpenDeletePrompt("SongB");
         screen.ConfirmDelete();
@@ -2285,7 +2287,7 @@ public sealed class SongSelectionStageDeleteTests : IDisposable
                     ? Task.FromResult<SongDatabaseHierarchy?>(null)
                     : hierarchyLibrary!.Hierarchy.PrepareHierarchyFromDatabaseOnceAsync(paths));
         hierarchyLibrary = library;
-        var screen = new Screen(library);
+        using var screen = new Screen(library);
 
         screen.OpenDeletePrompt("SongB");
         screen.ConfirmDelete();
@@ -2318,7 +2320,7 @@ public sealed class SongSelectionStageDeleteTests : IDisposable
         WriteChart("SongB", "500", "Other", "b.dtx");
         using var library = await ScannedLibraryAsync(
             prepareHierarchyFromDatabaseOnceAsync: _ => Task.FromResult<SongDatabaseHierarchy?>(null));
-        var screen = new Screen(library);
+        using var screen = new Screen(library);
 
         screen.OpenDeletePrompt("SongA");
         File.Delete(P("Solo", "a.dtx"));
@@ -2338,7 +2340,7 @@ public sealed class SongSelectionStageDeleteTests : IDisposable
         var logs = new RecordingLoggerFactory();
         using var library = await ScannedLibraryAsync(
             prepareHierarchyFromDatabaseOnceAsync: _ => throw new InvalidOperationException("database gone"));
-        var screen = new Screen(library, loggerFactory: logs);
+        using var screen = new Screen(library, loggerFactory: logs);
 
         screen.OpenDeletePrompt("SongA");
         screen.ConfirmDelete();
@@ -2369,7 +2371,7 @@ public sealed class SongSelectionStageDeleteTests : IDisposable
     {
         WriteChart("SongA", "500", "Solo", "a.dtx");
         using var library = await ScannedLibraryAsync();
-        var screen = new Screen(library, fontResolver: (family, _) =>
+        using var screen = new Screen(library, fontResolver: (family, _) =>
             family == ConfirmPrompt.BodyFontFamily ? null : StubFont());
 
         // The serif fallback face is still there, so the essential body can be drawn.
@@ -2382,7 +2384,7 @@ public sealed class SongSelectionStageDeleteTests : IDisposable
     {
         WriteChart("SongA", "500", "Solo", "a.dtx");
         using var library = await ScannedLibraryAsync();
-        var screen = new Screen(library, fontResolver: (_, _) => null);
+        using var screen = new Screen(library, fontResolver: (_, _) => null);
 
         // Without a usable face for the body the destructive confirmation cannot be
         // presented, so no prompt is offered (finding 11).
