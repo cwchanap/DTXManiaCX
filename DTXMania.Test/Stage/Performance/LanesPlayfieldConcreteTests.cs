@@ -332,6 +332,26 @@ public class LanesPlayfieldConcreteTests
     }
 
     [Fact]
+    public void Base_InOfflineRender_ShouldShowEachNoteUntilItsTimeWhetherJudgedOrNot()
+    {
+        var resources = CreateResources(out _);
+        var visuals = new RecordingVisuals(resources.Object);
+        visuals.Notes.EffectiveLookAheadMs = 1000;
+        visuals.Notes.PastMs = 100;
+        using var field = new LanesPlayfield(resources.Object, new ConfigData(), visuals, followsNx: false);
+        var chart = new ParsedChart("offline-notes.dtx") { Bpm = 120 };
+        foreach (var ms in new[] { 990.0, 1000, 1010 })
+            chart.Notes.Add(new Note { TimeMs = ms, LaneIndex = 1 });
+        var manager = new ChartManager(chart);
+
+        field.OnJudgement(new JudgementEvent(manager.AllNotes[1].Id, 1, 0, JudgementType.Perfect), default, false);
+        field.DrawBase(null!, manager, true, 1000);
+
+        Assert.Equal(new[] { 1000.0, 1010 }, Assert.Single(visuals.Notes.NoteDraws).Times);
+        Assert.Equal(new[] { 1000.0, 1010 }, Assert.Single(visuals.Notes.OverlayDraws).Times);
+    }
+
+    [Fact]
     public void HiddenMeasureAndJudgementLine_ShouldSkipThoseLeavesWithoutHidingNotesOrPads()
     {
         var resources = CreateResources(out _);

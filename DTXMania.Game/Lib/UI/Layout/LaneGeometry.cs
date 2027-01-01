@@ -101,7 +101,7 @@ namespace DTXMania.Game.Lib.UI.Layout
         public static double PastMs(int hitLineY, double pixelsPerMs, double chipHeight) =>
             (PerformanceUILayout.LaneHeight - hitLineY + chipHeight / 2.0) / pixelsPerMs;
 
-        /// <summary>The same for offline render, where everything ends 20 px below the hit line.</summary>
+        /// <summary>The same for measure lines in offline render, which end 20 px below the hit line.</summary>
         public static double OfflinePastMs(double pixelsPerMs) => 20 / pixelsPerMs;
 
         public static bool IsBelowScreen(double noteY, double chipHeight) =>

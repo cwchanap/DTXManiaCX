@@ -314,6 +314,20 @@ public class NeonLanesPlayfieldTests
     }
 
     [Fact]
+    public void DrawBase_InOfflineRender_ShouldShowEachNoteUntilItsTimeWhetherJudgedOrNot()
+    {
+        var rig = new NeonPlayfieldRig();
+        using var playfield = rig.Create(new ConfigData { ScrollSpeed = 100 }, followsNx: false)!;
+        var chart = NeonPlayfieldRig.Chart((0, 990, 0x1A), (0, 1000, 0x1A));
+
+        playfield.OnJudgement(
+            new JudgementEvent(chart.AllNotes[1].Id, 0, 0, JudgementType.Perfect), default, false);
+
+        var chip = Assert.Single(rig.Base(playfield, TexturePath.NeonPlayChips, chart, songMs: 1000));
+        Assert.Equal(PerformanceNeonLayout.ChipBounds(0, 581), chip.Destination);
+    }
+
+    [Fact]
     public void DrawBase_ShouldDrawNoLineBelowTheScreen()
     {
         var rig = new NeonPlayfieldRig();
