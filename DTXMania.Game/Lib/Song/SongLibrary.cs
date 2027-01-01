@@ -470,13 +470,14 @@ namespace DTXMania.Game.Lib.Song
                     .ExecuteAsync(song, confirmedPlan)
                     .ConfigureAwait(false);
 
-                long? refreshedPublicationVersion = await RebuildAfterDeleteAsync().ConfigureAwait(false);
+                long hierarchyVersionBeforeRebuild = CurrentHierarchyVersion;
+                bool listRefreshed = await RebuildAfterDeleteAsync().ConfigureAwait(false);
                 return new SongLibraryDeleteResult(
                     SongLibraryDeleteStatus.Executed,
                     removal.Outcome,
                     removal.FileName,
-                    refreshedPublicationVersion.HasValue,
-                    refreshedPublicationVersion);
+                    listRefreshed,
+                    hierarchyVersionBeforeRebuild);
             }
             finally
             {
@@ -486,10 +487,10 @@ namespace DTXMania.Game.Lib.Song
 
         /// <summary>
         /// Rebuilds the published tree from the database inside the scan's
-        /// slot. Null when the database hierarchy cannot be built at all;
-        /// otherwise the version of the publication the stage must apply.
+        /// slot. False when the database hierarchy cannot be built or its
+        /// publication is dropped twice for score saves.
         /// </summary>
-        private async Task<long?> RebuildAfterDeleteAsync()
+        private async Task<bool> RebuildAfterDeleteAsync()
         {
             string[] searchPaths;
             long capturedVersion;
@@ -502,19 +503,19 @@ namespace DTXMania.Game.Lib.Song
                 capturedVersion = _publicationVersion;
             }
             if (searchPaths.Length == 0)
-                return capturedVersion;
+                return true;
 
             var hierarchy = await PrepareHierarchyFromDatabaseOnceCoreAsync(searchPaths)
                 .ConfigureAwait(false);
             if (hierarchy == null)
-                return null;
+                return false;
 
             if (PublishDatabaseHierarchy(
                     hierarchy.RootNodes,
                     hierarchy.ActiveRoots,
                     hierarchy.ActiveChartCount,
-                    capturedVersion) is long publishedVersion)
-                return publishedVersion;
+                    capturedVersion) != null)
+                return true;
 
             // A score saved while the rebuild read the database published a
             // variant and bumped the version, so the commit gate dropped this
@@ -527,14 +528,14 @@ namespace DTXMania.Game.Lib.Song
             hierarchy = await PrepareHierarchyFromDatabaseOnceCoreAsync(searchPaths)
                 .ConfigureAwait(false);
             if (hierarchy == null)
-                return null;
+                return false;
             // A save can land inside this second read too and drop the publication:
             // the honest answer then is that the list was not refreshed.
             return PublishDatabaseHierarchy(
                 hierarchy.RootNodes,
                 hierarchy.ActiveRoots,
                 hierarchy.ActiveChartCount,
-                capturedVersion);
+                capturedVersion) != null;
         }
 
         #endregion
@@ -1495,16 +1496,17 @@ namespace DTXMania.Game.Lib.Song
     /// Whether the published list was rebuilt; false says the list could not
     /// be refreshed and the stage keeps its delete limits until one can.
     /// </param>
-    /// <param name="RefreshedPublicationVersion">
-    /// The publication version produced by that rebuild, when it ran. The stage
-    /// uses it to tell an already-applied refresh from one still owed to it.
+    /// <param name="HierarchyVersionBeforeRebuild">
+    /// The hierarchy generation after the removal and before the rebuild. The
+    /// stage blocks the song until it applies a newer hierarchy generation;
+    /// score-only publications do not advance it. Null only when busy.
     /// </param>
     internal sealed record SongLibraryDeleteResult(
         SongLibraryDeleteStatus Status,
         SongDeletionOutcome Outcome,
         string? FileName,
         bool ListRefreshed,
-        long? RefreshedPublicationVersion)
+        long? HierarchyVersionBeforeRebuild)
     {
         /// <summary>The answer while a scan or another delete holds the slot.</summary>
         internal static readonly SongLibraryDeleteResult LibraryBusy =
@@ -1513,7 +1515,7 @@ namespace DTXMania.Game.Lib.Song
                 SongDeletionOutcome.FilesChanged,
                 null,
                 ListRefreshed: false,
-                RefreshedPublicationVersion: null);
+                HierarchyVersionBeforeRebuild: null);
     }
 
     #endregion

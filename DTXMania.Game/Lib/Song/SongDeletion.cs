@@ -234,6 +234,7 @@ namespace DTXMania.Game.Lib.Song
                     return false;
                 try
                 {
+                    ClearReadOnlyAttribute(path);
                     delete(path);
                     return true;
                 }
@@ -249,6 +250,20 @@ namespace DTXMania.Game.Lib.Song
                         return false;
                     await Task.Delay(InUseRetryPoll);
                 }
+            }
+        }
+
+        /// <summary>
+        /// Clears the read-only attribute the player already confirmed for removal.
+        /// Links are skipped: their targets can be outside the active root.
+        /// </summary>
+        private static void ClearReadOnlyAttribute(string path)
+        {
+            var attributes = File.GetAttributes(path);
+            if (attributes.HasFlag(FileAttributes.ReadOnly) &&
+                !attributes.HasFlag(FileAttributes.ReparsePoint))
+            {
+                File.SetAttributes(path, attributes & ~FileAttributes.ReadOnly);
             }
         }
 
@@ -476,7 +491,7 @@ namespace DTXMania.Game.Lib.Song
 
         /// <summary>
         /// What a planned path is on disk right now: a plain file, with its
-        /// length, last write and — for a small file (see
+        /// length, last write and — for a small chart or set.def (see
         /// <see cref="HashSizeCapBytes"/>) — SHA-256 content hash; or a
         /// directory, or a link.
         /// </summary>
@@ -494,7 +509,7 @@ namespace DTXMania.Game.Lib.Song
                             SongDeletionEntryKind.File,
                             file.Length,
                             file.LastWriteTimeUtc.Ticks,
-                            file.Length <= HashSizeCapBytes ? TryHashContent(path) : null);
+                            ShouldHashContent(path, file.Length) ? TryHashContent(path) : null);
                 }
                 var directory = new DirectoryInfo(path);
                 if (directory.Exists)
@@ -523,6 +538,10 @@ namespace DTXMania.Game.Lib.Song
                 return 0;
             }
         }
+
+        private static bool ShouldHashContent(string path, long length) =>
+            length <= HashSizeCapBytes &&
+            (DTXChartParser.IsSupportedFile(path) || IsSetDefFileName(path));
 
         /// <summary>
         /// The file's SHA-256 content, streamed. Null when the content cannot
@@ -572,7 +591,7 @@ namespace DTXMania.Game.Lib.Song
     /// <summary>
     /// One planned path as it was on disk when the plan was made: what it
     /// is, and for a plain file its length, last write and — for a small
-    /// file — SHA-256 content hash. Two plans of the same removal must
+    /// chart or set.def — SHA-256 content hash. Two plans of the same removal must
     /// describe the same entries, so a chart rewritten with the same length
     /// — where NTFS may defer the timestamp update and leave the last write
     /// identical — or a folder swapped for a link counts as a change even
