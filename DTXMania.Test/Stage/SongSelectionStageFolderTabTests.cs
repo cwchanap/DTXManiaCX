@@ -117,6 +117,75 @@ public class SongSelectionStageFolderTabTests
         Assert.Same(folder, screen.Selected);
     }
 
+    [Fact]
+    public void Activate_RightAfterAnotherCommand_ShouldOpenOrLeaveAtOnce()
+    {
+        var screen = new Screen();
+        screen.Load(SolarVeil(), Paper());
+        screen.Go(SongSelectionTab.ByArtist);
+        screen.Select(1);
+        var folder = screen.Selected!;
+
+        screen.Send(InputCommandType.Activate);
+        screen.Send(InputCommandType.Back);
+        screen.Send(InputCommandType.Activate);
+        Assert.Equal(folder.Title, screen.ReadPlace().Folder);
+
+        screen.Send(InputCommandType.MoveDown);
+        screen.Send(InputCommandType.MoveUp);
+        screen.Send(InputCommandType.Activate);
+        Assert.Null(screen.ReadPlace().Folder);
+    }
+
+    [Fact]
+    public void Activate_RightAfterATabSwitch_ShouldOpenTheFolder()
+    {
+        var screen = new Screen();
+        screen.Load(SolarVeil(), Paper());
+        screen.Go(SongSelectionTab.ByLevel);
+        screen.Select(1);
+        screen.Send(InputCommandType.Activate);
+
+        screen.Go(SongSelectionTab.ByArtist);
+        screen.Select(1);
+        var folder = screen.Selected!;
+        screen.Send(InputCommandType.Activate);
+
+        Assert.Equal(folder.Title, screen.ReadPlace().Folder);
+    }
+
+    [Fact]
+    public void Activate_RightAfterAnOverlayCloses_ShouldLeaveTheFolder()
+    {
+        var screen = new Screen();
+        screen.Load(SolarVeil(), Paper());
+        screen.Go(SongSelectionTab.ByArtist);
+        screen.Select(1);
+        screen.Send(InputCommandType.Activate);
+
+        InvokePrivateMethod(screen.Stage, "CloseDrumGuide");
+        screen.Send(InputCommandType.Activate);
+
+        Assert.Null(screen.ReadPlace().Folder);
+    }
+
+    [Fact]
+    public void Activate_RightAfterAnEmptyFolder_ShouldOpenTheNextOne()
+    {
+        var screen = new Screen();
+        var folder = new SongListNode { Type = NodeType.Box, Title = "Full" };
+        folder.AddChild(SolarVeil());
+        screen.Load(new SongListNode { Type = NodeType.Box, Title = "Empty" }, folder);
+        screen.Select(Array.IndexOf(screen.Titles, "Empty"));
+        screen.Send(InputCommandType.Activate);
+        Assert.Null(screen.ReadPlace().Folder);
+
+        screen.Select(Array.IndexOf(screen.Titles, "Full"));
+        screen.Send(InputCommandType.Activate);
+
+        Assert.Equal("Full", screen.ReadPlace().Folder);
+    }
+
     [Theory]
     [InlineData(SongSelectionTab.ByLevel)]
     [InlineData(SongSelectionTab.ByArtist)]

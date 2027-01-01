@@ -687,6 +687,18 @@ namespace DTXMania.Test.UI
                 SongSelectionStage.ResolvePlaybackProfilePosition(new Vector2(tabsX, tabsY), tabsEnd));
         }
 
+        [Theory]
+        [InlineData(40, 690, 655.5f, 28, 690, 640, 30)]  // default: down to the screen edge
+        [InlineData(400, 690, 900, 388, 690, 524, 30)]   // TabsX moves the band with the labels
+        [InlineData(5, 690, 600, 0, 690, 612, 30)]       // and never past the left edge
+        [InlineData(40, 8, 655, 28, 8, 639, 25)]         // TabsY elsewhere: as high as the text
+        public void TabBacking_ShouldFollowTheLabels(
+            int tabsX, int tabsY, float tabsEnd, int x, int y, int width, int height)
+        {
+            Assert.Equal(new Rectangle(x, y, width, height),
+                SongSelectionStage.ResolveTabBackingBounds(new Vector2(tabsX, tabsY), tabsEnd, 24.4f));
+        }
+
         [Fact]
         public void ProgressBar_TimeZeroChart_ShouldStillBind()
         {

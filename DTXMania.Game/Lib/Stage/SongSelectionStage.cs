@@ -2001,43 +2001,47 @@ namespace DTXMania.Game.Lib.Stage
                 LoadPreviewSound(song);
         }
 
-        private void HandleSongActivation(SongListNode node)
+        /// <summary>Starts the song, or opens or leaves the folder. True when a folder opened or closed.</summary>
+        private bool HandleSongActivation(SongListNode node)
         {
             switch (node.Type)
             {
                 case NodeType.BackBox:
-                    NavigateBack();
-                    break;
+                    return NavigateBack();
 
                 case NodeType.Box:
-                    NavigateIntoBox(node);
-                    break;
+                    return NavigateIntoBox(node);
 
                 case NodeType.Score:
                     SelectSong(node);
-                    break;
+                    return false;
 
                 case NodeType.Random:
                     SelectRandomSong();
-                    break;
+                    return false;
+
+                default:
+                    return false;
             }
         }
 
-        private void NavigateIntoBox(SongListNode boxNode)
+        private bool NavigateIntoBox(SongListNode boxNode)
         {
-            if (boxNode.Children is { Count: > 0 } && GetActiveBrowse() is { } browse)
-            {
-                browse.Open(boxNode);
-                PopulateSongList();
-            }
+            if (boxNode.Children is not { Count: > 0 } || GetActiveBrowse() is not { } browse)
+                return false;
+
+            browse.Open(boxNode);
+            PopulateSongList();
+            return true;
         }
 
-        private void NavigateBack()
+        private bool NavigateBack()
         {
-            if (GetActiveBrowse() is { IsInFolder: true } browse)
-            {
-                PopulateSongList(selected: browse.Leave());
-            }
+            if (GetActiveBrowse() is not { IsInFolder: true } browse)
+                return false;
+
+            PopulateSongList(selected: browse.Leave());
+            return true;
         }
 
         private void SelectSong(SongListNode songNode)
@@ -2669,6 +2673,7 @@ namespace DTXMania.Game.Lib.Stage
         {
             // A hit before the overlay is not the first half of a double hit after it.
             _lastDoubleHitPadLane = -1;
+            _folderActivatedTime = null;
             _inputManager?.ClearPendingCommands();
             _inputManager?.ResetKeyRepeatStates();
         }
@@ -3343,6 +3348,21 @@ namespace DTXMania.Game.Lib.Stage
             theme.GetInt("SongSelect.TabsY", theme.GetBool("Arcade.Icons", false)
                 ? SongSelectionUILayout.Tabs.IconY : SongSelectionUILayout.Tabs.Y));
 
+        /// <summary>
+        /// The dark band behind the tab labels: half a tab gap wider than the labels on each
+        /// side, and as high as the text. At the default height it fills the footer band.
+        /// </summary>
+        internal static Rectangle ResolveTabBackingBounds(Vector2 tabStrip, float tabStripEndX, float textHeight)
+        {
+            const float padding = SongSelectionUILayout.Tabs.Spacing / 2f;
+            int left = Math.Max(0, (int)(tabStrip.X - padding));
+            int top = (int)tabStrip.Y;
+            int height = top == SongSelectionUILayout.Tabs.Y
+                ? GameConstants.Display.VirtualHeight - top
+                : (int)Math.Ceiling(textHeight);
+            return new Rectangle(left, top, (int)Math.Ceiling(tabStripEndX + padding) - left, height);
+        }
+
         private void DrawTabBar(SpriteBatch spriteBatch)
         {
             var theme = CurrentTheme;
@@ -3373,10 +3393,10 @@ namespace DTXMania.Game.Lib.Stage
 
             if (_whitePixel != null)
             {
-                int width = (int)(MeasureTabStripEndX(x) + SongSelectionUILayout.Tabs.Spacing / 2f);
+                float textHeight = font.MeasureString(SongSelectionTab.AllSongs.DisplayLabel()).Y;
                 spriteBatch.Draw(
                     _whitePixel,
-                    new Rectangle(0, (int)y, width, SongSelectionUILayout.Tabs.BackingHeight),
+                    ResolveTabBackingBounds(origin, MeasureTabStripEndX(x), textHeight),
                     SongSelectionUILayout.Tabs.BackingColor);
             }
 
@@ -3877,13 +3897,14 @@ namespace DTXMania.Game.Lib.Stage
         /// </summary>
         private bool IsPadDoubleHit(int lane)
         {
-            double sinceLastHit = _elapsedTime - _lastDoubleHitPadTime;
-            bool isDoubleHit = _lastDoubleHitPadLane == lane
-                && sinceLastHit >= 0 && sinceLastHit <= PadDoubleHitWindowSeconds;
+            bool isDoubleHit = _lastDoubleHitPadLane == lane && IsWithinDoubleHitWindow(_lastDoubleHitPadTime);
             _lastDoubleHitPadLane = isDoubleHit ? -1 : lane;
             _lastDoubleHitPadTime = _elapsedTime;
             return isDoubleHit;
         }
+
+        private bool IsWithinDoubleHitWindow(double? earlier) =>
+            _elapsedTime - earlier is >= 0 and <= PadDoubleHitWindowSeconds;
 
         private void OpenQuickSettings()
         {
@@ -3964,15 +3985,14 @@ namespace DTXMania.Game.Lib.Stage
 
             // A folder opens on its Back row and leaving selects the folder, so a double hit
             // (or a pad that triggers twice) would undo itself.
-            if (_selectedSong?.Type is NodeType.BackBox or NodeType.Box)
+            if (_selectedSong?.Type is NodeType.BackBox or NodeType.Box
+                && IsWithinDoubleHitWindow(_folderActivatedTime))
             {
-                if (_elapsedTime - _folderActivatedTime <= PadDoubleHitWindowSeconds)
-                    return;
-                _folderActivatedTime = _elapsedTime;
+                return;
             }
 
-            if (_selectedSong != null)
-                HandleSongActivation(_selectedSong);
+            if (_selectedSong != null && HandleSongActivation(_selectedSong))
+                _folderActivatedTime = _elapsedTime;
         }
 
         #endregion
