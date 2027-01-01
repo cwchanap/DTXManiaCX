@@ -2498,8 +2498,8 @@ namespace DTXMania.Game.Lib.Stage
             if (statusMessage != null && statusDrawsBeforeTabBar)
                 DrawStatusMessage(spriteBatch, statusMessage);
 
-            // NX art has no sign of the active tab and the corner icons cover only three of
-            // the six, so every skin names them.
+            // NX art has no sign of the active tab, so show all six tabs even when the three
+            // corner icons are present.
             // Draw the tab bar (skip while the search modal is open to avoid overlap).
             // Prefer the shared body font, but still draw when only the tab face loaded.
             if ((_tabIcons != null || _font != null || _tabFont != null) && !IsOverlayOpen)

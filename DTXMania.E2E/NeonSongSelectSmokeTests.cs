@@ -80,6 +80,15 @@ public sealed class NeonSongSelectSmokeTests
                     await DrawTwiceAsync(client, fixture, $"neon-tom-{tab}", token);
                 }
 
+                // Hits within 500 ms of each other count too; they do not open Search & Filter.
+                foreach (var tab in new[] { SongSelectionTab.ByLevel, SongSelectionTab.AllSongs })
+                {
+                    await HitAsync(client, FloorTomNote, token);
+                    await HitAsync(client, FloorTomNote, token);
+                    await HitAsync(client, FloorTomNote, token);
+                    await WaitTabAsync(client, tab, token);
+                }
+
                 // All Songs lists the BOX first, then the songs A-Z.
                 await WaitSongAsync(client, E2EFixtureBuilder.NeonBoxTitle, token);
                 await HitAsync(client, LowTomNote, token);
