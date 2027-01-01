@@ -285,6 +285,32 @@ public sealed class LatestSongsBuilderTests
     }
 
     [Fact]
+    public void Match_WithManyMatchingChartsInOneBpmRange_ShouldPickEarliestWithoutScanningTheWholeRange()
+    {
+        const int localCount = 5000;
+        const int onlineCount = 2000;
+        var locals = new SongListNode[localCount];
+        for (int i = 0; i < localCount; i++)
+            locals[i] = LocalSong("Local " + i, "Artist", LocalChart(735, 150, 5000));
+
+        var onlineSongs = new OnlineSong[onlineCount];
+        for (int i = 0; i < onlineCount; i++)
+        {
+            onlineSongs[i] = OnlineSong("approvedtx-" + i, "Online " + i, "Artist", "approvedtx",
+                2026, 12, 16, 150, new OnlineChart("MASTER", 735, 5000));
+        }
+
+        var matching = LatestSongsBuilder.Match(
+            new OnlineSongList(onlineSongs), locals, out int candidatesChecked);
+
+        Assert.Equal(onlineCount, matching.LocalSongs.Count);
+        foreach (var online in onlineSongs)
+            Assert.Same(locals[0], matching.LocalSongOf(online));
+        Assert.True(candidatesChecked <= onlineCount,
+            $"Inspecting {candidatesChecked} candidates for {onlineCount} matching list songs should not scan the {localCount} local charts in the BPM range for each lookup.");
+    }
+
+    [Fact]
     public void BuildRows_ShouldOrderRowsLikeTheList()
     {
         var newer = OnlineSong("approvedtx-2", "Newer", "Artist", "approvedtx",
