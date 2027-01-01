@@ -230,6 +230,61 @@ public sealed class LatestSongsBuilderTests
     }
 
     [Fact]
+    public void Match_WithManySharedFileSizes_ShouldFindOnlyTrueMatchesWithoutScanningUnrelatedCharts()
+    {
+        const int localCount = 2000;
+        const int onlineCount = 400;
+        const int trueMatchCount = 100;
+        var locals = new SongListNode[localCount];
+        for (int i = 0; i < localCount; i++)
+        {
+            var first = LocalChart(100 + i % 10, 100 + i, 5000);
+            var second = LocalChart(700 + i % 5, 1000 + i, 5000);
+            locals[i] = LocalSong("Local " + i, "Artist", first, second);
+        }
+
+        var onlineSongs = new OnlineSong[onlineCount];
+        for (int i = 0; i < onlineCount; i++)
+        {
+            OnlineChart first;
+            OnlineChart second;
+            if (i < trueMatchCount)
+            {
+                first = new OnlineChart("A", 100 + i % 10, 5000, new[] { 1, 0, 0, 0, 0, 0, 0, 0, 0, 0 });
+                second = new OnlineChart("B", 700 + i % 5, 5000, new[] { 0, 0, 0, 0, 0, 1, 0, 0, 0, 0 });
+            }
+            else if (i < 250)
+            {
+                // Same file size and level, but no local BPM within 0.01.
+                first = new OnlineChart("A", 100 + i % 10, 5000, new[] { 1, 0, 0, 0, 0, 0, 0, 0, 0, 0 });
+                second = new OnlineChart("B", 700 + i % 5, 5000, new[] { 0, 0, 0, 0, 0, 1, 0, 0, 0, 0 });
+            }
+            else
+            {
+                // Same file size, but a level no local chart has.
+                first = new OnlineChart("A", 9000 + i % 10, 5000, new[] { 1, 0, 0, 0, 0, 0, 0, 0, 0, 0 });
+                second = new OnlineChart("B", 8000 + i % 5, 5000, new[] { 0, 0, 0, 0, 0, 1, 0, 0, 0, 0 });
+            }
+            double bpm = i < trueMatchCount
+                ? 100 + i
+                : i < 250 ? 100.5 + i % 2000 : 100 + i % 2000;
+            onlineSongs[i] = OnlineSong("approvedtx-" + i, "Online " + i, "Artist", "approvedtx",
+                2026, 12, 16, bpm, first, second);
+        }
+
+        var matching = LatestSongsBuilder.Match(
+            new OnlineSongList(onlineSongs), locals, out int candidatesChecked);
+
+        Assert.Equal(trueMatchCount, matching.LocalSongs.Count);
+        for (int i = 0; i < onlineCount; i++)
+        {
+            Assert.Equal(i < trueMatchCount ? locals[i] : null, matching.LocalSongOf(onlineSongs[i]));
+        }
+        Assert.True(candidatesChecked <= trueMatchCount,
+            $"Inspecting {candidatesChecked} candidates for {trueMatchCount} true matches should not scan every same-size chart.");
+    }
+
+    [Fact]
     public void BuildRows_ShouldOrderRowsLikeTheList()
     {
         var newer = OnlineSong("approvedtx-2", "Newer", "Artist", "approvedtx",

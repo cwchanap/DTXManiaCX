@@ -13,6 +13,49 @@ namespace DTXMania.Test.UI;
 public sealed class LatestSongsPanelTests
 {
     [Fact]
+    public void StatusPanel_OnlineRowWithZeroAndPositiveLevelCharts_ShouldShowTwoCellsAndCycle()
+    {
+        var zeroLanes = new[] { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 };
+        var highLanes = new[] { 0, 0, 0, 0, 0, 300, 0, 0, 0, 0 };
+        var online = new OnlineSong(
+            "approvedtx-1", "Orbit Lines", "蒼井ミラ", "approvedtx",
+            new DateOnly(2026, 12, 16), 150, 200, 0, false, false,
+            new[]
+            {
+                new OnlineChart("Zero", 0, 100, zeroLanes),
+                new OnlineChart("High", 735, 200, highLanes)
+            });
+        var matching = LatestSongsBuilder.Match(
+            new OnlineSongList(new[] { online }), Array.Empty<SongListNode>());
+        var row = Assert.Single(LatestSongsBuilder.BuildRows(matching));
+        var display = new SongListDisplay { CurrentList = new List<SongListNode> { row } };
+        var panel = new SongStatusPanel();
+
+        for (int press = 0; press < 3; press++)
+        {
+            int step = press % 2;
+            panel.UpdateSongInfo(row, display.CurrentDifficulty);
+            var cells = InvokePrivateMethod<List<SongStatusPanel.ChartLevelInfo>>(
+                    panel, "GetAvailableChartsWithLevels")
+                .Where(cell => cell.InstrumentColumn == 0)
+                .ToList();
+            Assert.Equal(2, cells.Count);
+            Assert.Equal(new[] { "Zero", "High" },
+                cells.Select(cell => SongChartHelper.GetDisplayName(cell.Chart)));
+            Assert.Equal((step, 0), panel.SelectedDifficultyCell());
+            Assert.Equal(step == 0 ? "Zero" : "High",
+                SongChartHelper.GetDisplayName(row.GetCurrentDifficultyChart(display.CurrentDifficulty)!));
+            var bars = panel.ProjectNoteDistributionBars(
+                row.GetCurrentDifficultyChart(display.CurrentDifficulty)!);
+            if (step == 0)
+                Assert.Empty(bars);
+            else
+                Assert.Equal(new[] { 5 }, bars.Select(bar => bar.Lane));
+            Assert.True(display.CycleDifficulty());
+        }
+    }
+
+    [Fact]
     public void StatusPanel_OnlineRowWithTwoChartsOfSameLevel_ShouldShowTwoCellsAndFollowEachStep()
     {
         var firstLanes = new[] { 300, 0, 0, 0, 0, 0, 0, 0, 0, 0 };

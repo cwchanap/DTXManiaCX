@@ -2265,7 +2265,9 @@ namespace DTXMania.Game.Lib.Song.Components
             if (allCharts == null)
                 return chartLevels;
 
-            var drumSlotCharts = allCharts.GetDifficultySlotCharts();
+            var drumSlotCharts = SongGroupBuilder.IsOnlineListRow(_currentSong)
+                ? allCharts
+                : allCharts.GetDifficultySlotCharts();
 
             foreach (var chart in allCharts)
             {

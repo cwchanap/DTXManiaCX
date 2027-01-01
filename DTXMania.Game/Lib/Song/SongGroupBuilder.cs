@@ -108,9 +108,25 @@ namespace DTXMania.Game.Lib.Song
             return ChartLevelFormatter.ToHundredths(level, levelDec);
         }
 
+        /// <summary>
+        /// True for a Latest songs row that is not downloaded: its charts are the list's
+        /// own, in list order and whatever their level. A downloaded row has a
+        /// <see cref="SongListNode.ViewSource"/> and uses the local song's charts.
+        /// </summary>
+        internal static bool IsOnlineListRow(SongListNode? song) =>
+            song is { OnlineSong: not null, ViewSource: null };
+
         /// <summary>The charts song select offers for the song, in slot order.</summary>
         internal static IReadOnlyList<SongChart> SlotCharts(SongListNode song)
         {
+            // A not-downloaded list row keeps every list chart, in list order.
+            if (IsOnlineListRow(song))
+            {
+                return song.ExistingCharts
+                    ?? song.DatabaseSong?.Charts?.ToArray()
+                    ?? Array.Empty<SongChart>();
+            }
+
             // A level folder's entry was made from slot charts.
             if (song is { ViewSource: not null, ExistingCharts: { } slotCharts })
                 return slotCharts;
