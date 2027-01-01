@@ -2104,6 +2104,7 @@ namespace DTXMania.Test.Stage
             var uiFont = new Mock<IFont>();
             var stage = CreateStageForInitializeUI(resourceManager, configManager, uiFont, out _);
             SetupCornerTabSkinArt(resourceManager, headerDecodes: true);
+            uiFont.Setup(font => font.MeasureString(It.IsAny<string>())).Returns(new Vector2(80, 24));
 
             InvokePrivateMethod(stage, "InitializeUI", uiFont.Object);
 
@@ -2113,8 +2114,12 @@ namespace DTXMania.Test.Stage
             // and the playback caption goes after them.
             var label = GetPrivateField<SongSelectionStage.PlaybackProfileLabel>(
                 stage, "_playbackProfileLabel");
-            Assert.True(label!.Position.X > SongSelectionUILayout.UILabels.PlaybackProfile.X);
-            Assert.Equal(SongSelectionUILayout.UILabels.PlaybackProfile.Y, label.Position.Y);
+            const int spacing = SongSelectionUILayout.Tabs.Spacing;
+            Assert.Equal(
+                new Vector2(
+                    SongSelectionUILayout.Tabs.X + 6 * (80 + spacing),
+                    SongSelectionUILayout.UILabels.PlaybackProfile.Y),
+                label!.Position);
         }
 
         [Fact]

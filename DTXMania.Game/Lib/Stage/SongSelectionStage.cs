@@ -2150,8 +2150,7 @@ namespace DTXMania.Game.Lib.Stage
             PopulateSongListForCurrentMode(_songListDisplay.SelectedSong);
             UpdateBreadcrumb();
             UpdateStatusPanelFolderHint();
-            _inputManager?.ClearPendingCommands();
-            _inputManager?.ResetKeyRepeatStates();
+            ForgetEarlierInput();
         }
 
         private void OnFilterReset(object? sender, System.EventArgs e)
@@ -2162,15 +2161,13 @@ namespace DTXMania.Game.Lib.Stage
             PopulateSongListForCurrentMode();
             UpdateBreadcrumb();
             UpdateStatusPanelFolderHint();
-            _inputManager?.ClearPendingCommands();
-            _inputManager?.ResetKeyRepeatStates();
+            ForgetEarlierInput();
         }
 
         private void OnFilterCancelled(object? sender, System.EventArgs e)
         {
             // Discard draft; no state change
-            _inputManager?.ClearPendingCommands();
-            _inputManager?.ResetKeyRepeatStates();
+            ForgetEarlierInput();
         }
 
         private void RebuildFilteredView()
@@ -3939,8 +3936,7 @@ namespace DTXMania.Game.Lib.Stage
             }
             _statusPanel?.UpdateSongInfo(_selectedSong, _currentDifficulty, playSpeedPercent);
             _playHistoryPanel?.UpdateSongInfo(_selectedSong, _currentDifficulty, playSpeedPercent);
-            _inputManager?.ClearPendingCommands();
-            _inputManager?.ResetKeyRepeatStates();
+            ForgetEarlierInput();
         }
 
         private void SubscribePadLaneHits()
