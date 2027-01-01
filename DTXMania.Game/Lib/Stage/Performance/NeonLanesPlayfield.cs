@@ -29,20 +29,13 @@ namespace DTXMania.Game.Lib.Stage.Performance
             TexturePath.NeonBackground, TexturePath.NeonTitleSwoosh, TexturePath.UiIcons, TexturePath.PadCaps,
             TexturePath.NeonTransitionChip, TexturePath.NeonTransitionChipShade,
             TexturePath.NeonPlayLanes, TexturePath.NeonPlayLaneTint, TexturePath.NeonPlayPadStrip,
-            TexturePath.NeonPlayHitLine, TexturePath.NeonPlayChips, TexturePath.NeonPlayHits,
-            TexturePath.NeonPlayJudgements,
+            TexturePath.NeonPlayHitLine, TexturePath.NeonPlayChips, TexturePath.NeonPlayJudgements,
             TexturePath.NeonPlayCombo, TexturePath.NeonPlayLeftPanel, TexturePath.NeonPlayRightPanel,
             TexturePath.NeonPlayIcons, TexturePath.NeonPlayJacketFrame, TexturePath.NeonPlayBars
         };
 
-        // The hit effect of gameplay; offline render keeps the skin's older, softer pictures.
-        private static readonly NxAttackEffectSettings SharpHitEffect = new()
-        {
-            FollowsNx = true,
-            Art = new NxHitArt(
-                TexturePath.NeonPlayHits, Layout.HitSparkCell, Layout.HitStarCell,
-                TexturePath.NeonPlayChips, Layout.ChipPiece)
-        };
+        // Offline render keeps the skin's older, softer hit effect, so it does not need the sharp one.
+        private static readonly string[] GameplayArtFiles = [.. ArtFiles, TexturePath.NeonPlayHits];
 
         private static readonly Rectangle[] LaneFrameSides = { Layout.LanesLeftFrame, Layout.LanesRightFrame };
 
@@ -125,7 +118,7 @@ namespace DTXMania.Game.Lib.Stage.Performance
             _hud = new NeonLanesHud(
                 art, fonts, device, jacket, content, showCombo, renderTitle, logger);
             Effects = new NxAttackEffectManager(
-                resources, followsNx ? SharpHitEffect : NxAttackEffectSettings.Default, geometry: Layout.Geometry);
+                resources, followsNx ? SharpHitEffect(art) : NxAttackEffectSettings.Default, geometry: Layout.Geometry);
             Timing = new HitTimingFeedbackDisplay(resources, Layout.Geometry);
             _hud.UpdateTitle();
             graphics.DeviceReset += OnDeviceReset;
@@ -161,7 +154,8 @@ namespace DTXMania.Game.Lib.Stage.Performance
             {
                 using (new ResourceProbe(quiet: true))
                 {
-                    art = NeonViewArt.TryLoad(resources, logger, ArtFiles, ScreenName);
+                    art = NeonViewArt.TryLoad(
+                        resources, logger, followsNx ? GameplayArtFiles : ArtFiles, ScreenName);
                     if (art != null)
                     {
                         art.Prepare(resources);
@@ -188,6 +182,14 @@ namespace DTXMania.Game.Lib.Stage.Performance
             fonts?.Release();
             return null;
         }
+
+        private static NxAttackEffectSettings SharpHitEffect(NeonViewArt art) => new()
+        {
+            FollowsNx = true,
+            Art = new NxHitArt(
+                art[TexturePath.NeonPlayHits], Layout.HitSparkCell, Layout.HitStarCell,
+                art[TexturePath.NeonPlayChips], Layout.ChipPiece)
+        };
 
         internal static void PrepareFirstHit()
         {

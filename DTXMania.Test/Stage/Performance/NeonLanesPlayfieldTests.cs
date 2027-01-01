@@ -95,19 +95,20 @@ public class NeonLanesPlayfieldTests
         rig.Skin.AssertNothingHeld();
     }
 
-    [Fact]
-    public void Dispose_ShouldReleaseEverythingAndStopListeningForDeviceResets()
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Dispose_ShouldReleaseEverythingAndStopListeningForDeviceResets(bool followsNx)
     {
         var rig = new NeonPlayfieldRig();
         var optional = rig.OfferOptionalArt();
-        var playfield = rig.Create()!;
+        var playfield = rig.Create(followsNx: followsNx)!;
 
         playfield.Dispose();
         playfield.Dispose();
 
         rig.Skin.AssertNothingHeld();
         Assert.Contains(optional, art => art.Path == TexturePath.ResultDefaultPreview);
-        Assert.Contains(optional, art => art.Path == TexturePath.NeonPlayHits);
         Assert.Contains(optional, art => art.Path == TexturePath.LagNumbers);
         Assert.All(optional, art => art.Texture.Verify(t => t.RemoveReference(), Times.Once, art.Path));
         rig.Skin.Graphics.VerifyRemove(g => g.DeviceReset -= It.IsAny<EventHandler>(), Times.Once);
@@ -558,16 +559,31 @@ public class NeonLanesPlayfieldTests
     }
 
     [Theory]
-    [InlineData(true, TexturePath.NeonPlayHits, "Graphics/ScreenPlayDrums chip fire_LC.png")]
-    [InlineData(false, "Graphics/ScreenPlayDrums chip fire_LC.png", TexturePath.NeonPlayHits)]
-    public void HitEffect_ShouldUseTheSharpPicturesInGameplayOnly(bool followsNx, string used, string unused)
+    [InlineData(true)]
+    [InlineData(false)]
+    public void HitEffect_ShouldUseTheSharpPicturesInGameplayOnly(bool followsNx)
     {
         var rig = new NeonPlayfieldRig();
         var optional = rig.OfferOptionalArt();
         using var playfield = rig.Create(followsNx: followsNx)!;
 
-        Assert.Contains(optional, art => art.Path == used);
-        Assert.DoesNotContain(optional, art => art.Path == unused);
+        // One reference to the shared sheet, and none of the older pictures with it.
+        rig.Skin.Resources.Verify(
+            r => r.TryLoadTexture(TexturePath.NeonPlayHits, out It.Ref<ITexture>.IsAny),
+            followsNx ? Times.Once : Times.Never);
+        Assert.DoesNotContain(optional, art => art.Path == TexturePath.NeonPlayHits);
+        Assert.Equal(!followsNx, optional.Any(art => art.Path == TexturePath.GetDrumChipFireLanePath(0)));
+    }
+
+    [Fact]
+    public void TryCreate_InOfflineRenderWithoutTheSharpPictures_ShouldStillMakeThePlayfield()
+    {
+        var rig = new NeonPlayfieldRig { Skin = new NeonSkinMock { Missing = TexturePath.NeonPlayHits } };
+
+        using var playfield = rig.Create(followsNx: false);
+
+        Assert.NotNull(playfield);
+        Assert.Empty(rig.Skin.Log);
     }
 
     [Fact]
@@ -575,14 +591,13 @@ public class NeonLanesPlayfieldTests
     {
         // This theme does not set ChipSheetLayout=cx, so the NX chip sheet with its grey open hi-hat counts.
         var rig = new NeonPlayfieldRig();
-        var optional = rig.OfferOptionalArt();
         using var playfield = rig.Create()!;
 
         playfield.OnJudgement(Judged(1, JudgementType.Perfect, channel: 0x18), Frame(), false);
         playfield.DrawAdditive((SpriteBatch)RuntimeHelpers.GetUninitializedObject(typeof(SpriteBatch)));
 
-        var cells = optional.Where(art => art.Path == TexturePath.NeonPlayHits)
-            .SelectMany(art => NeonPlayfieldRig.Draws(art.Texture)).Select(draw => draw.Source).Distinct();
+        var cells = NeonPlayfieldRig.Draws(rig.Skin.Loaded(TexturePath.NeonPlayHits))
+            .Select(draw => draw.Source).Distinct();
         Assert.Equal(
             new Rectangle?[] { PerformanceNeonLayout.HitSparkCell(1), PerformanceNeonLayout.HitStarCell(1) }, cells);
     }

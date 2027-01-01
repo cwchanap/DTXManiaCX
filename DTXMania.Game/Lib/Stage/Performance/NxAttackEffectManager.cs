@@ -94,14 +94,14 @@ namespace DTXMania.Game.Lib.Stage.Performance
     }
 
     /// <summary>Where a screen keeps its own pictures for the hit effect.</summary>
-    /// <param name="Sheet">The texture with every lane's spark and star</param>
+    /// <param name="Sheet">The texture with every lane's spark and star; the screen keeps and releases it</param>
     /// <param name="Spark">A lane's spark in the sheet</param>
     /// <param name="Star">A lane's star in the sheet</param>
-    /// <param name="Chips">The texture the screen draws its chips from</param>
+    /// <param name="Chips">The texture the screen draws its chips from; the screen keeps and releases it</param>
     /// <param name="ChipPiece">The piece thrown off a lane's chip; true for a left bass in its own colour</param>
     internal sealed record NxHitArt(
-        string Sheet, Func<int, Rectangle> Spark, Func<int, Rectangle> Star,
-        string Chips, Func<int, bool, Rectangle> ChipPiece);
+        ITexture Sheet, Func<int, Rectangle> Spark, Func<int, Rectangle> Star,
+        ITexture Chips, Func<int, bool, Rectangle> ChipPiece);
 
     public sealed class NxAttackEffectManager : IDisposable
     {
@@ -178,25 +178,27 @@ namespace DTXMania.Game.Lib.Stage.Performance
             // A screen's own sheet has a cell per lane and no grey one.
             _greyOpenHiHat = _nxChipSheet && _settings.Art == null;
 
+            // With a screen's own pictures the fields below stay empty.
+            if (_settings.Art != null)
+                return;
+
             for (var lane = 0; lane < ArtLaneCount; lane++)
             {
-                _laneSparkTextures[lane] = LoadArt(resourceManager, SparkPath, lane);
+                _laneSparkTextures[lane] = LoadArt(resourceManager, TexturePath.GetDrumChipFireLanePath, lane);
 
-                _laneStarTextures[lane] = LoadArt(resourceManager, StarPath, lane);
+                _laneStarTextures[lane] = LoadArt(resourceManager, TexturePath.GetDrumChipStarLanePath, lane);
             }
 
-            _chipTexture = LoadOptionalTexture(resourceManager, ChipsPath);
+            _chipTexture = LoadOptionalTexture(resourceManager, TexturePath.DrumChips);
             if (!_settings.FollowsNx)
                 _waveTexture = LoadOptionalTexture(resourceManager, TexturePath.ChipWave);
         }
 
-        private string SparkPath(int artLane) =>
-            _settings.Art?.Sheet ?? TexturePath.GetDrumChipFireLanePath(artLane);
+        private ITexture? SparkTexture(int artLane) => _settings.Art?.Sheet ?? _laneSparkTextures[artLane];
 
-        private string StarPath(int artLane) =>
-            _settings.Art?.Sheet ?? TexturePath.GetDrumChipStarLanePath(artLane);
+        private ITexture? StarTexture(int artLane) => _settings.Art?.Sheet ?? _laneStarTextures[artLane];
 
-        private string ChipsPath => _settings.Art?.Chips ?? TexturePath.DrumChips;
+        private ITexture? ChipTexture => _settings.Art?.Chips ?? _chipTexture;
 
         /// <summary>How the batch given to <see cref="Draw"/> has to blend.</summary>
         public BlendState Blend => _settings.FollowsNx ? _addPremultiplied : BlendState.Additive;
@@ -256,7 +258,7 @@ namespace DTXMania.Game.Lib.Stage.Performance
                     _geometry.HitLineY + PerformanceUILayout.NxAttackEffectAssets.NxSparkOffsetY)
                 : new Vector2(_geometry.CentreX(lane), _geometry.HitLineY);
             var artLane = GetArtLane(lane, channel, colorCodedLeftBass);
-            if (_laneSparkTextures[artLane] != null)
+            if (SparkTexture(artLane) != null)
             {
                 _primarySparks.RemoveAll(spark => spark.Lane == lane);
                 var baseAngle = NextFloat(0f, MathHelper.TwoPi);
@@ -427,21 +429,21 @@ namespace DTXMania.Game.Lib.Stage.Performance
                 {
                     ReleaseTexture(_laneSparkTextures[lane]);
                     _laneSparkTextures[lane] = LoadArt(
-                        _resourceManager, SparkPath, lane);
+                        _resourceManager, TexturePath.GetDrumChipFireLanePath, lane);
                 }
 
                 if (IsTextureInvalid(_laneStarTextures[lane]))
                 {
                     ReleaseTexture(_laneStarTextures[lane]);
                     _laneStarTextures[lane] = LoadArt(
-                        _resourceManager, StarPath, lane);
+                        _resourceManager, TexturePath.GetDrumChipStarLanePath, lane);
                 }
             }
 
             if (IsTextureInvalid(_chipTexture))
             {
                 ReleaseTexture(_chipTexture);
-                _chipTexture = LoadOptionalTexture(_resourceManager, ChipsPath);
+                _chipTexture = LoadOptionalTexture(_resourceManager, TexturePath.DrumChips);
             }
 
             if (IsTextureInvalid(_waveTexture))
@@ -552,7 +554,7 @@ namespace DTXMania.Game.Lib.Stage.Performance
         private void SpawnNxPieces(int lane, int artLane, int channel, bool colorCodedLeftBass)
         {
             float x = _geometry.SparkX(lane);
-            if (_laneStarTextures[artLane] != null)
+            if (StarTexture(artLane) != null)
             {
                 var centre = new Vector2(
                     x, _geometry.HitLineY + PerformanceUILayout.NxAttackEffectAssets.NxStarOffsetY);
@@ -573,10 +575,10 @@ namespace DTXMania.Game.Lib.Stage.Performance
         // NX throws the left half of the chip to both sides.
         private Rectangle GetNxChipPieceSource(int lane, int channel, bool colorCodedLeftBass)
         {
-            if (_chipTexture == null)
-                return Rectangle.Empty;
             if (_settings.Art is { } art)
                 return art.ChipPiece(lane, colorCodedLeftBass && channel == LeftBassChannel);
+            if (_chipTexture == null)
+                return Rectangle.Empty;
 
             return GetChipCell(channel, colorCodedLeftBass, _nxChipSheet) is { } chipCell
                 ? GetChipFragmentSource(chipCell, 0, _chipTexture.Width, _chipTexture.Height)
@@ -601,7 +603,7 @@ namespace DTXMania.Game.Lib.Stage.Performance
 
         private void DrawPrimarySpark(SpriteBatch spriteBatch, PrimarySparkInstance spark)
         {
-            var texture = _laneSparkTextures[spark.ArtLane];
+            var texture = SparkTexture(spark.ArtLane);
             if (texture == null || texture.IsDisposed)
                 return;
 
@@ -689,7 +691,7 @@ namespace DTXMania.Game.Lib.Stage.Performance
 
         private void DrawNxPiece(SpriteBatch spriteBatch, NxHitPiece piece)
         {
-            var texture = piece.Source == null ? _laneStarTextures[piece.ArtLane] : _chipTexture;
+            var texture = piece.Source == null ? StarTexture(piece.ArtLane) : ChipTexture;
             if (texture == null || texture.IsDisposed)
                 return;
 

@@ -228,7 +228,6 @@ public sealed class PerformanceStageNeonTests
             call.Method.Name == nameof(IResourceManager.TryLoadTexture)
             && (string)call.Arguments[0]! == TexturePath.ResultDefaultPreview);
         Assert.Equal(2, jacketTaken);
-        Assert.Contains(optional, art => art.Path == TexturePath.NeonPlayHits);
         Assert.Contains(optional, art => art.Path == TexturePath.LagNumbers);
         Assert.All(optional, art => art.Texture.Verify(
             t => t.RemoveReference(),
