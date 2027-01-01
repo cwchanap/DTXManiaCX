@@ -223,13 +223,13 @@ namespace DTXMania.Test.Config
         }
 
         [Fact]
-        public void ConfigData_ShouldRetainThe30LiveScalarProperties()
+        public void ConfigData_ShouldRetainThe31LiveScalarProperties()
         {
             var expected = new[]
             {
                 "SkinPath", "UseBoxDefSkin", "SystemSkinRoot",
                 "ScreenWidth", "ScreenHeight", "FullScreen", "VSyncWait",
-                "ScrollSpeed", "PlaySpeedPercent", "PitchSemitones", "Metronome",
+                "ScrollSpeed", "PlaySpeedPercent", "PitchSemitones", "Metronome", "MetronomeVolume",
                 "RandomSelectFromSubBox", "NoFail", "Risky", "DamageLevel",
                 "AutoAddGauge", "LaneDisplayMode", "NoteDisplayStyle", "ShowTabPadNames", "ColorTabNotes",
                 "ShowJudgementLine", "EnableLaneFlush", "ShowCombo",
@@ -241,7 +241,7 @@ namespace DTXMania.Test.Config
             {
                 Assert.NotNull(typeof(ConfigData).GetProperty(name));
             }
-            Assert.Equal(30, expected.Length);
+            Assert.Equal(31, expected.Length);
         }
     }
 }

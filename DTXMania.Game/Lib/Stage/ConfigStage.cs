@@ -1003,6 +1003,10 @@ namespace DTXMania.Game.Lib.Stage
                 ConfigSettings.Metronome,
                 _configManager);
 
+            var metronomeVolumeItem = ConfigItemFactory.Create(
+                ConfigSettings.MetronomeVolume,
+                _configManager);
+
             var autoPlayLaneLabels = Enumerable.Range(0, 10)
                 .Select(KeyBindings.GetLaneName)
                 .ToArray();
@@ -1078,7 +1082,7 @@ namespace DTXMania.Game.Lib.Stage
             {
                 scrollSpeedItem, laneDisplayItem, noteDisplayStyleItem, tabPadNamesItem, tabNoteColorsItem,
                 judgeLineItem, laneFlushItem, comboItem, hitTimingFeedbackItem,
-                playSpeedItem, pitchItem, metronomeItem, autoPlayItem
+                playSpeedItem, pitchItem, metronomeItem, metronomeVolumeItem, autoPlayItem
             };
             drumItems.AddRange(autoPlayLaneItems);
             drumItems.Add(autoAddGaugeItem);

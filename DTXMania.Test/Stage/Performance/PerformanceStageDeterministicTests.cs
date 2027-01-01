@@ -5396,7 +5396,8 @@ public class PerformanceStageDeterministicTests
             logger ?? NullLogger<PerformanceStage>.Instance,
             modifiers ?? new PlaybackModifiers(100, 0),
             metronomeEnabled,
-            playClick);
+            metronomeVolume: 1.0f,
+            playClick: playClick);
     }
 
     /// <summary>
@@ -5964,6 +5965,20 @@ public class PerformanceStageDeterministicTests
 
         resources.Verify(r => r.TryLoadSound(SoundPath.MetronomeBeat, out It.Ref<ISound?>.IsAny), Times.Once);
         resources.Verify(r => r.TryLoadSound(SoundPath.MetronomeAccent, out It.Ref<ISound?>.IsAny), Times.Once);
+    }
+
+    [Theory]
+    [InlineData(40, 0.4f)]
+    [InlineData(100, 1.0f)]
+    [InlineData(999, 1.0f)]
+    public void OnActivate_ShouldPassTheConfiguredMetronomeVolumeToTheSession(int percent, float expected)
+    {
+        var config = new ConfigData { Metronome = true, MetronomeVolume = percent };
+        using var stage = new HeadlessPerformanceStage(CreateHeadlessGame(new StageTestLogger(), config));
+        stage.Activate(new SongPlayRequest(new SongListNode { Title = "Song" }, 0, new ParsedChart("metronome.dtx")));
+        UpdateUntil(stage, () => stage.AudioSession != null);
+
+        Assert.Equal(expected, stage.AudioSession!.MetronomeVolume);
     }
 
     [Fact]

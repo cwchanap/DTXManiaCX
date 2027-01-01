@@ -24,6 +24,7 @@ public class ConfigDataTests
         Assert.Equal(100, config.ScrollSpeed);
         Assert.Equal(0, config.InputAdjustMs);
         Assert.False(config.Metronome);
+        Assert.Equal(70, config.MetronomeVolume);
         Assert.False(config.RandomSelectFromSubBox);
         Assert.Equal(DrumsLaneDisplayMode.AllOn, config.LaneDisplayMode);
         Assert.Equal(DrumsNoteDisplayStyle.Lanes, config.NoteDisplayStyle);

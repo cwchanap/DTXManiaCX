@@ -33,6 +33,8 @@ BEAT_CLICK = ("02", "click.ogg", "Metronome Beat.ogg")
 CLICKS = (ACCENT_CLICK, BEAT_CLICK)
 BEATS_PER_BAR = 4
 COUNT_IN_BARS = 2
+# Same loudness as the in-game metronome at its default volume (MetronomeVolumeRange.Default).
+CLICK_VOLUME = 70
 
 # DTX drum channel per lane, in the order rows are written.
 CHANNELS = {
@@ -245,6 +247,7 @@ def render_chart(song):
         "",
     ]
     lines += ["#WAV%s: %s" % (wav_id, name) for wav_id, name, _ in CLICKS]
+    lines += ["#VOLUME%s: %d" % (wav_id, CLICK_VOLUME) for wav_id, _, _ in CLICKS]
     metronome = ACCENT_CLICK[0] + BEAT_CLICK[0] * (BEATS_PER_BAR - 1)
     bars = [{}] * COUNT_IN_BARS + list(song.bars) + [ENDING]
     for number, pattern in enumerate(bars):

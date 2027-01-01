@@ -86,6 +86,7 @@ namespace DTXMania.Test.Config
                 ["PlaySpeedPercent"] = (typeof(IntegerConfigItem), 105, "105"),
                 ["PitchSemitones"] = (typeof(IntegerConfigItem), 1, "1"),
                 ["Metronome"] = (typeof(ToggleConfigItem), true, "True"),
+                ["MetronomeVolume"] = (typeof(IntegerConfigItem), 80, "80"),
                 ["AutoAddGauge"] = (typeof(ToggleConfigItem), false, "False"),
                 ["NoFail"] = (typeof(ToggleConfigItem), true, "True"),
                 ["Risky"] = (typeof(IntegerConfigItem), 1, "1"),
@@ -95,12 +96,12 @@ namespace DTXMania.Test.Config
             };
 
         [Fact]
-        public void VisibleDescriptorKeys_ShouldBeExactlyThe22IndependentOrdinarySettings()
+        public void VisibleDescriptorKeys_ShouldBeExactlyThe23IndependentOrdinarySettings()
         {
             Assert.Equal(
                 new[]
                 {
-                    "ScrollSpeed", "PlaySpeedPercent", "PitchSemitones", "Metronome",
+                    "ScrollSpeed", "PlaySpeedPercent", "PitchSemitones", "Metronome", "MetronomeVolume",
                     "RandomSelectFromSubBox", "NoFail", "Risky", "DamageLevel",
                     "AutoAddGauge", "LaneDisplayMode", "NoteDisplayStyle", "ShowTabPadNames", "ColorTabNotes",
                     "ShowJudgementLine", "EnableLaneFlush", "ShowCombo",

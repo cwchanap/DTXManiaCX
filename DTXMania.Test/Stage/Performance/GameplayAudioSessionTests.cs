@@ -611,7 +611,7 @@ public class GameplayAudioSessionTests
         var sound = new Mock<ISound>();
         var prepared = CreatePreparedSetWithChips(new Dictionary<string, ISound> { ["01"] = sound.Object });
         var session = new GameplayAudioSession(null, null, NullLogger<PerformanceStage>.Instance,
-            new PlaybackModifiers(100, 0), false);
+            new PlaybackModifiers(100, 0), false, 1.0f);
 
         Assert.Throws<ArgumentNullException>(() => session.Bind(CreateChart(), prepared));
         Assert.Same(prepared, session.PreparedSet);
@@ -712,7 +712,8 @@ public class GameplayAudioSessionTests
             logger ?? NullLogger<PerformanceStage>.Instance,
             modifiers ?? new PlaybackModifiers(100, 0),
             metronomeEnabled,
-            playClick);
+            metronomeVolume: 1.0f,
+            playClick: playClick);
     }
 
     private static GameplayAudioSession CreateMetronomeSession(ILogger logger, ISound beat, ISound accent)

@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
+using DTXMania.Game.Lib.Config;
 using DTXMania.Game.Lib.Song;
 using DTXMania.Test.TestData;
 using Xunit;
@@ -86,6 +87,8 @@ public sealed class BundledSongsTests : IDisposable
         {
             Assert.Contains(click.WavId, ClickWavIds);
             Assert.True(File.Exists(click.AudioFilePath), $"Missing click audio {click.AudioFilePath}");
+            // The practice clicks are as loud as the in-game metronome at its default volume.
+            Assert.Equal(MetronomeVolumeRange.ToSoundVolume(MetronomeVolumeRange.Default), chart.GetVolume(click.WavId));
         });
         var beatMs = 60_000.0 / chart.Bpm;
         Assert.All(

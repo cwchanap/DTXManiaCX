@@ -384,8 +384,9 @@ class FfmpegCommandTests(unittest.TestCase):
         joined = " ".join(cmd)
 
         self.assertIn("sine=frequency=1000:duration=0.03", joined)
+        self.assertIn("volume=18dB", joined)
         self.assertIn("afade=t=out", joined)
-        self.assertIn(cmd[cmd.index("-c:a") + 1], ("libvorbis", "vorbis"))
+        self.assertEqual(cmd[cmd.index("-c:a") + 1], "libvorbis")
         self.assertIn("-ac", cmd)
         self.assertEqual(cmd[cmd.index("-ac") + 1], "2")
         self.assertEqual(cmd[cmd.index("-ar") + 1], "48000")

@@ -38,6 +38,7 @@ namespace DTXMania.Game.Lib.Stage.Performance
         private readonly ILogger _logger;
         private readonly PlaybackModifiers _playbackModifiers;
         private readonly bool _metronomeEnabled;
+        private readonly float _metronomeVolume;
         private readonly Action<BeatMarker> _playClick;
         private readonly IGameSoundFactory _soundFactory;
 
@@ -65,6 +66,7 @@ namespace DTXMania.Game.Lib.Stage.Performance
         /// <param name="logger">Logger for warnings/errors (the stage's captured logger).</param>
         /// <param name="playbackModifiers">Frozen playback profile (speed/pitch) for the run.</param>
         /// <param name="metronomeEnabled">Frozen metronome config flag.</param>
+        /// <param name="metronomeVolume">Frozen metronome click volume (0.0 to 1.0).</param>
         /// <param name="playClick">
         /// Click sink for the metronome. When null the session plays its own
         /// click sounds; the stage passes its protected virtual so test
@@ -76,6 +78,7 @@ namespace DTXMania.Game.Lib.Stage.Performance
             ILogger logger,
             PlaybackModifiers playbackModifiers,
             bool metronomeEnabled,
+            float metronomeVolume,
             Action<BeatMarker>? playClick = null,
             IGameSoundFactory? soundFactory = null)
         {
@@ -85,6 +88,7 @@ namespace DTXMania.Game.Lib.Stage.Performance
             _logger = logger;
             _playbackModifiers = playbackModifiers;
             _metronomeEnabled = metronomeEnabled;
+            _metronomeVolume = metronomeVolume;
             _playClick = playClick ?? PlayMetronomeClick;
         }
 
@@ -392,7 +396,7 @@ namespace DTXMania.Game.Lib.Stage.Performance
                 // Native-only direct playback is unreachable during a capture: the
                 // v1 render contract requires Metronome=false and startCapture
                 // rejects any other setting. Offline sounds expose no SoundEffect.
-                sound?.SoundEffect?.Play(1.0f, 0.0f, 0.0f);
+                sound?.SoundEffect?.Play(_metronomeVolume, 0.0f, 0.0f);
             }
             catch (Exception ex)
             {
@@ -441,6 +445,11 @@ namespace DTXMania.Game.Lib.Stage.Performance
         /// Pending scheduled BGM events, consumed in chronological order.
         /// </summary>
         internal IReadOnlyList<BGMEvent> ScheduledBgmEvents => _scheduledBGMEvents;
+
+        /// <summary>
+        /// Volume every metronome click plays at (0.0 to 1.0).
+        /// </summary>
+        internal float MetronomeVolume => _metronomeVolume;
 
         /// <summary>
         /// Bound metronome player when the click track is enabled.

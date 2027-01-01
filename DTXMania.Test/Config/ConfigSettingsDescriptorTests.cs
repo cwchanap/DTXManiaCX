@@ -14,7 +14,7 @@ namespace DTXMania.Test.Config
 {
     /// <summary>
     /// HPA-803 phase-2 permanent descriptor contracts: one typed scalar catalog
-    /// (<see cref="ConfigSettings.All"/>) covers exactly the 30 live scalar
+    /// (<see cref="ConfigSettings.All"/>) covers exactly the 31 live scalar
     /// ConfigData properties; the 20 ordinary edit handles are public
     /// <see cref="ConfigSetting{T}"/> instances while the eight persistence-only
     /// descriptors (SkinPath/SystemSkinRoot/UseBoxDefSkin/ScreenWidth/
@@ -65,9 +65,9 @@ namespace DTXMania.Test.Config
         // ── Catalog shape ────────────────────────────────────────────────
 
         [Fact]
-        public void All_ShouldHaveExactly30DescriptorsWithUniqueKeys()
+        public void All_ShouldHaveExactly31DescriptorsWithUniqueKeys()
         {
-            Assert.Equal(30, ConfigSettings.All.Count);
+            Assert.Equal(31, ConfigSettings.All.Count);
             Assert.Equal(
                 ConfigSettings.All.Count,
                 ConfigSettings.All.Select(setting => setting.Key).Distinct(StringComparer.Ordinal).Count());
@@ -96,8 +96,8 @@ namespace DTXMania.Test.Config
                 .Select(property => property.Name)
                 .ToArray();
 
-            // Exactly the 30 live scalars — nothing missing, nothing extra.
-            Assert.Equal(30, scalarProperties.Length);
+            // Exactly the 31 live scalars — nothing missing, nothing extra.
+            Assert.Equal(31, scalarProperties.Length);
             foreach (var name in scalarProperties)
             {
                 Assert.Single(ConfigSettings.All, setting => setting.Key == name);
@@ -131,7 +131,7 @@ namespace DTXMania.Test.Config
         }
 
         [Fact]
-        public void OrdinaryHandles_ShouldBeExactlyThe22ExpectedPublicStatics()
+        public void OrdinaryHandles_ShouldBeExactlyThe23ExpectedPublicStatics()
         {
             var handleProperties = typeof(ConfigSettings)
                 .GetProperties(BindingFlags.Public | BindingFlags.Static)
@@ -141,7 +141,7 @@ namespace DTXMania.Test.Config
 
             var expectedNames = new[]
             {
-                "ScrollSpeed", "PlaySpeedPercent", "PitchSemitones", "Metronome",
+                "ScrollSpeed", "PlaySpeedPercent", "PitchSemitones", "Metronome", "MetronomeVolume",
                 "RandomSelectFromSubBox", "NoFail", "Risky", "DamageLevel",
                 "AutoAddGauge", "LaneDisplayMode", "NoteDisplayStyle", "ShowTabPadNames", "ColorTabNotes",
                 "ShowJudgementLine", "EnableLaneFlush", "ShowCombo",
@@ -164,7 +164,7 @@ namespace DTXMania.Test.Config
                     typeof(ConfigData).GetProperty(property.Name)!.PropertyType,
                     property.PropertyType.GetGenericArguments()[0]);
             }
-            Assert.Equal(22, expectedNames.Length);
+            Assert.Equal(23, expectedNames.Length);
         }
 
         [Theory]
@@ -227,6 +227,10 @@ namespace DTXMania.Test.Config
         [InlineData("PitchSemitones", -99, -12)]
         [InlineData("PitchSemitones", 99, 12)]
         [InlineData("PitchSemitones", 3, 3)]
+        [InlineData("MetronomeVolume", 0, 10)]
+        [InlineData("MetronomeVolume", 74, 70)]
+        [InlineData("MetronomeVolume", 75, 80)]
+        [InlineData("MetronomeVolume", 101, 100)]
         [InlineData("Risky", -4, 0)]
         [InlineData("Risky", 99, 10)]
         [InlineData("Risky", 7, 7)]
@@ -425,6 +429,7 @@ namespace DTXMania.Test.Config
                 ["PlaySpeedPercent"] = 125,
                 ["PitchSemitones"] = 3,
                 ["Metronome"] = true,
+                ["MetronomeVolume"] = 40,
                 ["RandomSelectFromSubBox"] = true,
                 ["NoFail"] = true,
                 ["Risky"] = 7,
@@ -580,6 +585,7 @@ namespace DTXMania.Test.Config
         [InlineData("PlaySpeedPercent", "Play Speed", "Sets gameplay tempo independently from visual scroll speed.")]
         [InlineData("PitchSemitones", "Pitch", "Shifts audio pitch without changing the selected gameplay speed.")]
         [InlineData("Metronome", "Metronome", "Accents each measure start and clicks later quarter-note beats during gameplay.")]
+        [InlineData("MetronomeVolume", "Metronome Volume", "Sets how loud the metronome clicks are over the music.")]
         [InlineData("AutoAddGauge", "Auto Add Gauge", "Allow Auto Play judgements to change the life gauge.")]
         [InlineData("NoFail", "No Fail", "Continue playing without entering a failed gauge state.")]
         [InlineData("Risky", "Risky", "Fail after this many Poor/Miss judgements. Off uses the life gauge.")]
@@ -600,6 +606,7 @@ namespace DTXMania.Test.Config
         [InlineData("ScrollSpeed", 50, 400, 50)]
         [InlineData("PlaySpeedPercent", 50, 150, 5)]
         [InlineData("PitchSemitones", -12, 12, 1)]
+        [InlineData("MetronomeVolume", 10, 100, 10)]
         [InlineData("Risky", 0, 10, 1)]
         [InlineData("InputAdjustMs", -99, 99, 1)]
         public void OrdinaryHandle_IntegerUiSpec_ShouldMatchIndependentBounds(
@@ -621,6 +628,7 @@ namespace DTXMania.Test.Config
         [InlineData("PitchSemitones", 3, "+3 st")]
         [InlineData("PitchSemitones", 0, "0 st")]
         [InlineData("PitchSemitones", -12, "-12 st")]
+        [InlineData("MetronomeVolume", 70, "70%")]
         [InlineData("Risky", 0, "Off")]
         [InlineData("Risky", 7, "7")]
         [InlineData("InputAdjustMs", 12, "+12 ms")]
@@ -691,7 +699,7 @@ namespace DTXMania.Test.Config
         {
             foreach (var key in new[]
             {
-                "ScrollSpeed", "PlaySpeedPercent", "PitchSemitones", "Metronome",
+                "ScrollSpeed", "PlaySpeedPercent", "PitchSemitones", "Metronome", "MetronomeVolume",
                 "RandomSelectFromSubBox", "NoFail", "Risky", "DamageLevel",
                 "AutoAddGauge", "LaneDisplayMode", "NoteDisplayStyle", "ShowTabPadNames", "ColorTabNotes",
                 "ShowJudgementLine", "EnableLaneFlush", "ShowCombo",
