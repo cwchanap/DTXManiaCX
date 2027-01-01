@@ -257,7 +257,8 @@ namespace DTXMania.Game.Lib.Song.Components
         internal static string? GetResolvedPreviewImagePath(
             SongListNode? songNode,
             Func<string, bool>? fileExists = null,
-            Func<string, IEnumerable<string>>? listEntries = null)
+            Func<string, IEnumerable<string>>? listEntries = null,
+            Func<string, bool>? directoryExists = null)
         {
             var chart = songNode?.DatabaseChart;
             var filePath = chart?.FilePath;
@@ -274,7 +275,8 @@ namespace DTXMania.Game.Lib.Song.Components
                 return null;
             }
 
-            return ResolvePreviewImagePath(songDirectory, chart.PreviewImage, fileExists, listEntries);
+            return ResolvePreviewImagePath(
+                songDirectory, chart.PreviewImage, fileExists, listEntries, directoryExists);
         }
 
         /// <summary>
@@ -306,7 +308,8 @@ namespace DTXMania.Game.Lib.Song.Components
             string? songDirectory,
             string? previewImage,
             Func<string, bool>? fileExists = null,
-            Func<string, IEnumerable<string>>? listEntries = null)
+            Func<string, IEnumerable<string>>? listEntries = null,
+            Func<string, bool>? directoryExists = null)
         {
             if (string.IsNullOrEmpty(previewImage))
                 return null;
@@ -320,7 +323,7 @@ namespace DTXMania.Game.Lib.Song.Components
                     .Replace('/', Path.DirectorySeparatorChar);
                 if (Path.IsPathRooted(normalized) || IsDriveLetterRooted(normalized))
                 {
-                    return SongFileLookup.ResolveAbsolute(normalized, exists, list);
+                    return SongFileLookup.ResolveAbsolute(normalized, exists, list, directoryExists);
                 }
 
                 if (string.IsNullOrEmpty(songDirectory))
@@ -332,7 +335,7 @@ namespace DTXMania.Game.Lib.Song.Components
                     // as the old Path.Combine resolution allowed; collapse the parent
                     // segments lexically and resolve the combined path from the root.
                     return SongFileLookup.ResolveAbsolute(
-                        Path.Combine(songDirectory, normalized), exists, list);
+                        Path.Combine(songDirectory, normalized), exists, list, directoryExists);
                 }
 
                 return SongFileLookup.Resolve(songDirectory, previewImage, exists, list);

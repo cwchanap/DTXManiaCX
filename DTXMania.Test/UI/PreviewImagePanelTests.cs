@@ -1394,14 +1394,16 @@ public class PreviewImagePanelTests
             DirectoryPath = Path.Combine(root, "song")
         };
 
-        var shared = SongBarRenderer.GetResolvedPreviewImagePath(node, tree.Exists, tree.ListEntries);
+        var shared = SongBarRenderer.GetResolvedPreviewImagePath(
+            node, tree.Exists, tree.ListEntries, tree.DirectoryExists);
 
         var rowLoader = new FakeBackgroundAssetLoader();
         var display = new SongListDisplay
         {
             AssetLoader = rowLoader,
             PreviewImageFileExists = tree.Exists,
-            PreviewImageDirectoryEntries = tree.ListEntries
+            PreviewImageDirectoryEntries = tree.ListEntries,
+            PreviewImageDirectoryExists = tree.DirectoryExists
         };
         display.CurrentList = new List<SongListNode> { node };
         InvokePrivate<object?>(display, "UpdateBarCache");
@@ -1412,7 +1414,70 @@ public class PreviewImagePanelTests
         {
             AssetLoader = panelLoader,
             PreviewImageFileExists = tree.Exists,
-            PreviewImageDirectoryEntries = tree.ListEntries
+            PreviewImageDirectoryEntries = tree.ListEntries,
+            PreviewImageDirectoryExists = tree.DirectoryExists
+        };
+        panel.UpdateSelectedSong(node);
+        panel.Update(PreviewImageWait);
+        var panelPath = Assert.Single(panelLoader.TextureRequests).ResolvePath();
+
+        Assert.Equal(actual, shared);
+        Assert.Equal(shared, rowPath);
+        Assert.Equal(shared, panelPath);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void UpdateSelectedSong_WhenAnExactAncestorCannotBeListed_ShouldResolveTheSameFileAsTheRow(bool rooted)
+    {
+        var root = Path.GetFullPath(
+            Path.Combine(Path.GetTempPath(), "dtx-panel-traverse-only-" + Guid.NewGuid().ToString("N")));
+        var blocked = Path.Combine(root, "songs");
+        var charts = Path.Combine(blocked, "song", "charts");
+        var actual = Path.Combine(blocked, "song", "art", "Cover.PNG");
+        var authored = rooted
+            ? Path.Combine(blocked, "song", "ART", "cover.png")
+            : "../ART/cover.png";
+        var tree = new VirtualFileTree()
+            .AddFile(actual)
+            .WithoutListing(blocked);
+        var chart = new SongChart
+        {
+            FilePath = Path.Combine(charts, "1.dtx"),
+            PreviewImage = authored
+        };
+        var node = new SongListNode
+        {
+            Type = NodeType.Score,
+            Title = "Song",
+            DatabaseChart = chart,
+            ExistingCharts = new[] { chart },
+            DirectoryPath = Path.Combine(blocked, "song")
+        };
+
+        var shared = SongBarRenderer.GetResolvedPreviewImagePath(
+            node, tree.Exists, tree.ListEntries, tree.DirectoryExists);
+
+        var rowLoader = new FakeBackgroundAssetLoader();
+        var display = new SongListDisplay
+        {
+            AssetLoader = rowLoader,
+            PreviewImageFileExists = tree.Exists,
+            PreviewImageDirectoryEntries = tree.ListEntries,
+            PreviewImageDirectoryExists = tree.DirectoryExists
+        };
+        display.CurrentList = new List<SongListNode> { node };
+        InvokePrivate<object?>(display, "UpdateBarCache");
+        var rowPath = Assert.Single(rowLoader.TextureRequests).ResolvePath();
+
+        var panelLoader = new FakeBackgroundAssetLoader();
+        var panel = new PreviewImagePanel
+        {
+            AssetLoader = panelLoader,
+            PreviewImageFileExists = tree.Exists,
+            PreviewImageDirectoryEntries = tree.ListEntries,
+            PreviewImageDirectoryExists = tree.DirectoryExists
         };
         panel.UpdateSelectedSong(node);
         panel.Update(PreviewImageWait);

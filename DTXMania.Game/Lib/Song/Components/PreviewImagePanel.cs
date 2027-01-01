@@ -102,6 +102,7 @@ namespace DTXMania.Game.Lib.Song.Components
         /// <summary>Test seams for chart-picture lookups; null uses the file system.</summary>
         internal Func<string, bool>? PreviewImageFileExists { get; set; }
         internal Func<string, IEnumerable<string>>? PreviewImageDirectoryEntries { get; set; }
+        internal Func<string, bool>? PreviewImageDirectoryExists { get; set; }
 
         /// <summary>
         /// Set by the stage each frame: while the song list is moving the rest
@@ -428,6 +429,7 @@ namespace DTXMania.Game.Lib.Song.Components
             var activeRoots = _activeSongRootPaths;
             var fileExists = PreviewImageFileExists;
             var listEntries = PreviewImageDirectoryEntries;
+            var directoryExists = PreviewImageDirectoryExists;
 
             if (AssetLoader == null || (string.IsNullOrEmpty(songDirectory) && !hasChartPicture))
             {
@@ -440,7 +442,7 @@ namespace DTXMania.Game.Lib.Song.Components
             _loadInFlight = true;
             AssetLoader.LoadTexture(
                 _ => Task.FromResult(ResolveLocalPreviewImage(
-                    chart, songDirectory, activeRoots, fileExists, listEntries)),
+                    chart, songDirectory, activeRoots, fileExists, listEntries, directoryExists)),
                 () => request == Volatile.Read(ref _requestVersion),
                 result => CompletePreviewImageLoad(result.Texture),
                 GetPanelMetrics().ContentSize);
@@ -456,7 +458,8 @@ namespace DTXMania.Game.Lib.Song.Components
             string? songDirectory,
             IReadOnlyList<string> activeRoots,
             Func<string, bool>? fileExists,
-            Func<string, IEnumerable<string>>? listEntries)
+            Func<string, IEnumerable<string>>? listEntries,
+            Func<string, bool>? directoryExists)
         {
             if (chart != null
                 && !string.IsNullOrEmpty(chart.FilePath)
@@ -479,14 +482,16 @@ namespace DTXMania.Game.Lib.Song.Components
                             resolvedChartDirectory,
                             chart.PreviewImage,
                             fileExists,
-                            listEntries) is { } chartPicture)
+                            listEntries,
+                            directoryExists) is { } chartPicture)
                     {
                         return chartPicture;
                     }
                 }
             }
 
-            return FindPreviewImagePath(songDirectory, activeRoots, fileExists, listEntries);
+            return FindPreviewImagePath(
+                songDirectory, activeRoots, fileExists, listEntries, directoryExists);
         }
 
         private void BeginOnlinePreviewImageLoad(SongListNode song, int request)
@@ -531,17 +536,18 @@ namespace DTXMania.Game.Lib.Song.Components
             string? chartPreviewImage,
             IReadOnlyList<string> activeSongRootPaths,
             Func<string, bool>? fileExists = null,
-            Func<string, IEnumerable<string>>? listEntries = null)
+            Func<string, IEnumerable<string>>? listEntries = null,
+            Func<string, bool>? directoryExists = null)
         {
             if (string.IsNullOrEmpty(songDirectory))
             {
                 return SongBarRenderer.ResolvePreviewImagePath(
-                    null, chartPreviewImage, fileExists, listEntries);
+                    null, chartPreviewImage, fileExists, listEntries, directoryExists);
             }
 
             var resolvedDirectory = ResolveSongDirectoryPath(songDirectory, activeSongRootPaths);
             if (SongBarRenderer.ResolvePreviewImagePath(
-                    resolvedDirectory, chartPreviewImage, fileExists, listEntries) is { } chartPicture)
+                    resolvedDirectory, chartPreviewImage, fileExists, listEntries, directoryExists) is { } chartPicture)
             {
                 return chartPicture;
             }
@@ -555,8 +561,10 @@ namespace DTXMania.Game.Lib.Song.Components
             string? songDirectory,
             IReadOnlyList<string> activeSongRootPaths,
             Func<string, bool>? fileExists = null,
-            Func<string, IEnumerable<string>>? listEntries = null) =>
-            FindPreviewImagePath(songDirectory, null, activeSongRootPaths, fileExists, listEntries);
+            Func<string, IEnumerable<string>>? listEntries = null,
+            Func<string, bool>? directoryExists = null) =>
+            FindPreviewImagePath(
+                songDirectory, null, activeSongRootPaths, fileExists, listEntries, directoryExists);
 
         /// <summary>
         /// Get the song directory from a SongListNode by checking DatabaseSong charts and DirectoryPath

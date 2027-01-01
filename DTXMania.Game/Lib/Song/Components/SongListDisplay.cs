@@ -443,6 +443,7 @@ namespace DTXMania.Game.Lib.Song.Components
         /// <summary>Test seams for chart-picture lookups; null uses the file system.</summary>
         internal Func<string, bool>? PreviewImageFileExists { get; set; }
         internal Func<string, IEnumerable<string>>? PreviewImageDirectoryEntries { get; set; }
+        internal Func<string, bool>? PreviewImageDirectoryExists { get; set; }
 
         #endregion
 
@@ -2157,8 +2158,10 @@ namespace DTXMania.Game.Lib.Song.Components
             // so it runs in the loader's async path step, never on the update thread.
             var fileExists = PreviewImageFileExists;
             var listEntries = PreviewImageDirectoryEntries;
+            var directoryExists = PreviewImageDirectoryExists;
             AssetLoader!.LoadTexture(
-                _ => Task.FromResult(SongBarRenderer.GetResolvedPreviewImagePath(song, fileExists, listEntries)),
+                _ => Task.FromResult(SongBarRenderer.GetResolvedPreviewImagePath(
+                    song, fileExists, listEntries, directoryExists)),
                 () => !barInfo.Released,
                 result =>
                 {

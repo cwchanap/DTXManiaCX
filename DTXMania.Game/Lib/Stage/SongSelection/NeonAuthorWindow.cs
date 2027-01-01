@@ -65,6 +65,7 @@ namespace DTXMania.Game.Lib.Stage.SongSelection
         /// <summary>Test seams for chart-picture lookups; null uses the file system.</summary>
         internal Func<string, bool>? PreviewImageFileExists { get; set; }
         internal Func<string, IEnumerable<string>>? PreviewImageDirectoryEntries { get; set; }
+        internal Func<string, bool>? PreviewImageDirectoryExists { get; set; }
         private readonly NeonLabel? _heading;
         private readonly NeonLabel? _close;
         private readonly NeonLabel? _fieldHint;
@@ -132,8 +133,10 @@ namespace DTXMania.Game.Lib.Stage.SongSelection
                 // Resolving #PREIMAGE happens in the loader's worker path step.
                 var fileExists = PreviewImageFileExists;
                 var listEntries = PreviewImageDirectoryEntries;
+                var directoryExists = PreviewImageDirectoryExists;
                 _loader?.LoadTexture(
-                    _ => Task.FromResult(SongBarRenderer.GetResolvedPreviewImagePath(song, fileExists, listEntries)),
+                    _ => Task.FromResult(SongBarRenderer.GetResolvedPreviewImagePath(
+                        song, fileExists, listEntries, directoryExists)),
                     () => !pictures.Released,
                     result => pictures.Jackets[index] = result.Texture,
                     isFolder ? FolderPictureSize : SongPictureSize,
