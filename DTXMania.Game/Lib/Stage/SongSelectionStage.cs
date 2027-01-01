@@ -109,6 +109,10 @@ namespace DTXMania.Game.Lib.Stage
         // null picks uniformly at random (tests pin the pick so gate tests are exact).
         private readonly Func<int, int>? _randomCandidateIndex;
 
+        // Delete-runner seam: production delegates to the game-owned library; tests
+        // control when one confirmed delete completes without writing stage state.
+        private readonly Func<SongListNode, SongDeletionPlan, Task<SongLibraryDeleteResult>>? _deleteSongAsync;
+
         // Navigation state
         private SongBrowseState _allSongsBrowse = new();
 
@@ -291,8 +295,9 @@ namespace DTXMania.Game.Lib.Stage
         // in tests), the tabs-owner factory so stage-level tests can own the owner
         // instance (constructor seam, not owner-field reflection), and the tabs
         // loader/writer seams so stage-level tests can gate bookmark loads/writes
-        // without touching owner state, and the asset loader so tests decide when a
-        // background decode completes. Production uses the single-argument constructor.
+        // without touching owner state, the asset loader so tests decide when a
+        // background decode completes, and the delete runner so tests control a
+        // confirmed delete's completion. Production uses the single-argument constructor.
         internal SongSelectionStage(
             IStageGame game,
             Func<ISound?, ISoundInstance?>? createPreviewInstance,
@@ -302,7 +307,8 @@ namespace DTXMania.Game.Lib.Stage
             Func<SongLibrary, int, bool, Task>? setBookmarkAsync = null,
             IBackgroundAssetLoader? assetLoader = null,
             Func<Microsoft.Xna.Framework.Input.MouseState>? mouseStateProvider = null,
-            Func<int, int>? randomCandidateIndex = null) : base(game)
+            Func<int, int>? randomCandidateIndex = null,
+            Func<SongListNode, SongDeletionPlan, Task<SongLibraryDeleteResult>>? deleteSongAsync = null) : base(game)
         {
             if (createTabs != null
                 && (loadRecentPlaysAsync != null || loadBookmarkedNodesAsync != null || setBookmarkAsync != null))
@@ -351,6 +357,7 @@ namespace DTXMania.Game.Lib.Stage
                 ?? (() => Microsoft.Xna.Framework.Input.Mouse.GetState());
             // Test seam: a deterministic candidate pick, so gate tests need no 50/50 luck.
             _randomCandidateIndex = randomCandidateIndex;
+            _deleteSongAsync = deleteSongAsync;
         }
 
         #endregion
@@ -4223,7 +4230,9 @@ namespace DTXMania.Game.Lib.Stage
             _deletingSongIdentity = SongSelectionCursorRule.StableIdentity(song);
             _deletingSongId = song.DatabaseSongId ?? song.DatabaseSong?.Id;
             _deleteStartedHierarchyVersion = Library.CurrentHierarchyVersion;
-            _runningDelete = Task.Run(() => Library.DeleteSongAsync(song, plan));
+            _runningDelete = Task.Run(() => _deleteSongAsync == null
+                ? Library.DeleteSongAsync(song, plan)
+                : _deleteSongAsync(song, plan));
         }
 
         /// <summary>
