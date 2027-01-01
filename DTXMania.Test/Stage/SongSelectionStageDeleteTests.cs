@@ -12,6 +12,7 @@ using DTXMania.Game.Lib.Song;
 using DTXMania.Game.Lib.Song.Components;
 using DTXMania.Game.Lib.Song.Entities;
 using DTXMania.Game.Lib.Song.Filtering;
+using DTXMania.Game.Lib.Song.Online;
 using DTXMania.Game.Lib.Stage;
 using DTXMania.Game.Lib.Stage.Performance;
 using DTXMania.Game.Lib.Stage.SongSelection;
@@ -222,14 +223,16 @@ public sealed class SongSelectionStageDeleteTests : IDisposable
             Func<Microsoft.Xna.Framework.Input.MouseState>? mouseStateProvider,
             Func<int, int>? randomCandidateIndex,
             Func<SongListNode, SongDeletionPlan, Task<SongLibraryDeleteResult>>? deleteSongAsync,
-            Action<ConfirmPrompt>? deleteOverlayOpened)
+            Action<ConfirmPrompt>? deleteOverlayOpened,
+            Func<OnlineSongList?>? onlineListProvider)
             : base(game, createPreviewInstance,
                 createTabs: createTabs,
                 assetLoader: assetLoader,
                 mouseStateProvider: mouseStateProvider,
                 randomCandidateIndex: randomCandidateIndex,
                 deleteSongAsync: deleteSongAsync,
-                deleteOverlayOpened: deleteOverlayOpened)
+                deleteOverlayOpened: deleteOverlayOpened,
+                onlineListProvider: onlineListProvider)
         {
         }
 
@@ -352,7 +355,8 @@ public sealed class SongSelectionStageDeleteTests : IDisposable
                 mouseStateProvider ?? (() => new MouseState()),
                 randomCandidateIndex,
                 DeleteRuns.Run,
-                _deleteOverlays.Add);
+                _deleteOverlays.Add,
+                () => OnlineList);
             Stage = stageLocal;
             Tabs = tabs!;
             Intake = intake!;
@@ -379,6 +383,7 @@ public sealed class SongSelectionStageDeleteTests : IDisposable
         public SongSelectionTabs Tabs { get; }
         public SongSelectionLibraryIntake Intake { get; }
         public DeleteRunnerProbe DeleteRuns { get; }
+        public OnlineSongList? OnlineList { get; set; }
         private readonly List<ConfirmPrompt> _deleteOverlays = new();
         public SongListDisplay Display => GetPrivateField<SongListDisplay>(Stage, "_songListDisplay")!;
         public SongSearchFilterModal Search => GetPrivateField<SongSearchFilterModal>(Stage, "_searchFilterModal")!;
@@ -563,6 +568,135 @@ public sealed class SongSelectionStageDeleteTests : IDisposable
         }
     }
 
+    // ---------- Latest songs rows for one local song ----------
+
+    private static OnlineSong OnlineSongFor(string id, string title, string chartPath, int day)
+    {
+        long bytes = new FileInfo(chartPath).Length;
+        return new OnlineSong(
+            id, title, "List Artist", "approvedtx", new DateOnly(2026, 12, day), 120, 60, bytes,
+            hasImage: false, hasPreview: false,
+            new[] { new OnlineChart("MASTER", 500, bytes, new int[10]) });
+    }
+
+    [Fact]
+    public async Task LatestSongs_TwoRowsForOneLocalSong_ShouldBothBeBlockedAndSecondStaySelectedAfterDelete()
+    {
+        WriteDtx("SongA", "500", preview: "preview.wav", "Solo", "a.dtx");
+        File.WriteAllBytes(P("Solo", "preview.wav"), Array.Empty<byte>());
+        using var library = await ScannedLibraryAsync();
+        var chartPath = P("Solo", "a.dtx");
+        var list = new OnlineSongList(new[]
+        {
+            OnlineSongFor("list-one", "List One", chartPath, day: 2),
+            OnlineSongFor("list-two", "List Two", chartPath, day: 1)
+        });
+        var confirmed = new TaskCompletionSource<SongDeletionPlan>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var gate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        Task<SongLibraryDeleteResult> DeleteHeld(SongListNode song, SongDeletionPlan plan)
+        {
+            confirmed.TrySetResult(plan);
+            return DeleteAfterGate();
+            async Task<SongLibraryDeleteResult> DeleteAfterGate()
+            {
+                await gate.Task.ConfigureAwait(false);
+                return await library.DeleteSongAsync(song, plan).ConfigureAwait(false);
+            }
+        }
+
+        var probe = new PreviewProbe();
+        using var screen = new Screen(
+            library, createPreviewInstance: probe.CreateInstance, assetLoader: probe.Loader,
+            deleteSongAsync: DeleteHeld);
+        screen.OnlineList = list;
+        screen.Frame();
+        Assert.True(screen.Tabs.LatestSongsAvailable);
+        screen.Go(SongSelectionTab.LatestSongs);
+        Assert.Equal(2, screen.Titles.Length);
+        screen.Display.SelectedIndex = 1;
+        Assert.Equal("list-two", screen.Selected!.OnlineSong!.Id);
+
+        screen.Settle();
+        screen.Tap(Keys.Delete);
+        Assert.NotNull(screen.DeletePrompt);
+        screen.ConfirmDelete();
+        await confirmed.Task.WaitAsync(TimeSpan.FromSeconds(10));
+        screen.Settle();
+        var requestsWhileBlocked = probe.Loader.SoundRequests.Count;
+        int stageChanges = screen.Stages.Invocations.Count(
+            call => call.Method.Name == nameof(IStageManager.ChangeStage));
+
+        // Moving between the two rows of the deleting song: neither starts nor plays a preview.
+        screen.Display.SelectedIndex = 0;
+        screen.Frame();
+        screen.Settle();
+        Assert.Equal(requestsWhileBlocked, probe.Loader.SoundRequests.Count);
+        Assert.False(screen.StartedAnyPlay);
+        screen.Tap(Keys.Enter);
+        Assert.False(screen.StartedAnyPlay);
+        Assert.Equal(stageChanges, screen.Stages.Invocations.Count(
+            call => call.Method.Name == nameof(IStageManager.ChangeStage)));
+
+        screen.Display.SelectedIndex = 1;
+        screen.Frame();
+        screen.Settle();
+        Assert.Equal(requestsWhileBlocked, probe.Loader.SoundRequests.Count);
+        Assert.False(screen.StartedAnyPlay);
+        screen.Tap(Keys.Enter);
+        Assert.False(screen.StartedAnyPlay);
+        Assert.Equal(stageChanges, screen.Stages.Invocations.Count(
+            call => call.Method.Name == nameof(IStageManager.ChangeStage)));
+
+        gate.SetResult();
+        screen.WaitFor(() => screen.Selected?.Title == "List Two");
+        Assert.Equal("list-two", screen.Selected!.OnlineSong!.Id);
+        Assert.Equal(1, screen.Display.SelectedIndex);
+        Assert.Equal(new[] { "List One", "List Two" }, screen.Titles);
+        Assert.False(screen.Telemetry.SelectedSongDownloaded);
+        Assert.Equal(2, screen.Telemetry.LatestSongCount);
+        Assert.Null(screen.ErrorBox);
+        Assert.False(screen.StartedAnyPlay);
+    }
+
+    [Fact]
+    public async Task LatestSongs_FailedDeleteOfTheSelectedSong_ShouldBringItsPreviewBack()
+    {
+        WriteDtx("SongA", "500", preview: "preview.wav", "Solo", "a.dtx");
+        File.WriteAllBytes(P("Solo", "preview.wav"), Array.Empty<byte>());
+        using var library = await ScannedLibraryAsync(createSongDeletion: roots => new SongDeletion(
+            roots, null, deleteFile: _ => throw new InvalidOperationException("still playing")));
+        var chartPath = P("Solo", "a.dtx");
+        var list = new OnlineSongList(new[]
+        {
+            OnlineSongFor("list-one", "List One", chartPath, day: 2),
+            OnlineSongFor("list-two", "List Two", chartPath, day: 1)
+        });
+        var probe = new PreviewProbe();
+        using var screen = new Screen(
+            library, createPreviewInstance: probe.CreateInstance, assetLoader: probe.Loader);
+        screen.OnlineList = list;
+        screen.Frame();
+        screen.Go(SongSelectionTab.LatestSongs);
+        var initialRequests = probe.Loader.SoundRequests.Count;
+        screen.Display.SelectedIndex = 1;
+        screen.Frame();
+        screen.WaitFor(() => probe.Loader.SoundRequests.Count > initialRequests);
+        probe.CompleteSound(probe.Loader.SoundRequests.Count - 1);
+        Assert.Single(probe.Instances);
+        var requestsBefore = probe.Loader.SoundRequests.Count;
+
+        screen.Tap(Keys.Delete);
+        Assert.NotNull(screen.DeletePrompt);
+        screen.ConfirmDelete();
+        screen.WaitForDeleteTakenIn();
+
+        screen.WaitFor(() => probe.Loader.SoundRequests.Count > requestsBefore);
+        probe.CompleteSound(probe.Loader.SoundRequests.Count - 1);
+        Assert.Equal(2, probe.Instances.Count);
+        Assert.Equal("list-two", screen.Selected!.OnlineSong!.Id);
+        Assert.True(screen.Telemetry.SelectedSongDownloaded);
+    }
+
     /// <summary>The private start gate for the selected row, without any overlay policy.</summary>
     private static bool CanStartSelectedSong(Screen screen)
     {
@@ -701,7 +835,7 @@ public sealed class SongSelectionStageDeleteTests : IDisposable
         await library.Queries.SetBookmarkAsync(SongIdByTitle(library, "SongA"), true);
         using var screen = new Screen(library);
 
-        foreach (var tab in System.Enum.GetValues<SongSelectionTab>())
+        foreach (var tab in SongSelectionTabs.TabsWithoutLatestSongs)
         {
             screen.Go(tab);
             if (tab is SongSelectionTab.RecentPlays or SongSelectionTab.Bookmarks)

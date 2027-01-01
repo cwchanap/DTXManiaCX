@@ -57,7 +57,7 @@ public sealed class SongSelectionStageAuthorWindowTests : IDisposable
         screen.FlatRows.Add(Song("Evergreen", 1, "Winter pack", 245, 735));
         screen.Load(song, Song("Frost", 2, "Winter pack", 500), Song("Summer", 3, "Other", 500));
 
-        foreach (var tab in Enum.GetValues<SongSelectionTab>())
+        foreach (var tab in SongSelectionTabs.TabsWithoutLatestSongs)
         {
             screen.Go(tab);
             if (tab is SongSelectionTab.RecentPlays or SongSelectionTab.Bookmarks)
@@ -506,7 +506,7 @@ public sealed class SongSelectionStageAuthorWindowTests : IDisposable
             screen.Authors.Current.Songs.Keys.Order(StringComparer.Ordinal));
         Assert.Equal("Four", screen.Selected!.Title);
         Assert.Equal("drumcraft", screen.ReadAuthor());
-        foreach (var tab in Enum.GetValues<SongSelectionTab>())
+        foreach (var tab in SongSelectionTabs.TabsWithoutLatestSongs)
         {
             screen.Go(tab);
             if (tab is SongSelectionTab.RecentPlays or SongSelectionTab.Bookmarks)

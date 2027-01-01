@@ -1,9 +1,9 @@
 namespace DTXMania.Game.Lib.Song
 {
     /// <summary>
-    /// Identifies which tab is active in the Song Selection stage.
-    /// The cycle order is an explicit map in <see cref="SongSelectionTabExtensions.Next"/>,
-    /// not driven by declaration order; add new arms there when extending this enum.
+    /// Identifies which tab is active in the Song Selection stage. Which tabs are
+    /// available now (all but <see cref="LatestSongs"/> without a library list) and
+    /// their cycle order belong to <see cref="Stage.SongSelection.SongSelectionTabs"/>.
     /// </summary>
     public enum SongSelectionTab
     {
@@ -12,27 +12,12 @@ namespace DTXMania.Game.Lib.Song
         Bookmarks = 2,
         ByLevel = 3,
         ByArtist = 4,
-        ByAuthor = 5
+        ByAuthor = 5,
+        LatestSongs = 6
     }
 
     public static class SongSelectionTabExtensions
     {
-        /// <summary>Cycles to the next tab, wrapping back to the first.</summary>
-        public static SongSelectionTab Next(this SongSelectionTab tab)
-        {
-            // No default arm: a future enum value must add an explicit arm here so the
-            // switch stays exhaustive instead of silently falling through to AllSongs.
-            return tab switch
-            {
-                SongSelectionTab.AllSongs => SongSelectionTab.RecentPlays,
-                SongSelectionTab.RecentPlays => SongSelectionTab.Bookmarks,
-                SongSelectionTab.Bookmarks => SongSelectionTab.ByLevel,
-                SongSelectionTab.ByLevel => SongSelectionTab.ByArtist,
-                SongSelectionTab.ByArtist => SongSelectionTab.ByAuthor,
-                SongSelectionTab.ByAuthor => SongSelectionTab.AllSongs,
-            };
-        }
-
         /// <summary>True for the tabs whose list has folders to open; the others are flat.</summary>
         public static bool HasFolders(this SongSelectionTab tab) =>
             tab is SongSelectionTab.AllSongs or SongSelectionTab.ByLevel or SongSelectionTab.ByArtist
@@ -49,6 +34,7 @@ namespace DTXMania.Game.Lib.Song
                 SongSelectionTab.ByLevel => "By Level",
                 SongSelectionTab.ByArtist => "By Artist",
                 SongSelectionTab.ByAuthor => "By Author",
+                SongSelectionTab.LatestSongs => "Latest",
                 _ => tab.ToString()
             };
         }

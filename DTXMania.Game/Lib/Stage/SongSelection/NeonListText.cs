@@ -93,8 +93,15 @@ namespace DTXMania.Game.Lib.Stage.SongSelection
                 allSongs,
                 NameFor(tab, openFolder),
                 allSongs ? filterSummary : "",
-                position.ToString("00", CultureInfo.InvariantCulture),
-                " / " + songCount.ToString("00", CultureInfo.InvariantCulture));
+                FormatCounter(position),
+                " / " + FormatCounter(songCount));
+        }
+
+        /// <summary>At least two digits, with a thousands separator on every tab.</summary>
+        private static string FormatCounter(int value)
+        {
+            var text = value.ToString("N0", CultureInfo.InvariantCulture);
+            return text.Length < 2 ? "0" + text : text;
         }
 
         private static string NameFor(SongSelectionTab tab, SongListNode? openFolder)

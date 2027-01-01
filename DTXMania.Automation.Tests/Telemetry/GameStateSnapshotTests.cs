@@ -60,7 +60,9 @@ public sealed class GameStateSnapshotTests
                   "displayWidth":1920,
                   "displayHeight":1080,
                   "displayFullscreen":true,
-                  "displayVSync":false
+                  "displayVSync":false,
+                  "latestSongCount":1932,
+                  "selectedSongDownloaded":false
                 }
               }
             }
@@ -112,6 +114,8 @@ public sealed class GameStateSnapshotTests
         Assert.Equal(1080, state.DisplayHeight);
         Assert.True(state.DisplayFullscreen);
         Assert.False(state.DisplayVSync);
+        Assert.Equal(1932, state.LatestSongCount);
+        Assert.False(state.SelectedSongDownloaded);
     }
 
     [Fact]
@@ -163,6 +167,8 @@ public sealed class GameStateSnapshotTests
         Assert.Null(state.DisplayHeight);
         Assert.Null(state.DisplayFullscreen);
         Assert.Null(state.DisplayVSync);
+        Assert.Null(state.LatestSongCount);
+        Assert.Null(state.SelectedSongDownloaded);
     }
 
     [Fact]
@@ -273,7 +279,9 @@ public sealed class GameStateSnapshotTests
                   "missCount":5,
                   "completionReason":"SongComplete",
                   "lastLaneHitLane":5,
-                  "lastLaneHitButtonId":"MIDI.36"
+                  "lastLaneHitButtonId":"MIDI.36",
+                  "latestSongCount":3,
+                  "selectedSongDownloaded":true
                 }
               }
             }
@@ -285,6 +293,7 @@ public sealed class GameStateSnapshotTests
         Assert.Contains("ready=True completed=False autoPlay=True style=Tab notes=160 judged=8 score=1200", summary, StringComparison.Ordinal);
         Assert.Contains("perfect/great/good/poor/miss=0/1/0/2/5", summary, StringComparison.Ordinal);
         Assert.Contains("tab=ByArtist folder=Signal Coast level=8.1 author=approvedtx", summary, StringComparison.Ordinal);
+        Assert.Contains("latest=3 downloaded=True", summary, StringComparison.Ordinal);
         Assert.Contains("reason=SongComplete lastHit=lane5:MIDI.36", summary, StringComparison.Ordinal);
     }
 
@@ -294,6 +303,6 @@ public sealed class GameStateSnapshotTests
         var summary = JsonSerializer.Deserialize<GameStateSnapshot>("{\"customData\":{}}", JsonOptions)!.ToString();
 
         Assert.Contains("phase=- ", summary, StringComparison.Ordinal);
-        Assert.EndsWith("lastHit=- tab=- folder=- level=- author=-", summary, StringComparison.Ordinal);
+        Assert.EndsWith("author=- latest=- downloaded=-", summary, StringComparison.Ordinal);
     }
 }

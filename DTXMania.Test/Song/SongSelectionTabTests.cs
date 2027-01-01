@@ -1,5 +1,6 @@
-using System.Runtime.CompilerServices;
+using System.Linq;
 using DTXMania.Game.Lib.Song;
+using DTXMania.Game.Lib.Stage.SongSelection;
 using Xunit;
 
 namespace DTXMania.Test.Song
@@ -8,14 +9,23 @@ namespace DTXMania.Test.Song
     public class SongSelectionTabTests
     {
         [Fact]
-        public void Next_CyclesThroughEveryTab_AndWraps()
+        public void AllTabs_ShouldListEveryTabInCycleOrder()
         {
-            Assert.Equal(SongSelectionTab.RecentPlays, SongSelectionTab.AllSongs.Next());
-            Assert.Equal(SongSelectionTab.Bookmarks, SongSelectionTab.RecentPlays.Next());
-            Assert.Equal(SongSelectionTab.ByLevel, SongSelectionTab.Bookmarks.Next());
-            Assert.Equal(SongSelectionTab.ByArtist, SongSelectionTab.ByLevel.Next());
-            Assert.Equal(SongSelectionTab.ByAuthor, SongSelectionTab.ByArtist.Next());
-            Assert.Equal(SongSelectionTab.AllSongs, SongSelectionTab.ByAuthor.Next());
+            Assert.Equal(
+                new[]
+                {
+                    SongSelectionTab.AllSongs,
+                    SongSelectionTab.RecentPlays,
+                    SongSelectionTab.Bookmarks,
+                    SongSelectionTab.ByLevel,
+                    SongSelectionTab.ByArtist,
+                    SongSelectionTab.ByAuthor,
+                    SongSelectionTab.LatestSongs
+                },
+                SongSelectionTabs.AllTabs);
+            Assert.Equal(
+                SongSelectionTabs.AllTabs.Take(6),
+                SongSelectionTabs.TabsWithoutLatestSongs);
         }
 
         [Fact]
@@ -27,6 +37,7 @@ namespace DTXMania.Test.Song
             Assert.Equal("By Level", SongSelectionTab.ByLevel.DisplayLabel());
             Assert.Equal("By Artist", SongSelectionTab.ByArtist.DisplayLabel());
             Assert.Equal("By Author", SongSelectionTab.ByAuthor.DisplayLabel());
+            Assert.Equal("Latest", SongSelectionTab.LatestSongs.DisplayLabel());
         }
 
         [Theory]
@@ -36,18 +47,10 @@ namespace DTXMania.Test.Song
         [InlineData(SongSelectionTab.ByLevel, true)]
         [InlineData(SongSelectionTab.ByArtist, true)]
         [InlineData(SongSelectionTab.ByAuthor, true)]
+        [InlineData(SongSelectionTab.LatestSongs, false)]
         public void HasFolders_ShouldBeTrueForTheTabsWithFolders(SongSelectionTab tab, bool expected)
         {
             Assert.Equal(expected, tab.HasFolders());
-        }
-
-        // The Next() switch has no default arm by design: a future enum member that lacks an
-        // explicit arm must fail loudly (SwitchExpressionException) instead of silently
-        // falling through to AllSongs. This guards the exhaustive-switch contract.
-        [Fact]
-        public void Next_ForUnhandledEnumValue_ShouldThrow()
-        {
-            Assert.Throws<SwitchExpressionException>(() => ((SongSelectionTab)999).Next());
         }
 
         [Fact]

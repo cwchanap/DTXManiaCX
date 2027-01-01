@@ -33,7 +33,7 @@ public sealed class GameStateSnapshot
 
     /// <summary>
     /// Active song select tab name (AllSongs, RecentPlays, Bookmarks, ByLevel,
-    /// ByArtist, ByAuthor); null outside song select.
+    /// ByArtist, ByAuthor, LatestSongs); null outside song select.
     /// </summary>
     public string? SongSelectTab => GetTelemetryString("songSelectTab");
 
@@ -111,6 +111,12 @@ public sealed class GameStateSnapshot
     /// null when the game does not report it.
     /// </summary>
     public bool? SelectedPreviewImageReady => GetTelemetryBool("selectedPreviewImageReady");
+
+    /// <summary>Songs in the Latest songs tab; null while the tab is not there.</summary>
+    public int? LatestSongCount => GetTelemetryInt("latestSongCount");
+
+    /// <summary>Whether the selected Latest songs row is downloaded; null outside that tab.</summary>
+    public bool? SelectedSongDownloaded => GetTelemetryBool("selectedSongDownloaded");
 
     /// <summary>
     /// Result-stage cue that actually started; null when the game does not report it.
@@ -223,7 +229,9 @@ public sealed class GameStateSnapshot
             $"lastHit={(LastLaneHitLane is int lane ? $"lane{lane}:{LastLaneHitButtonId}" : "-")} " +
             $"tab={SongSelectTab ?? "-"} folder={SongSelectFolder ?? "-"} " +
             $"level={SelectedChartLevel?.ToString(CultureInfo.InvariantCulture) ?? "-"} " +
-            $"author={SelectedChartAuthor ?? "-"}");
+            $"author={SelectedChartAuthor ?? "-"} " +
+            $"latest={LatestSongCount?.ToString(CultureInfo.InvariantCulture) ?? "-"} " +
+            $"downloaded={SelectedSongDownloaded?.ToString() ?? "-"}");
 
     private string? GetTelemetryString(string propertyName) =>
         Telemetry.TryGetProperty(propertyName, out var value) && value.ValueKind == JsonValueKind.String
