@@ -869,6 +869,36 @@ namespace DTXMania.Test.Song
         }
 
         [Fact]
+        public async Task NeedsEnumerationAsync_WhenAChartIsReplacedInPlaceWithAnOlderTimestamp_ShouldReturnTrue()
+        {
+            var songsRoot = Path.Combine(_testRoot, "ReplacedInPlaceSongs");
+            var chartPath = Path.Combine(songsRoot, "Song", "song.dtx");
+            await CreateDtxFileAsync(chartPath, "Original Song", "Coverage Bot", "Rock", 35);
+            SetFilesystemTimes(chartPath, DateTime.UtcNow.AddHours(-3));
+            await InitializeAndEnumerateAsync(songsRoot);
+            var scannedSize = new FileInfo(chartPath).Length;
+
+            // Restoring an older copy can change the bytes while putting back an
+            // mtime older than the scan watermark. Count and path do not change.
+            await File.WriteAllTextAsync(chartPath, """
+    #TITLE: Replacement Song
+    #ARTIST: Coverage Bot
+    #GENRE: Rock
+    #BPM: 120
+    #DLEVEL: 35
+    #00002:11111111
+    #00011:01010101
+    #COMMENT: replacement bytes make this file a different size
+    """);
+            SetFilesystemTimes(chartPath, DateTime.UtcNow.AddHours(-4), preserveCreationTime: true);
+            Assert.NotEqual(scannedSize, new FileInfo(chartPath).Length);
+
+            var needsEnumeration = await _manager.NeedsEnumerationAsync(new[] { songsRoot });
+
+            Assert.True(needsEnumeration);
+        }
+
+        [Fact]
         public async Task NeedsEnumerationAsync_WithPopulatedRootAndMissingEmptyRoot_ShouldReturnFalse()
         {
             // Reviewer regression (item 1): one stable populated root plus one
