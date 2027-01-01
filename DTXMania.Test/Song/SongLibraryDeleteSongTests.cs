@@ -253,6 +253,53 @@ public sealed class SongLibraryDeleteSongTests : IDisposable
         Assert.Equal(versionBefore + 2, library.GetLibrarySnapshot().Version);
     }
 
+    // ---------- A refresh prepared before the delete must not publish over it ----------
+
+    [Fact]
+    public async Task DeleteSongAsync_WhenAPreDeleteRefreshPublishesAfterRebuildFailure_ShouldDropThatStaleHierarchy()
+    {
+        WriteDtx("SongA", "Pair", "a.dtx");
+        WriteDtx("SongB", "Pair", "b.dtx");
+        SongLibrary library = null!;
+        var preDeleteHierarchyReady = new TaskCompletionSource(
+            TaskCreationOptions.RunContinuationsAsynchronously);
+        var releasePreDeleteRefresh = new TaskCompletionSource(
+            TaskCreationOptions.RunContinuationsAsynchronously);
+        var prepares = 0;
+        var seam = new Func<string[], Task<SongDatabaseHierarchy?>>(async searchPaths =>
+        {
+            var prepare = Interlocked.Increment(ref prepares);
+            if (prepare != 1)
+                return null; // The delete's own rebuild fails.
+
+            // Finish reading the pre-delete hierarchy, then hold it until the
+            // delete has removed the chart and failed its own rebuild.
+            var hierarchy = await library.PrepareHierarchyFromDatabaseOnceAsync(searchPaths);
+            preDeleteHierarchyReady.TrySetResult();
+            await releasePreDeleteRefresh.Task;
+            return hierarchy;
+        });
+        library = await ScannedLibraryAsync(prepareHierarchyFromDatabaseOnceAsync: seam);
+        var song = ScoreNodes(library.GetLibrarySnapshot().RootSongs)
+            .Single(node => node.Title == "SongA");
+        var plan = PlanFor(library, song);
+
+        var refreshTask = library.RefreshSongListFromDatabaseAsync();
+        await preDeleteHierarchyReady.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        var result = await library.DeleteSongAsync(song, plan);
+        Assert.Equal(SongDeletionOutcome.Deleted, result.Outcome);
+        Assert.False(result.ListRefreshed);
+
+        releasePreDeleteRefresh.TrySetResult();
+        await refreshTask.WaitAsync(TimeSpan.FromSeconds(5));
+
+        // The pre-delete hierarchy carries the chart that has just been removed:
+        // publishing it must not count as the post-delete rebuild.
+        Assert.Equal(
+            result.HierarchyVersionBeforeRebuild,
+            library.GetLibrarySnapshot().HierarchyVersion);
+    }
+
     // ---------- The rebuild fails: report it, free the slot ----------
 
     [Fact]

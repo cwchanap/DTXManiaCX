@@ -143,6 +143,8 @@ namespace DTXMania.Game.Lib.Song
         private string[] _currentSearchPaths = Array.Empty<string>();
         private long _publicationVersion;
         private long _hierarchyVersion;
+        private bool _songFileMutationInProgress;
+        private long _songFileMutationVersion;
 
         // Supplied by the constructor; game construction passes the app logger,
         // independent tests keep the null logger by default.
@@ -424,20 +426,25 @@ namespace DTXMania.Game.Lib.Song
         {
             string[] searchPaths;
             long capturedVersion;
+            long capturedSongFileMutationVersion;
             lock (_lockObject)
             {
-                // Roots and the publication version must come from one critical
-                // section: a scan publishing between two separate reads would
-                // leave the build below holding the newer version alongside
-                // stale roots, so the commit-time version check would pass and
-                // overwrite the scan's publication.
+                // Roots and both commit gates must come from one critical
+                // section: a scan publishing between separate reads would leave
+                // the build below holding the newer version alongside stale
+                // roots, so the commit-time checks would pass and overwrite the
+                // scan's publication.
                 searchPaths = _currentSearchPaths.ToArray();
                 capturedVersion = _publicationVersion;
+                capturedSongFileMutationVersion = _songFileMutationVersion;
             }
 
             if (searchPaths.Length > 0)
             {
-                await BuildHierarchyFromDatabaseOnceAsync(searchPaths, capturedVersion)
+                await BuildHierarchyFromDatabaseOnceAsync(
+                    searchPaths,
+                    capturedVersion,
+                    capturedSongFileMutationVersion)
                     .ConfigureAwait(false);
             }
         }
@@ -464,11 +471,31 @@ namespace DTXMania.Game.Lib.Song
             if (!TryBeginEnumeration(CancellationToken.None, out var linked))
                 return SongLibraryDeleteResult.LibraryBusy;
 
+            lock (_lockObject)
+            {
+                _songFileMutationInProgress = true;
+            }
+
             try
             {
-                var removal = await _createSongDeletion(GetCurrentSearchPathsSnapshot())
-                    .ExecuteAsync(song, confirmedPlan)
-                    .ConfigureAwait(false);
+                SongDeletionResult removal;
+                try
+                {
+                    removal = await _createSongDeletion(GetCurrentSearchPathsSnapshot())
+                        .ExecuteAsync(song, confirmedPlan)
+                        .ConfigureAwait(false);
+                }
+                finally
+                {
+                    lock (_lockObject)
+                    {
+                        // Every hierarchy prepared before or during the removal is
+                        // stale now, whether the removal deleted everything, part
+                        // of the plan, or nothing because the files had changed.
+                        _songFileMutationVersion++;
+                        _songFileMutationInProgress = false;
+                    }
+                }
 
                 long hierarchyVersionBeforeRebuild = CurrentHierarchyVersion;
                 bool listRefreshed = await RebuildAfterDeleteAsync().ConfigureAwait(false);
@@ -494,13 +521,15 @@ namespace DTXMania.Game.Lib.Song
         {
             string[] searchPaths;
             long capturedVersion;
+            long capturedSongFileMutationVersion;
             lock (_lockObject)
             {
                 // One critical section, as in RefreshSongListFromDatabaseAsync:
-                // the commit-time version check must pair with the roots it
-                // was captured beside.
+                // the commit-time checks must pair with the roots they were
+                // captured beside.
                 searchPaths = _currentSearchPaths.ToArray();
                 capturedVersion = _publicationVersion;
+                capturedSongFileMutationVersion = _songFileMutationVersion;
             }
             if (searchPaths.Length == 0)
                 return true;
@@ -514,7 +543,8 @@ namespace DTXMania.Game.Lib.Song
                     hierarchy.RootNodes,
                     hierarchy.ActiveRoots,
                     hierarchy.ActiveChartCount,
-                    capturedVersion) != null)
+                    capturedVersion,
+                    capturedSongFileMutationVersion) != null)
                 return true;
 
             // A score saved while the rebuild read the database published a
@@ -535,7 +565,8 @@ namespace DTXMania.Game.Lib.Song
                 hierarchy.RootNodes,
                 hierarchy.ActiveRoots,
                 hierarchy.ActiveChartCount,
-                capturedVersion) != null;
+                capturedVersion,
+                capturedSongFileMutationVersion) != null;
         }
 
         #endregion
@@ -883,18 +914,22 @@ namespace DTXMania.Game.Lib.Song
         /// </summary>
         internal async Task BuildHierarchyFromDatabaseOnceAsync(
             string[] searchPaths,
-            long? expectedPublicationVersion = null)
+            long? expectedPublicationVersion = null,
+            long? expectedSongFileMutationVersion = null)
         {
-            // Capture the published version before the async prepare: a scan
-            // that commits while the hierarchy is being built must not be
-            // overwritten by this (necessarily older) snapshot. Callers that
-            // already hold an atomically captured version (the refresh path)
-            // pass it in so the version always pairs with the roots snapshot it
-            // was taken beside.
+            // Capture the commit gates before the async prepare: a scan or
+            // song-file mutation that commits while the hierarchy is being
+            // built must not be overwritten by this (necessarily older)
+            // snapshot. Callers that already hold atomically captured gates (the
+            // refresh path) pass them in so they always pair with the roots
+            // snapshot they were taken beside.
             long capturedVersion;
+            long capturedSongFileMutationVersion;
             lock (_lockObject)
             {
                 capturedVersion = expectedPublicationVersion ?? _publicationVersion;
+                capturedSongFileMutationVersion =
+                    expectedSongFileMutationVersion ?? _songFileMutationVersion;
             }
 
             var hierarchy =
@@ -911,7 +946,8 @@ namespace DTXMania.Game.Lib.Song
                     hierarchy.RootNodes,
                     hierarchy.ActiveRoots,
                     hierarchy.ActiveChartCount,
-                    capturedVersion);
+                    capturedVersion,
+                    capturedSongFileMutationVersion);
             }
             catch (Exception ex)
             {
@@ -954,7 +990,8 @@ namespace DTXMania.Game.Lib.Song
             IReadOnlyList<SongListNode> rootNodes,
             IReadOnlyList<string> activeRoots,
             int activeChartCount,
-            long? expectedPublicationVersion = null)
+            long? expectedPublicationVersion = null,
+            long? expectedSongFileMutationVersion = null)
         {
             SongLibrarySnapshot snapshot;
             bool disposed;
@@ -963,11 +1000,17 @@ namespace DTXMania.Game.Lib.Song
                 // A scan or empty-library publication committed while the
                 // hierarchy was being prepared; publishing now would replace
                 // those newer roots with a snapshot built from stale state.
-                if (expectedPublicationVersion.HasValue &&
-                    _publicationVersion != expectedPublicationVersion.Value)
+                // The file-mutation gate is the same protection for a delete:
+                // a hierarchy prepared before or during it can still carry a
+                // chart whose file has since gone.
+                if (_songFileMutationInProgress ||
+                    (expectedSongFileMutationVersion.HasValue &&
+                     _songFileMutationVersion != expectedSongFileMutationVersion.Value) ||
+                    (expectedPublicationVersion.HasValue &&
+                     _publicationVersion != expectedPublicationVersion.Value))
                 {
                     _logger.LogInformation(
-                        "Skipping database hierarchy publication: published version changed during prepare");
+                        "Skipping database hierarchy publication: library state changed during prepare");
                     return null;
                 }
 
