@@ -771,8 +771,9 @@ namespace DTXMania.Game.Lib.Song
         }
 
         /// <summary>
-        /// Checks if files in the database still exist at their recorded paths
-        /// This detects when files have been moved or deleted.
+        /// Checks whether files in the database still exist at their recorded paths
+        /// with the scanned fingerprint. This detects moved, deleted, and in-place
+        /// replaced files.
         /// <para>
         /// Only charts whose <see cref="SongChart.FilePath"/> resides under one of
         /// <paramref name="activeRoots"/> are checked. Charts belonging to removed
@@ -817,6 +818,7 @@ namespace DTXMania.Game.Lib.Song
 
                 int missingFiles = 0;
                 int updatedFiles = 0;
+                int changedFiles = 0;
                 int totalFiles = 0;
                 var repairs = new List<(SongChart Chart, string NewPath, string ClaimKey)>();
                 var claimsByPath = new Dictionary<string, int>(
@@ -825,7 +827,16 @@ namespace DTXMania.Game.Lib.Song
                 foreach (var chart in charts)
                 {
                     totalFiles++;
-                    if (!string.IsNullOrEmpty(chart.FilePath) && !File.Exists(chart.FilePath))
+                    if (!string.IsNullOrEmpty(chart.FilePath) && File.Exists(chart.FilePath))
+                    {
+                        // The watermark cannot see an in-place replacement whose
+                        // restored mtime is old. The scan's persisted size and
+                        // write-time fingerprint can, without hashing every chart.
+                        if (!MatchesScannedFingerprint(chart))
+                            changedFiles++;
+                        continue;
+                    }
+                    if (!string.IsNullOrEmpty(chart.FilePath))
                     {
                         // File is missing from recorded path - collect ALL verified
                         // destination matches for this row so contention counting sees
@@ -885,13 +896,28 @@ namespace DTXMania.Game.Lib.Song
                 missingFiles += failedRepairCount;
 
 
-                // Return true if we had missing files OR updated file paths (both require re-enumeration)
-                return missingFiles > 0 || updatedFiles > 0;
+                // Missing, moved and in-place-replaced files all require re-enumeration.
+                return missingFiles > 0 || updatedFiles > 0 || changedFiles > 0;
             }
             catch (Exception ex)
             {
                 _logger.LogWarning(ex, "Error checking database file existence");
                 // If we can't check, assume no changes to avoid unnecessary re-enumeration
+                return false;
+            }
+        }
+
+        private static bool MatchesScannedFingerprint(SongChart chart)
+        {
+            try
+            {
+                var file = new FileInfo(chart.FilePath);
+                return chart.FileSize > 0 &&
+                    file.Length == chart.FileSize &&
+                    IsFingerprintTimestamp(file, chart.LastModified);
+            }
+            catch (Exception)
+            {
                 return false;
             }
         }
