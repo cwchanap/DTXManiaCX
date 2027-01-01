@@ -5968,8 +5968,8 @@ public class PerformanceStageDeterministicTests
     }
 
     [Theory]
-    [InlineData(40, 0.4f)]
-    [InlineData(100, 1.0f)]
+    [InlineData(40, 0.2f)]
+    [InlineData(100, 0.5f)]
     [InlineData(999, 1.0f)]
     public void OnActivate_ShouldPassTheConfiguredMetronomeVolumeToTheSession(int percent, float expected)
     {

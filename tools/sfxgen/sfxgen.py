@@ -45,10 +45,11 @@ MAX_DETERMINISTIC_DURATION_SECONDS = 1.0
 # (and about 2 ms to the 8 kHz validation fixtures). Keep a small measured
 # allowance without accepting materially longer deterministic assets.
 DETERMINISTIC_DURATION_TOLERANCE_SECONDS = 0.005
-# ffmpeg's sine source runs at 1/8 of full scale (-18 dB). This brings the
-# metronome clicks near full scale, so the game's Metronome Volume setting,
-# which can only turn a sound down, has room to work with.
-SINE_GAIN_DB = 18
+# The game can only turn a sound down, so the metronome clicks are as loud as a
+# file can be and play at full level at the top of its Metronome Volume setting.
+# ffmpeg's sine is quiet (1/8 of full scale); this gain overdrives it, and the
+# fixed-point volume filter clips it to a full-scale, nearly square beep.
+SINE_GAIN_DB = 33
 
 
 def load_sounds(manifest_path):
@@ -128,8 +129,9 @@ def ffmpeg_sine_command(sound, ogg_path):
     return [
         "ffmpeg", "-y",
         "-f", "lavfi",
-        "-i", "sine=frequency=%s:duration=%s" % (frequency, duration),
-        "-af", "volume=%sdB,afade=t=out:st=%s:d=%s" % (SINE_GAIN_DB, fade_start, fade_duration),
+        "-i", "sine=frequency=%s:duration=%s:sample_rate=%d" % (frequency, duration, MAX_RUNTIME_SAMPLE_RATE),
+        "-af", "aformat=channel_layouts=stereo,volume=%sdB:precision=fixed,afade=t=out:st=%s:d=%s"
+        % (SINE_GAIN_DB, fade_start, fade_duration),
         "-ac", "2",
         "-ar", str(MAX_RUNTIME_SAMPLE_RATE),
         "-c:a", "libvorbis", "-qscale:a", "5",
