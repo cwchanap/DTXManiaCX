@@ -117,16 +117,16 @@ public sealed class SongSelectionStageDeleteTests : IDisposable
     /// <summary>A confirmed delete whose completion the test controls through the stage's
     /// constructor seam; the production input path still starts and harvests it.</summary>
     private static (Func<SongListNode, SongDeletionPlan, Task<SongLibraryDeleteResult>> DeleteSongAsync,
-        TaskCompletionSource Started,
+        TaskCompletionSource<SongDeletionPlan> ConfirmedPlan,
         TaskCompletionSource<SongLibraryDeleteResult> Completion) ControlledDelete()
     {
-        var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var confirmedPlan = new TaskCompletionSource<SongDeletionPlan>(TaskCreationOptions.RunContinuationsAsynchronously);
         var completion = new TaskCompletionSource<SongLibraryDeleteResult>(TaskCreationOptions.RunContinuationsAsynchronously);
-        return ((_, _) =>
+        return ((_, plan) =>
         {
-            started.TrySetResult();
+            confirmedPlan.TrySetResult(plan);
             return completion.Task;
-        }, started, completion);
+        }, confirmedPlan, completion);
     }
 
     /// <summary>A delete-file seam the test gates: it enters, waits, then deletes.</summary>
@@ -337,9 +337,6 @@ public sealed class SongSelectionStageDeleteTests : IDisposable
                 return snapshot;
             }
         }
-
-        /// <summary>What the delete prompt was opened with.</summary>
-        public SongDeletionPlan? DeletePlan => GetPrivateField<SongDeletionPlan>(Stage, "_deletePromptPlan");
 
         private Func<Task<List<SongListNode>>> LoadRecentRows(ReloadGate? gate) => async () =>
         {
@@ -644,7 +641,6 @@ public sealed class SongSelectionStageDeleteTests : IDisposable
             screen.Tap(Keys.Delete);
             Assert.NotNull(screen.DeletePrompt);
             Assert.Equal(SongDeletePrompt.Title, screen.DeletePrompt!.Title);
-            Assert.NotNull(screen.DeletePlan);
             screen.Tap(Keys.Escape);
             Assert.Null(screen.DeletePrompt);
         }
@@ -667,7 +663,8 @@ public sealed class SongSelectionStageDeleteTests : IDisposable
         WriteChart("SongA", "700", P("Pack", "c.dtx"));
         WriteChart("SongB", "500", P("Other", "d.dtx"));
         using var library = await ScannedLibraryAsync();
-        using var screen = new Screen(library);
+        var (deleteSongAsync, confirmedPlan, completion) = ControlledDelete();
+        using var screen = new Screen(library, deleteSongAsync: deleteSongAsync);
 
         screen.Go(SongSelectionTab.ByLevel);
         screen.OpenFolderWith("SongA");
@@ -676,9 +673,18 @@ public sealed class SongSelectionStageDeleteTests : IDisposable
         Assert.Single(screen.Selected!.ExistingCharts!);
 
         screen.Tap(Keys.Delete);
-
         Assert.NotNull(screen.DeletePrompt);
-        Assert.Equal(3, screen.DeletePlan!.ChartCount);
+        screen.ConfirmDelete();
+
+        var plan = await confirmedPlan.Task.WaitAsync(TimeSpan.FromSeconds(10));
+        Assert.Equal(3, plan.ChartCount);
+        completion.SetResult(new SongLibraryDeleteResult(
+            SongLibraryDeleteStatus.Executed,
+            SongDeletionOutcome.Deleted,
+            FileName: null,
+            ListRefreshed: true,
+            HierarchyVersionBeforeRebuild: screen.Intake.AppliedSnapshot!.HierarchyVersion));
+        screen.WaitForDeleteTakenIn();
     }
 
     // ---------- Nothing happens ----------
@@ -828,11 +834,11 @@ public sealed class SongSelectionStageDeleteTests : IDisposable
     {
         WriteChart("SongA", "500", "Solo", "a.dtx");
         using var library = await ScannedLibraryAsync();
-        var (deleteSongAsync, started, completion) = ControlledDelete();
+        var (deleteSongAsync, confirmedPlan, completion) = ControlledDelete();
         using var screen = new Screen(library, deleteSongAsync: deleteSongAsync);
         screen.OpenDeletePrompt("SongA");
         screen.ConfirmDelete();
-        await started.Task.WaitAsync(TimeSpan.FromSeconds(10));
+        await confirmedPlan.Task.WaitAsync(TimeSpan.FromSeconds(10));
 
         var disposal = Task.Run(() => screen.Dispose());
         await Task.Delay(150);
@@ -1840,13 +1846,13 @@ public sealed class SongSelectionStageDeleteTests : IDisposable
     {
         WriteChart("SongA", "500", "Solo", "a.dtx");
         using var library = await ScannedLibraryAsync();
-        var (deleteSongAsync, started, completion) = ControlledDelete();
+        var (deleteSongAsync, confirmedPlan, completion) = ControlledDelete();
         using var screen = new Screen(library, deleteSongAsync: deleteSongAsync);
         var hierarchyVersion = screen.Intake.AppliedSnapshot!.HierarchyVersion;
 
         screen.OpenDeletePrompt("SongA");
         screen.ConfirmDelete();
-        await started.Task.WaitAsync(TimeSpan.FromSeconds(10));
+        await confirmedPlan.Task.WaitAsync(TimeSpan.FromSeconds(10));
         completion.SetResult(new SongLibraryDeleteResult(
             SongLibraryDeleteStatus.Executed,
             SongDeletionOutcome.Deleted,
@@ -1878,13 +1884,13 @@ public sealed class SongSelectionStageDeleteTests : IDisposable
     {
         WriteChart("SongA", "500", "Solo", "a.dtx");
         using var library = await ScannedLibraryAsync();
-        var (deleteSongAsync, started, completion) = ControlledDelete();
+        var (deleteSongAsync, confirmedPlan, completion) = ControlledDelete();
         using var screen = new Screen(library, deleteSongAsync: deleteSongAsync);
         var hierarchyVersion = screen.Intake.AppliedSnapshot!.HierarchyVersion;
 
         screen.OpenDeletePrompt("SongA");
         screen.ConfirmDelete();
-        await started.Task.WaitAsync(TimeSpan.FromSeconds(10));
+        await confirmedPlan.Task.WaitAsync(TimeSpan.FromSeconds(10));
         screen.Intake.Reset();
         completion.SetResult(new SongLibraryDeleteResult(
             SongLibraryDeleteStatus.Executed,
@@ -1904,14 +1910,14 @@ public sealed class SongSelectionStageDeleteTests : IDisposable
     {
         WriteChart("SongA", "500", "Solo", "a.dtx");
         using var library = await ScannedLibraryAsync();
-        var (deleteSongAsync, started, completion) = ControlledDelete();
+        var (deleteSongAsync, confirmedPlan, completion) = ControlledDelete();
         using var screen = new Screen(library, deleteSongAsync: deleteSongAsync);
         var applied = screen.Intake.AppliedSnapshot!;
         var hierarchyVersion = applied.HierarchyVersion;
 
         screen.OpenDeletePrompt("SongA");
         screen.ConfirmDelete();
-        await started.Task.WaitAsync(TimeSpan.FromSeconds(10));
+        await confirmedPlan.Task.WaitAsync(TimeSpan.FromSeconds(10));
         screen.Intake.Install(new SongLibrarySnapshot(
             applied.Version + 1,
             applied.RootSongs,
@@ -1974,7 +1980,7 @@ public sealed class SongSelectionStageDeleteTests : IDisposable
         File.WriteAllBytes(P("Solo", "preview.wav"), Array.Empty<byte>());
         File.WriteAllBytes(P("Other", "preview.wav"), Array.Empty<byte>());
         using var library = await ScannedLibraryAsync();
-        var (deleteSongAsync, started, completion) = ControlledDelete();
+        var (deleteSongAsync, confirmedPlan, completion) = ControlledDelete();
         var probe = new PreviewProbe();
         using var screen = new Screen(library,
             createPreviewInstance: probe.CreateInstance,
@@ -1984,7 +1990,7 @@ public sealed class SongSelectionStageDeleteTests : IDisposable
 
         screen.OpenDeletePrompt("SongA");
         screen.ConfirmDelete();
-        await started.Task.WaitAsync(TimeSpan.FromSeconds(10));
+        await confirmedPlan.Task.WaitAsync(TimeSpan.FromSeconds(10));
 
         // While SongA's delete runs, the player moves to SongB and its ordinary
         // preview owns the single preview voice.
