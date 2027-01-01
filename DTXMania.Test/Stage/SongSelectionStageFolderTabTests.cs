@@ -154,8 +154,11 @@ public class SongSelectionStageFolderTabTests
         Assert.Equal(folder.Title, screen.ReadPlace().Folder);
     }
 
-    [Fact]
-    public void Activate_RightAfterAnOverlayCloses_ShouldLeaveTheFolder()
+    [Theory]
+    [InlineData("CloseDrumGuide")]
+    [InlineData("OnFilterCancelled", null, null)]
+    [InlineData("OnQuickSettingsClosed", null, null)]
+    public void Activate_RightAfterAnOverlayCloses_ShouldLeaveTheFolder(string close, params object?[] arguments)
     {
         var screen = new Screen();
         screen.Load(SolarVeil(), Paper());
@@ -163,7 +166,7 @@ public class SongSelectionStageFolderTabTests
         screen.Select(1);
         screen.Send(InputCommandType.Activate);
 
-        InvokePrivateMethod(screen.Stage, "CloseDrumGuide");
+        InvokePrivateMethod(screen.Stage, close, arguments);
         screen.Send(InputCommandType.Activate);
 
         Assert.Null(screen.ReadPlace().Folder);
