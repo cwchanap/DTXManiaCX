@@ -170,9 +170,9 @@ public sealed class SongSelectionStageDeleteTests : IDisposable
         {
         }
 
-        protected override void InitializeGraphicsResources()
+        protected override void InitializeSpriteBatch()
         {
-            // Headless: skip SpriteBatch/texture creation.
+            // Headless: skip SpriteBatch creation only; resource initialization stays real.
         }
 
         protected override void InitializeStageRenderTargets()
@@ -271,9 +271,7 @@ public sealed class SongSelectionStageDeleteTests : IDisposable
             SongSelectionTabs? tabs = null;
             SongSelectionLibraryIntake? intake = null;
             SongSelectionStage? stageLocal = null;
-            var loader = assetLoader ?? new ResourceManagerAssetLoader(() => stageLocal == null
-                ? null
-                : GetPrivateField<IResourceManager>(stageLocal, "_resourceManager"));
+            var loader = assetLoader ?? new ResourceManagerAssetLoader(() => ResourceManager.Object);
             stageLocal = new HeadlessSongSelectionStage(
                 Game.Object,
                 createPreviewInstance,
@@ -293,7 +291,6 @@ public sealed class SongSelectionStageDeleteTests : IDisposable
             Tabs = tabs!;
             Intake = intake!;
             Stage.StageManager = Stages.Object;
-            SetPrivateField(Stage, "_resourceManager", ResourceManager.Object);
             ResourceManager.Setup(x => x.CurrentTheme).Returns(() => null!);
             // The prompt faces load through the 2-arg overload; the resolver decides
             // which of them this stage can acquire (null resolver: all, as stubs —
