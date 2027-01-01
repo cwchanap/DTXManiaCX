@@ -1311,6 +1311,9 @@ namespace DTXMania.Game.Lib.UI.Layout
             public const float Depth = 0.78f;
             public static readonly Color Color = new Color(169, 169, 169);
 
+            /// <summary>NX's beat line: one darker pixel between two measure lines.</summary>
+            public static readonly Color BeatColor = new Color(96, 95, 98);
+
             public static Rectangle GetDestinationRect(double centerY)
             {
                 var top = (int)Math.Floor(centerY - (Height / 2.0));
@@ -1320,6 +1323,9 @@ namespace DTXMania.Game.Lib.UI.Layout
                     HitBar.Bounds.Width,
                     Height);
             }
+
+            public static Rectangle GetBeatDestinationRect(double centerY) =>
+                new(HitBar.Bounds.X, (int)Math.Floor(centerY), HitBar.Bounds.Width, 1);
         }
 
         /// <summary>
@@ -1608,6 +1614,42 @@ namespace DTXMania.Game.Lib.UI.Layout
                 var x = GetLaneX(laneIndex) - source.Width / 2f;
                 var y = GetLaneTextCenterY(laneIndex) - source.Height / 2f;
                 return new Vector2(x, y);
+            }
+
+            // NX's frame sheet: one column per judgement, one row per animation frame
+            // (CActPerfDrumsJudgementString with JudgeAnimeType 1 and its default sizes).
+            public const int FrameWidth = 250;
+            public const int FrameHeight = 170;
+            public const int FrameCount = 24;
+            public const double FrameSeconds = 0.014;
+            public const int FrameSheetWidth = FrameWidth * 6;
+            public const int FrameSheetHeight = FrameHeight * FrameCount;
+
+            public static Rectangle GetFrameSource(JudgementType judgementType, int frame)
+            {
+                int column = judgementType switch
+                {
+                    JudgementType.Perfect => 0,
+                    JudgementType.Great => 1,
+                    JudgementType.Good => 2,
+                    JudgementType.Poor => 3,
+                    JudgementType.Miss => 4,
+                    _ => throw new ArgumentOutOfRangeException(nameof(judgementType), judgementType, "Unknown judgement type.")
+                };
+                return new Rectangle(column * FrameWidth, frame * FrameHeight, FrameWidth, FrameHeight);
+            }
+
+            /// <summary>
+            /// Where NX centers each lane's word (stレーンサイズ x + w / 2, lane type A), in CX lane order.
+            /// A few pixels off the CX lane centers, and further right on the ride.
+            /// </summary>
+            private static readonly int[] NxTextCenterX = { 330, 390, 442, 497, 551, 612, 668, 717, 780, 855 };
+
+            /// <summary>Top left of a frame, which NX hangs 122 px left of and 87 px above the word's spot.</summary>
+            public static Vector2 GetFramePosition(int laneIndex)
+            {
+                int centerY = GetLaneTextCenterY(laneIndex);
+                return new Vector2(NxTextCenterX[laneIndex] - 122, centerY - 87);
             }
 
             private static int MaxRight(params Rectangle[] rectangles)

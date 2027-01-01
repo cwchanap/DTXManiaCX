@@ -522,6 +522,11 @@ namespace DTXMania.Game.Lib.Resources
         /// </summary>
         public const string JudgeStringsXg = "Graphics/7_JudgeStrings_XG.png";
 
+        /// <summary>
+        /// NX judgement words as a sheet of animation frames (NX JudgeAnimeType 1). Only NX skins have it.
+        /// </summary>
+        public const string JudgeStringFrames = "Graphics/7_judge strings.png";
+
         private static readonly string[] DrumNxAssetLaneCodes =
         {
             "LC", "HH", "LP", "SD", "HT", "BD", "LT", "FT", "CY", "RD"

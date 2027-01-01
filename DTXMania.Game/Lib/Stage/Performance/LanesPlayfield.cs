@@ -158,6 +158,7 @@ namespace DTXMania.Game.Lib.Stage.Performance
             {
                 double lookAhead = _notes.EffectiveLookAheadMs > 0
                     ? _notes.EffectiveLookAheadMs : PerformanceUILayout.NoteDefaultLookAheadMs;
+                _notes.DrawBeatLines(batch, chart.GetActiveBeatLines(songTimeMs, lookAhead, _notes.PastMs), songTimeMs);
                 _notes.DrawMeasureLines(batch, chart.GetActiveMeasureLines(songTimeMs, lookAhead, _notes.PastMs), songTimeMs);
             }
             _pads.Draw(batch);

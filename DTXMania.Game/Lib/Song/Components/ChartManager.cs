@@ -14,6 +14,7 @@ namespace DTXMania.Game.Lib.Song.Components
 
         private readonly List<Note> _notes;
         private readonly List<MeasureLine> _measureLines;
+        private readonly List<BeatMarker> _beatLines;
         private readonly double _bpm;
         private int _lastActiveIndex = 0; // Optimization for sequential access
 
@@ -62,6 +63,7 @@ namespace DTXMania.Game.Lib.Song.Components
             _bpm = parsedChart.Bpm;
             _notes = new List<Note>(parsedChart.Notes);
             _measureLines = new List<MeasureLine>(parsedChart.MeasureLines);
+            _beatLines = parsedChart.BeatMarkers.Where(beat => !beat.IsMeasureStart).ToList();
             DurationMs = parsedChart.DurationMs;
 
             // Sort notes by time for efficient access
@@ -131,6 +133,23 @@ namespace DTXMania.Game.Lib.Song.Components
                     yield break;
 
                 yield return line;
+            }
+        }
+
+        /// <summary>
+        /// Gets the beats between measure lines within the active time window,
+        /// which the Lanes screens draw as beat lines.
+        /// </summary>
+        public IEnumerable<BeatMarker> GetActiveBeatLines(double songTimeMs, double lookAheadMs, double pastMs)
+        {
+            foreach (var beat in _beatLines)
+            {
+                if (beat.TimeMs < songTimeMs - pastMs)
+                    continue;
+                if (beat.TimeMs > songTimeMs + lookAheadMs)
+                    yield break;
+
+                yield return beat;
             }
         }
 

@@ -240,25 +240,49 @@ namespace DTXMania.Game.Lib.Stage.Performance
 
             foreach (var line in measureLines)
             {
-                var lineY = GetNoteScreenY(line.TimeMs, currentSongTimeMs);
-                var destination =
-                    PerformanceUILayout.MeasureLine.GetDestinationRect(lineY);
-                if (destination.Bottom <= 0 ||
-                    destination.Top >= PerformanceUILayout.LaneHeight)
-                {
-                    continue;
-                }
-
-                spriteBatch.Draw(
-                    _whiteTexture,
-                    destination,
-                    null,
-                    PerformanceUILayout.MeasureLine.Color,
-                    0f,
-                    Vector2.Zero,
-                    SpriteEffects.None,
-                    PerformanceUILayout.MeasureLine.Depth);
+                DrawLine(
+                    spriteBatch,
+                    PerformanceUILayout.MeasureLine.GetDestinationRect(GetNoteScreenY(line.TimeMs, currentSongTimeMs)),
+                    PerformanceUILayout.MeasureLine.Color);
             }
+        }
+
+        /// <summary>
+        /// Renders the darker lines NX draws on the beats between measure lines.
+        /// </summary>
+        [ExcludeFromCodeCoverage]
+        public void DrawBeatLines(
+            SpriteBatch spriteBatch,
+            IEnumerable<BeatMarker> beats,
+            double currentSongTimeMs)
+        {
+            if (!IsReady || spriteBatch == null || beats == null)
+                return;
+
+            foreach (var beat in beats)
+            {
+                DrawLine(
+                    spriteBatch,
+                    PerformanceUILayout.MeasureLine.GetBeatDestinationRect(GetNoteScreenY(beat.TimeMs, currentSongTimeMs)),
+                    PerformanceUILayout.MeasureLine.BeatColor);
+            }
+        }
+
+        [ExcludeFromCodeCoverage]
+        private void DrawLine(SpriteBatch spriteBatch, Rectangle destination, Color color)
+        {
+            if (destination.Bottom <= 0 || destination.Top >= PerformanceUILayout.LaneHeight)
+                return;
+
+            spriteBatch.Draw(
+                _whiteTexture,
+                destination,
+                null,
+                color,
+                0f,
+                Vector2.Zero,
+                SpriteEffects.None,
+                PerformanceUILayout.MeasureLine.Depth);
         }
 
         /// <summary>
