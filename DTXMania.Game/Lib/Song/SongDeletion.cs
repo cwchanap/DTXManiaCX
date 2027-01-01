@@ -14,8 +14,11 @@ namespace DTXMania.Game.Lib.Song
     /// when to confirm and execute (spec DTXCX-96 section 2).
     /// </summary>
     /// <remarks>
-    /// The plan is a fixed list of files and folders, made when the prompt
-    /// opens. <see cref="ExecuteAsync"/> makes it a second time before the
+    /// A chart present at its scanned path must still match the scan's size
+    /// and write-time fingerprint. Otherwise the row can be a moved-away
+    /// song whose path another chart reused, so Delete is not offered until
+    /// a rescan. The plan is a fixed list of files and folders, made when the
+    /// prompt opens. <see cref="ExecuteAsync"/> makes it a second time before the
     /// first removal and compares; anything different — a new chart, a folder
     /// that is now a link — deletes nothing. The rules are the scanner's:
     /// containment comes from <see cref="SongLibraryScanner.FindContainingRoot"/>,
@@ -81,9 +84,12 @@ namespace DTXMania.Game.Lib.Song
         {
             ArgumentNullException.ThrowIfNull(song);
 
-            var charts = SongAuthors.ChartFilesOf(song);
-            if (charts.Count == 0)
+            var chartRecords = SongAuthors.ChartEntitiesOf(song);
+            if (chartRecords.Count == 0)
                 return null;
+            var charts = chartRecords
+                .Select(chart => SongPathIdentity.Normalize(chart.FilePath))
+                .ToArray();
 
             // Every chart's folder must pass the same three gates — an
             // active root, not the bundled songs' real location, and no
@@ -109,6 +115,13 @@ namespace DTXMania.Game.Lib.Song
                     chartFolder = chartDirectory;
                 }
             }
+
+            // The library row can be older than the file at its path: a song
+            // moved away and another chart took the path. A present chart must
+            // still carry the scanned fingerprint before any deletion is
+            // offered; otherwise only a rescan can say what this song is now.
+            if (!PresentChartsMatchScannedFingerprints(chartRecords))
+                return null;
 
             // The song's folder is the one with its chart files. A folder
             // above with a set.def owns it only when the file really names
@@ -350,6 +363,46 @@ namespace DTXMania.Game.Lib.Song
                 // A link that cannot be stat'ed is still a link: links are not followed.
                 return true;
             }
+        }
+
+        /// <summary>
+        /// Whether every chart that exists on disk is still the file the scan
+        /// indexed. The persisted size and local write-time reading are the
+        /// scanner's fingerprint; a chart without one is unverifiable and must
+        /// be scanned again before destructive use. A genuinely missing chart
+        /// has no replacement to protect, so it does not fail this check here —
+        /// the stale-path rules below keep its folder.
+        /// </summary>
+        private static bool PresentChartsMatchScannedFingerprints(
+            IReadOnlyList<Entities.SongChart> charts)
+        {
+            foreach (var chart in charts)
+            {
+                try
+                {
+                    var path = SongPathIdentity.Normalize(chart.FilePath);
+                    if (!File.Exists(path))
+                    {
+                        // A directory at the chart's path is a replacement too;
+                        // only a genuinely absent path has nothing to protect.
+                        if (Directory.Exists(path))
+                            return false;
+                        continue;
+                    }
+                    var file = new FileInfo(path);
+                    if (chart.FileSize <= 0 ||
+                        file.Length != chart.FileSize ||
+                        !SongLibraryScanner.IsFingerprintTimestamp(file, chart.LastModified))
+                    {
+                        return false;
+                    }
+                }
+                catch (Exception)
+                {
+                    return false;
+                }
+            }
+            return true;
         }
 
         private static bool NamesEveryChart(IReadOnlyList<string> named, IReadOnlyList<string> charts)

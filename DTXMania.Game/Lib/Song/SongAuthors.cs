@@ -94,25 +94,28 @@ namespace DTXMania.Game.Lib.Song
         }
 
         /// <summary>
-        /// The cleaned paths of a song's chart files, in path order. The song counts as being
-        /// in the folder of the first one.
+        /// The charts of a song with usable paths, in cleaned-path order. The song counts
+        /// as being in the folder of the first one.
         /// </summary>
-        internal static IReadOnlyList<string> ChartFilesOf(SongListNode song)
+        internal static IReadOnlyList<Entities.SongChart> ChartEntitiesOf(SongListNode song)
         {
             var charts = song.ExistingCharts ?? song.DatabaseSong?.Charts?.ToArray();
             if (charts is not { Length: > 0 })
                 charts = song.DatabaseChart is { } only ? new[] { only } : Array.Empty<Entities.SongChart>();
 
-            var files = new List<string>(charts.Length);
-            foreach (var chart in charts)
-            {
-                if (SongPathIdentity.TryNormalize(chart.FilePath, out var file))
-                    files.Add(file);
-            }
-
-            files.Sort(SongPathIdentity.CanonicalComparer);
-            return files;
+            return charts
+                .Where(chart => SongPathIdentity.TryNormalize(chart.FilePath, out _))
+                .OrderBy(chart => SongPathIdentity.Normalize(chart.FilePath), SongPathIdentity.CanonicalComparer)
+                .ToArray();
         }
+
+        /// <summary>
+        /// The cleaned paths of a song's chart files, in path order.
+        /// </summary>
+        internal static IReadOnlyList<string> ChartFilesOf(SongListNode song) =>
+            ChartEntitiesOf(song)
+                .Select(chart => SongPathIdentity.Normalize(chart.FilePath))
+                .ToArray();
 
         /// <summary>A name without outer spaces and not longer than the limit.</summary>
         internal static string CleanName(string? name)
