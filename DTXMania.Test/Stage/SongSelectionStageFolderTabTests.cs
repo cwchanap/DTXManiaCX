@@ -29,6 +29,7 @@ namespace DTXMania.Test.Stage;
 [Trait("Category", "Unit")]
 public class SongSelectionStageFolderTabTests
 {
+    private const int Snare = 3;
     private const int FloorTom = 7;
     private const int HiHat = 1;
 
@@ -83,9 +84,37 @@ public class SongSelectionStageFolderTabTests
         screen.Select(2);
         screen.Send(InputCommandType.Activate);
 
+        screen.Wait(0.6);
         screen.Send(InputCommandType.Activate);
 
         Assert.Equal("Level 8.00 – 8.19", screen.Selected!.Title);
+
+        // The second hit of a double hit does not open the folder again.
+        screen.Wait(0.2);
+        screen.Send(InputCommandType.Activate);
+        Assert.Null(screen.ReadPlace().Folder);
+    }
+
+    [Theory]
+    [InlineData(SongSelectionTab.ByLevel)]
+    [InlineData(SongSelectionTab.ByArtist)]
+    [InlineData(SongSelectionTab.ByAuthor)]
+    public void Activate_TwiceQuicklyOnAFolder_ShouldStayInIt(SongSelectionTab tab)
+    {
+        var screen = new Screen();
+        screen.Load(SolarVeil(), Paper());
+        screen.Go(tab);
+        screen.Select(1);
+        var folder = screen.Selected!;
+
+        screen.Send(InputCommandType.Activate);
+        screen.Wait(0.2);
+        screen.Send(InputCommandType.Activate);
+
+        Assert.Equal(folder.Title, screen.ReadPlace().Folder);
+        // The Back command still leaves at once.
+        screen.Send(InputCommandType.Back);
+        Assert.Same(folder, screen.Selected);
     }
 
     [Theory]
@@ -230,17 +259,42 @@ public class SongSelectionStageFolderTabTests
     [InlineData(SongSelectionTab.ByLevel)]
     [InlineData(SongSelectionTab.ByArtist)]
     [InlineData(SongSelectionTab.ByAuthor)]
-    public void FloorTomTwice_ShouldOpenSearchOnAllSongsFromEveryTab(SongSelectionTab tab)
+    public void SnareTwice_ShouldOpenSearchOnAllSongsFromEveryTab(SongSelectionTab tab)
     {
         var screen = new Screen();
         screen.Load(SolarVeil());
         screen.Go(tab);
 
-        screen.Hit(FloorTom, at: 1.0);
-        screen.Hit(FloorTom, at: 1.2);
+        screen.Hit(Snare, at: 1.0);
+        Assert.Equal(tab, screen.Tabs.ActiveTab);
+        Assert.False(screen.Search.IsOpen);
+        screen.Hit(Snare, at: 1.2);
 
         Assert.Equal(SongSelectionTab.AllSongs, screen.Tabs.ActiveTab);
         Assert.True(screen.Search.IsOpen);
+    }
+
+    [Fact]
+    public void FloorTom_HitQuickly_ShouldReachEveryTabWithoutOpeningSearch()
+    {
+        var screen = new Screen();
+        screen.Load(SolarVeil());
+
+        var reached = new List<SongSelectionTab>();
+        for (int hit = 0; hit < 6; hit++)
+        {
+            screen.Hit(FloorTom, at: 1.0 + hit * 0.1);
+            reached.Add(screen.Tabs.ActiveTab);
+        }
+
+        Assert.Equal(
+            new[]
+            {
+                SongSelectionTab.RecentPlays, SongSelectionTab.Bookmarks, SongSelectionTab.ByLevel,
+                SongSelectionTab.ByArtist, SongSelectionTab.ByAuthor, SongSelectionTab.AllSongs
+            },
+            reached);
+        Assert.False(screen.Search.IsOpen);
     }
 
     [Theory]
@@ -1084,6 +1138,9 @@ public class SongSelectionStageFolderTabTests
 
         public void Send(InputCommandType command) =>
             InvokePrivateMethod(Stage, "ExecuteInputCommand", new InputCommand(command, 0));
+
+        public void Wait(double seconds) =>
+            SetPrivateField(Stage, "_elapsedTime", GetPrivateField<double>(Stage, "_elapsedTime") + seconds);
 
         public void Hit(int lane, double at)
         {

@@ -44,7 +44,7 @@ public sealed class SongSelectionStageNeonTests : IDisposable
 {
     private const int HiHat = 1;
     private const int BassDrum = 5;
-    private const int FloorTom = 7;
+    private const int Snare = 3;
     private const int Ride = 9;
     private const int LeftCymbal = 0;
     private const string ClickATab = "click a tab";
@@ -333,7 +333,7 @@ public sealed class SongSelectionStageNeonTests : IDisposable
     [Theory]
     [InlineData(HiHat)]
     [InlineData(BassDrum)]
-    [InlineData(FloorTom)]
+    [InlineData(Snare)]
     public void DrumGuide_ClosingHit_ShouldNotCountTowardsADoubleHit(int lane)
     {
         var screen = Enter();
@@ -359,10 +359,10 @@ public sealed class SongSelectionStageNeonTests : IDisposable
     {
         var screen = Enter();
 
-        screen.Press(Screen.Pad(FloorTom));
+        screen.Press(Screen.Pad(Snare));
         screen.Press("Key.OemQuestion");
         screen.Press("Key.Escape");
-        screen.Press(Screen.Pad(FloorTom));
+        screen.Press(Screen.Pad(Snare));
 
         Assert.False(screen.Read().Search);
     }
@@ -797,7 +797,7 @@ public sealed class SongSelectionStageNeonTests : IDisposable
         public Screen(NeonSkinMock skin, bool neon)
         {
             _skin = skin;
-            var theme = new List<string> { "Arcade.Icons=true", "SongSelect.ShowTabs=true" };
+            var theme = new List<string> { "Arcade.Icons=true" };
             if (neon)
                 theme.Add("SongSelect.Layout=neon");
             skin.Resources.SetupGet(r => r.CurrentTheme).Returns(SkinTheme.Parse(theme));

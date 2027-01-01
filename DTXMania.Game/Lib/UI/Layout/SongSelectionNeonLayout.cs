@@ -733,7 +733,7 @@ namespace DTXMania.Game.Lib.UI.Layout
             public static readonly IReadOnlyList<(int Lane, Rectangle Bounds)> Pads = new (int, Rectangle)[]
             {
                 (0, new(26, 660, 51, 51)), (4, new(154, 660, 51, 51)), (6, new(276, 662, 47, 47)),
-                (1, new(396, 660, 51, 51)), (7, new(549, 663, 45, 45)), (7, new(685, 663, 45, 45)),
+                (1, new(396, 660, 51, 51)), (7, new(549, 663, 45, 45)), (3, new(685, 663, 45, 45)),
                 (5, new(837, 663, 45, 45)), (8, new(1047, 660, 51, 51)), (9, new(1124, 660, 51, 51))
             };
 
@@ -918,8 +918,8 @@ namespace DTXMania.Game.Lib.UI.Layout
             /// <summary>Pad pictures on the drums of the kit picture.</summary>
             public static readonly IReadOnlyList<(int Lane, Rectangle Bounds)> KitPads = new (int, Rectangle)[]
             {
-                (0, new(220, 182, 55, 55)), (1, new(166, 276, 55, 55)), (4, new(318, 246, 55, 55)),
-                (6, new(422, 236, 55, 55)), (5, new(370, 376, 55, 55)), (7, new(496, 330, 55, 55)),
+                (0, new(220, 182, 55, 55)), (1, new(166, 276, 55, 55)), (3, new(262, 330, 55, 55)),
+                (4, new(318, 246, 55, 55)), (6, new(422, 236, 55, 55)), (5, new(370, 376, 55, 55)), (7, new(496, 330, 55, 55)),
                 (8, new(494, 174, 55, 55)), (9, new(570, 264, 55, 55))
             };
 
@@ -929,7 +929,7 @@ namespace DTXMania.Game.Lib.UI.Layout
                 new(6, "Low tom", false, "Next song", null),
                 new(1, "Hi-hat", true, "Next difficulty", NeonIcon.Difficulty),
                 new(7, "Floor tom", false, "Next tab", NeonIcon.Folder),
-                new(7, "Floor tom", true, "Search & Filter", NeonIcon.Search),
+                new(3, "Snare", true, "Search & Filter", NeonIcon.Search),
                 new(5, "Bass drum", true, "Quick Settings", NeonIcon.Settings),
                 new(0, "Left cymbal", false, "Back", NeonIcon.Back),
                 new(8, "Right cymbal", false, "Select", NeonIcon.Confirm),

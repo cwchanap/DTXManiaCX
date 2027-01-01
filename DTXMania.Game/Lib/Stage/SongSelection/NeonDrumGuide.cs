@@ -30,7 +30,7 @@ namespace DTXMania.Game.Lib.Stage.SongSelection
             _note = fonts.Label(NeonFace.Medium13, "Hit the same pad twice within ");
             _noteTime = fonts.Label(NeonFace.Bold13, "500 ms.");
             _firstLine = fonts.Label(
-                NeonFace.Medium13, "The first floor tom hit switches tabs. A second opens Search & Filter in", width);
+                NeonFace.Medium13, "Every floor tom hit goes to the next tab. Search & Filter opens in", width);
             _secondLine = fonts.Label(NeonFace.Medium13, "All Songs.", width);
             _legend = SongSelectionNeonLayout.DrumGuide.Legend
                 .Select(row => (row, fonts.Label(NeonFace.Medium13, row.Name), fonts.Label(NeonFace.Medium13, row.Action)))

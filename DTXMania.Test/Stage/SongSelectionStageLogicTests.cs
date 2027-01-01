@@ -2097,27 +2097,24 @@ namespace DTXMania.Test.Stage
         }
 
         [Fact]
-        public void InitializeUI_WhenSkinShipsHeaderAndAllTabs_ShouldLoadCornerTabsAndUseDefaultCaptionPosition()
+        public void InitializeUI_WhenSkinShipsHeaderAndAllTabs_ShouldLoadCornerTabsAndKeepTheTabNames()
         {
             var resourceManager = new Mock<IResourceManager>();
             var configManager = new Mock<IConfigManager>();
             var uiFont = new Mock<IFont>();
             var stage = CreateStageForInitializeUI(resourceManager, configManager, uiFont, out _);
             SetupCornerTabSkinArt(resourceManager, headerDecodes: true);
-            resourceManager.SetupGet(r => r.CurrentTheme)
-                .Returns(SkinTheme.Parse(new[] { "SongSelect.ShowTabs=true" }));
 
             InvokePrivateMethod(stage, "InitializeUI", uiFont.Object);
 
             var control = GetPrivateField<SongSelectionCornerTabs?>(stage, "_cornerTabs");
             Assert.NotNull(control);
-            // ShowTabs=true no longer moves the playback caption onto the tab strip
-            // when the corner-tab control is loaded.
+            // The icons cover three of the six tabs, so the names stay in the footer band
+            // and the playback caption goes after them.
             var label = GetPrivateField<SongSelectionStage.PlaybackProfileLabel>(
                 stage, "_playbackProfileLabel");
-            Assert.Equal(
-                SongSelectionUILayout.UILabels.PlaybackProfile.Position,
-                label!.Position);
+            Assert.True(label!.Position.X > SongSelectionUILayout.UILabels.PlaybackProfile.X);
+            Assert.Equal(SongSelectionUILayout.UILabels.PlaybackProfile.Y, label.Position.Y);
         }
 
         [Fact]
@@ -2188,29 +2185,19 @@ namespace DTXMania.Test.Stage
             Assert.Null(GetPrivateField<SongSelectionCornerTabs?>(stage, "_cornerTabs"));
         }
 
-        // HPA-1165 review: with the header undecodable the control must not load, so the
-        // text strip follows SongSelect.ShowTabs again and no click target exists — a
-        // press over the INACTIVE Recent icon must do nothing (a press over the active
-        // All icon would be a no-op even if click targets erroneously existed). Strip and
-        // caption are asserted through the pure helper/position seam: a real draw needs
-        // a graphics device.
-        [Theory]
-        [InlineData(true)]
-        [InlineData(false)]
-        public void InitializeUI_WhenHeaderExistsButCannotBeDecoded_ShouldNotLoadCornerTabsOrClickTargets(
-            bool showTabs)
+        // HPA-1165 review: with the header undecodable the control must not load, so
+        // no click target exists — a press over the INACTIVE Recent icon must do nothing
+        // (a press over the active All icon would be a no-op even if click targets
+        // erroneously existed).
+        [Fact]
+        public void InitializeUI_WhenHeaderExistsButCannotBeDecoded_ShouldNotLoadCornerTabsOrClickTargets()
         {
-            var theme = showTabs
-                ? SkinTheme.Parse(new[] { "SongSelect.ShowTabs=true", "SongSelect.TabsX=600" })
-                : SkinTheme.Empty;
             var mouseState = DTXMania.Test.Helpers.TestMouseStates.At(936, 40, pressed: false);
             var resourceManager = new Mock<IResourceManager>();
             var configManager = new Mock<IConfigManager>();
             var uiFont = new Mock<IFont>();
             var stage = CreateStageForInitializeUI(resourceManager, configManager, uiFont, out _,
                 () => mouseState);
-            if (showTabs)
-                resourceManager.SetupGet(r => r.CurrentTheme).Returns(theme);
             // The header file exists but cannot be decoded (failed probe, fallback in the
             // out slot); the four tab images themselves load fine.
             SetupCornerTabSkinArt(resourceManager, headerDecodes: false);
@@ -2218,20 +2205,6 @@ namespace DTXMania.Test.Stage
             InvokePrivateMethod(stage, "InitializeUI", uiFont.Object);
 
             Assert.Null(GetPrivateField<SongSelectionCornerTabs?>(stage, "_cornerTabs"));
-
-            // Failed header means no corner-tab control: the text strip decision follows
-            // SongSelect.ShowTabs again...
-            Assert.Equal(showTabs, SongSelectionStage.ShouldDrawTextTabStrip(theme, hasCornerTabs: false));
-            // ...and so does the playback caption position (no control to reserve the spot).
-            var label = GetPrivateField<SongSelectionStage.PlaybackProfileLabel>(
-                stage, "_playbackProfileLabel");
-            Assert.NotNull(label);
-            if (showTabs)
-                Assert.True(label!.Position.X > 600f, $"caption should move onto the tab strip, was {label.Position}");
-            else
-                Assert.Equal(
-                    SongSelectionUILayout.UILabels.PlaybackProfile.Position,
-                    label!.Position);
 
             // No click targets: a press over the INACTIVE Recent icon does nothing.
             SetPrivateField(stage, "_inputManager", new DTXMania.Test.Helpers.FakeInputManager());

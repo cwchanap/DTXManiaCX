@@ -150,6 +150,9 @@ namespace DTXMania.Game.Lib.Stage
         private int _lastDoubleHitPadLane = -1;
         private double _lastDoubleHitPadTime;
 
+        // When Activate last opened or left a folder; null once another command or tab came after it.
+        private double? _folderActivatedTime;
+
         // DTXMania pattern: timing and animation
         private double _elapsedTime;
         private SongSelectionPhase _selectionPhase = SongSelectionPhase.FadeIn;
@@ -162,6 +165,7 @@ namespace DTXMania.Game.Lib.Stage
         private const int CENTER_INDEX = SongSelectionUILayout.SongBars.CenterIndex;
 
         private const int FloorTomLaneIndex = (int)PerformanceUILayout.LaneType.FT;
+        private const int SnareLaneIndex = (int)PerformanceUILayout.LaneType.SN;
         private const int HiHatLaneIndex = (int)PerformanceUILayout.LaneType.HH;
         private const int BassDrumLaneIndex = (int)PerformanceUILayout.LaneType.DB;
 
@@ -457,6 +461,7 @@ namespace DTXMania.Game.Lib.Stage
             // The stage is cached and its clock restarts, so a hit left over from the
             // last visit must not pair with the first hit of this one.
             _lastDoubleHitPadLane = -1;
+            _folderActivatedTime = null;
             _guideOpen = false;
             // HPA-1165: seed the previous mouse state so a button still held from the
             // previous stage produces no click edge on the first update.
@@ -2492,14 +2497,12 @@ namespace DTXMania.Game.Lib.Stage
             if (statusMessage != null && statusDrawsBeforeTabBar)
                 DrawStatusMessage(spriteBatch, statusMessage);
 
+            // NX art has no sign of the active tab and the corner icons cover only three of
+            // the six, so every skin names them.
             // Draw the tab bar (skip while the search modal is open to avoid overlap).
             // Prefer the shared body font, but still draw when only the tab face loaded.
-            if ((_tabIcons != null || _font != null || _tabFont != null)
-                && !IsOverlayOpen
-                && ShouldDrawTextTabStrip(CurrentTheme, _cornerTabs != null))
-            {
+            if ((_tabIcons != null || _font != null || _tabFont != null) && !IsOverlayOpen)
                 DrawTabBar(spriteBatch);
-            }
 
             // HPA-1165: Recent and Bookmarks status draw AFTER the tab bar, where
             // their old blocks drew — the text still draws over an overlapping tab
@@ -2886,6 +2889,9 @@ namespace DTXMania.Game.Lib.Stage
         /// </summary>
         private bool ExecuteInputCommand(InputCommand command)
         {
+            if (command.Type != InputCommandType.Activate)
+                _folderActivatedTime = null;
+
             switch (command.Type)
             {
                 case InputCommandType.MoveUp:
@@ -3045,21 +3051,6 @@ namespace DTXMania.Game.Lib.Stage
             || theme.GetBool("SongSelect.ShowDefaultPlaybackProfile", false);
 
         /// <summary>
-        /// All Songs / Recent / Bookmarks labels: "SongSelect.ShowTabs" → false (NX has
-        /// no tab strip). Hiding them only hides the labels; tab keys still switch tabs.
-        /// </summary>
-        internal static bool ResolveShowTabs(ISkinTheme theme) =>
-            theme.GetBool("SongSelect.ShowTabs", false);
-
-        /// <summary>
-        /// The text tab strip draws only while the corner-tab control is absent: with
-        /// the icons loaded, "SongSelect.ShowTabs" no longer draws the labels, and the
-        /// playback caption takes its default footer position (HPA-1165).
-        /// </summary>
-        internal static bool ShouldDrawTextTabStrip(ISkinTheme theme, bool hasCornerTabs) =>
-            !hasCornerTabs && ResolveShowTabs(theme);
-
-        /// <summary>
         /// Folder path caption under the header: "SongSelect.ShowBreadcrumb" → false (NX
         /// shows none). An active Search &amp; Filter summary is shown either way.
         /// </summary>
@@ -3128,9 +3119,8 @@ namespace DTXMania.Game.Lib.Stage
                 _playbackProfileLabel.Size =
                     SongSelectionUILayout.UILabels.PlaybackProfile.Size;
                 var tabStrip = ResolveTabStripPosition(CurrentTheme);
-                _playbackProfileLabel.Position = ShouldDrawTextTabStrip(CurrentTheme, _cornerTabs != null)
-                    ? ResolvePlaybackProfilePosition(tabStrip, MeasureTabStripEndX(tabStrip.X))
-                    : SongSelectionUILayout.UILabels.PlaybackProfile.Position;
+                _playbackProfileLabel.Position =
+                    ResolvePlaybackProfilePosition(tabStrip, MeasureTabStripEndX(tabStrip.X));
             }
 
             return playSpeedPercent;
@@ -3627,6 +3617,7 @@ namespace DTXMania.Game.Lib.Stage
         private void SwitchToTab(SongSelectionTab tab)
         {
             _tabs.SwitchToTab(tab);
+            _folderActivatedTime = null;
             PlayCursorMoveSound();
         }
 
@@ -3831,8 +3822,9 @@ namespace DTXMania.Game.Lib.Stage
 
         /// <summary>
         /// Song-select pad actions on top of <see cref="DrumPadSystemKeys"/> (which covers
-        /// up/down/enter/back), following NX: floor tom cycles tabs like Tab and floor tom x2
-        /// opens Search &amp; Filter (NX's sort menu), hi-hat x2 steps the difficulty up (it
+        /// up/down/enter/back), close to NX: every floor tom hit goes to the next tab like
+        /// Tab, snare x2 opens Search &amp; Filter (NX's sort menu is on floor tom x2, which
+        /// would catch quick tab switching), hi-hat x2 steps the difficulty up (it
         /// wraps, so there is no down), bass drum x2 opens or closes Quick Settings. While
         /// Quick Settings is open only bass drum x2 does anything here.
         /// </summary>
@@ -3841,13 +3833,13 @@ namespace DTXMania.Game.Lib.Stage
             bool quickSettingsOpen = _quickSettingsPopup?.IsOpen == true;
             if (lane == FloorTomLaneIndex && !quickSettingsOpen)
             {
-                if (!IsPadDoubleHit(lane))
+                SwitchToNextTab();
+            }
+            else if (lane == SnareLaneIndex && !quickSettingsOpen)
+            {
+                if (IsPadDoubleHit(lane))
                 {
-                    SwitchToNextTab();
-                }
-                else
-                {
-                    // The first hit already moved a tab; search lives on All Songs.
+                    // Search lives on All Songs.
                     if (_tabs.ActiveTab != SongSelectionTab.AllSongs)
                         SwitchToTab(SongSelectionTab.AllSongs);
                     OpenSearchFilterModal();
@@ -3957,6 +3949,15 @@ namespace DTXMania.Game.Lib.Stage
             {
                 // Filter is active; only Score nodes are valid targets in flat mode.
                 return;
+            }
+
+            // A folder opens on its Back row and leaving selects the folder, so a double hit
+            // (or a pad that triggers twice) would undo itself.
+            if (_selectedSong?.Type is NodeType.BackBox or NodeType.Box)
+            {
+                if (_elapsedTime - _folderActivatedTime <= PadDoubleHitWindowSeconds)
+                    return;
+                _folderActivatedTime = _elapsedTime;
             }
 
             if (_selectedSong != null)

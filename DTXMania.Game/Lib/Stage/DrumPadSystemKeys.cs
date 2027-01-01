@@ -12,7 +12,7 @@ namespace DTXMania.Game.Lib.Stage
     /// hit there leaves the screen.
     /// Song select adds its own pad actions in <see cref="SongSelectionStage"/>, where "x2"
     /// means two hits within 500 ms: bass drum x2 opens or closes Quick Settings, hi-hat x2
-    /// steps the difficulty, floor tom switches tabs and floor tom x2 opens Search &amp; Filter.
+    /// steps the difficulty, floor tom switches tabs and snare x2 opens Search &amp; Filter.
     /// </summary>
     public static class DrumPadSystemKeys
     {
