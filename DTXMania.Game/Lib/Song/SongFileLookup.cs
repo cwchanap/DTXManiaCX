@@ -114,10 +114,86 @@ namespace DTXMania.Game.Lib.Song
                 return null;
             }
 
-            var current = baseDirectory;
-            for (var index = 0; index < segments.Length; index++)
+            return WalkSegments(baseDirectory, segments, baseDirectory, fileExists, listEntries);
+        }
+
+        /// <summary>
+        /// Resolves an absolute file path exact-first, then walks its segments
+        /// from the volume root, matching each missing directory — and the leaf
+        /// file — uniquely and case-insensitively. Rooted #PREIMAGE references
+        /// and parent-relative references after lexical <c>..</c> collapse use
+        /// this; contained relative references keep <see cref="Resolve"/>.
+        /// Returns the resolved on-disk path, or null when the path is rejected,
+        /// missing, or ambiguous. Never throws for bad input; null delegates
+        /// throw <see cref="ArgumentNullException"/>.
+        /// </summary>
+        internal static string? ResolveAbsolute(
+            string path,
+            Func<string, bool> fileExists,
+            Func<string, IEnumerable<string>> listEntries)
+        {
+            ArgumentNullException.ThrowIfNull(fileExists);
+            ArgumentNullException.ThrowIfNull(listEntries);
+            if (string.IsNullOrWhiteSpace(path))
             {
-                var last = index == segments.Length - 1;
+                return null;
+            }
+
+            string fullPath;
+            try
+            {
+                fullPath = Path.GetFullPath(path);
+            }
+            catch (Exception exception) when (
+                exception is ArgumentException or NotSupportedException
+                    or PathTooLongException or IOException)
+            {
+                return null;
+            }
+
+            if (IsUsableFile(fullPath, fileExists))
+            {
+                return fullPath;
+            }
+
+            var root = Path.GetPathRoot(fullPath);
+            if (string.IsNullOrEmpty(root))
+            {
+                return null;
+            }
+
+            var segments = fullPath[root.Length..]
+                .Split(
+                    new[] { Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar },
+                    StringSplitOptions.RemoveEmptyEntries);
+            if (segments.Length == 0)
+            {
+                return null;
+            }
+
+            try
+            {
+                return WalkSegments(root, segments, containmentBase: null, fileExists, listEntries);
+            }
+            catch (Exception exception) when (
+                exception is ArgumentException or NotSupportedException
+                    or PathTooLongException or IOException)
+            {
+                return null;
+            }
+        }
+
+        private static string? WalkSegments(
+            string startDirectory,
+            IReadOnlyList<string> segments,
+            string? containmentBase,
+            Func<string, bool> fileExists,
+            Func<string, IEnumerable<string>> listEntries)
+        {
+            var current = startDirectory;
+            for (var index = 0; index < segments.Count; index++)
+            {
+                var last = index == segments.Count - 1;
                 var exact = Path.Combine(current, segments[index]);
                 if (last)
                 {
@@ -140,7 +216,9 @@ namespace DTXMania.Game.Lib.Song
 
                     // Recheck after fallback: the match came from the listed
                     // directory by construction, but the seam is untrusted.
-                    return IsUnder(fallback, baseDirectory) ? fallback : null;
+                    return containmentBase is null || IsUnder(fallback, containmentBase)
+                        ? fallback
+                        : null;
                 }
 
                 if (IsListableDirectory(exact, listEntries))
@@ -156,7 +234,7 @@ namespace DTXMania.Game.Lib.Song
                 }
 
                 current = Path.GetFullPath(intermediate);
-                if (!IsUnder(current, baseDirectory))
+                if (containmentBase != null && !IsUnder(current, containmentBase))
                 {
                     return null;
                 }

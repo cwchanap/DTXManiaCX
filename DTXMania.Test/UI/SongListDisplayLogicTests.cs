@@ -1091,12 +1091,12 @@ public class SongListDisplayLogicTests
             PreviewImage = preview.Object,
             ClearLamp = lamp.Object
         };
-        GetField<HashSet<string>>(display, "_failedPreviewImagePaths").Add("broken.png");
+        GetField<HashSet<string>>(display, "_failedPreviewImageReferences").Add("broken\0preview");
 
         display.RefreshDisplay();
 
         Assert.Empty(GetBarCache(display));
-        Assert.Empty(GetField<HashSet<string>>(display, "_failedPreviewImagePaths"));
+        Assert.Empty(GetField<HashSet<string>>(display, "_failedPreviewImageReferences"));
         // The bar owned the jacket; the title target is pooled and the lamp belongs
         // to the renderer, so neither is released.
         preview.Verify(x => x.RemoveReference(), Times.Once);
@@ -1604,8 +1604,8 @@ public class SongListDisplayLogicTests
                     () => scope.WaitForPending(TimeSpan.Zero), TimeSpan.FromSeconds(5)));
                 scope.Drain();
                 Assert.Contains(
-                    Path.GetFullPath(picture),
-                    GetField<HashSet<string>>(display, "_failedPreviewImagePaths"));
+                    SongBarRenderer.GetPreviewImageReference(display.CurrentList[0])!,
+                    GetField<HashSet<string>>(display, "_failedPreviewImageReferences"));
             }
             finally
             {
@@ -2009,8 +2009,9 @@ public class SongListDisplayLogicTests
         InvokePrivate<object?>(display, "UpdateBarCache");
         var request = Assert.Single(loader.TextureRequests);
         Assert.True(request.Complete(null, cacheableFailure: true));
-        var path = request.ResolvePath()!;
-        Assert.Contains(path, GetField<HashSet<string>>(display, "_failedPreviewImagePaths"));
+        Assert.Contains(
+            SongBarRenderer.GetPreviewImageReference(display.CurrentList[0])!,
+            GetField<HashSet<string>>(display, "_failedPreviewImageReferences"));
 
         // Even a fresh bar entry for the same jacket does not retry it.
         GetBarCache(display).Clear();

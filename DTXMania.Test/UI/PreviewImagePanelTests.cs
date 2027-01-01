@@ -1367,6 +1367,62 @@ public class PreviewImagePanelTests
         }
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void UpdateSelectedSong_WhenCaseDriftedDirectoryAndName_ShouldResolveTheSameFileAsTheRow(bool rooted)
+    {
+        var root = Path.GetFullPath(
+            Path.Combine(Path.GetTempPath(), "dtx-panel-case-dir-" + Guid.NewGuid().ToString("N")));
+        var charts = Path.Combine(root, "song", "charts");
+        var actual = Path.Combine(root, "song", "art", "Cover.PNG");
+        var authored = rooted
+            ? Path.Combine(root, "song", "ART", "cover.png")
+            : "../ART/cover.png";
+        var tree = new VirtualFileTree().AddFile(actual);
+        var chart = new SongChart
+        {
+            FilePath = Path.Combine(charts, "1.dtx"),
+            PreviewImage = authored
+        };
+        var node = new SongListNode
+        {
+            Type = NodeType.Score,
+            Title = "Song",
+            DatabaseChart = chart,
+            ExistingCharts = new[] { chart },
+            DirectoryPath = Path.Combine(root, "song")
+        };
+
+        var shared = SongBarRenderer.GetResolvedPreviewImagePath(node, tree.Exists, tree.ListEntries);
+
+        var rowLoader = new FakeBackgroundAssetLoader();
+        var display = new SongListDisplay
+        {
+            AssetLoader = rowLoader,
+            PreviewImageFileExists = tree.Exists,
+            PreviewImageDirectoryEntries = tree.ListEntries
+        };
+        display.CurrentList = new List<SongListNode> { node };
+        InvokePrivate<object?>(display, "UpdateBarCache");
+        var rowPath = Assert.Single(rowLoader.TextureRequests).ResolvePath();
+
+        var panelLoader = new FakeBackgroundAssetLoader();
+        var panel = new PreviewImagePanel
+        {
+            AssetLoader = panelLoader,
+            PreviewImageFileExists = tree.Exists,
+            PreviewImageDirectoryEntries = tree.ListEntries
+        };
+        panel.UpdateSelectedSong(node);
+        panel.Update(PreviewImageWait);
+        var panelPath = Assert.Single(panelLoader.TextureRequests).ResolvePath();
+
+        Assert.Equal(actual, shared);
+        Assert.Equal(shared, rowPath);
+        Assert.Equal(shared, panelPath);
+    }
+
     [Fact]
     public async Task UpdateSelectedSong_OnOnlineRow_ShouldFetchPictureAfterTheRestWait()
     {

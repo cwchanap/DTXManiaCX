@@ -8,6 +8,7 @@ using DTXMania.Game.Lib.Resources;
 using DTXMania.Game.Lib.Song;
 using DTXMania.Game.Lib.Song.Components;
 using DTXMania.Game.Lib.Song.Entities;
+using DTXMania.Test.Helpers;
 using DTXMania.Test.TestData;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
@@ -293,6 +294,86 @@ public class SongBarRendererLogicTests
             string.Equals(Path.GetDirectoryName(file), dir, StringComparison.Ordinal));
 
         Assert.Null(SongBarRenderer.ResolvePreviewImagePath("/unused", authored, fileExists, listEntries));
+    }
+
+    [Fact]
+    public void ResolvePreviewImagePath_WhenRootedDirectoryAndNameCaseDiffer_ShouldResolveEachSegment()
+    {
+        var root = Path.GetFullPath(
+            Path.Combine(Path.GetTempPath(), "dtx-rooted-nested-" + Guid.NewGuid().ToString("N")));
+        var actual = Path.Combine(root, "art", "Cover.PNG");
+        var authored = Path.Combine(root, "ART", "cover.png");
+        var tree = new VirtualFileTree().AddFile(actual);
+
+        var resolved = SongBarRenderer.ResolvePreviewImagePath(
+            "/unused", authored, tree.Exists, tree.ListEntries);
+
+        Assert.Equal(actual, resolved);
+    }
+
+    [Fact]
+    public void ResolvePreviewImagePath_WhenRootedDirectoryMatchIsAmbiguous_ShouldReturnNull()
+    {
+        var root = Path.GetFullPath(
+            Path.Combine(Path.GetTempPath(), "dtx-rooted-dir-ambiguous-" + Guid.NewGuid().ToString("N")));
+        var tree = new VirtualFileTree()
+            .AddFile(Path.Combine(root, "art", "cover.png"))
+            .AddFile(Path.Combine(root, "ART", "cover.png"));
+        var authored = Path.Combine(root, "Art", "cover.png");
+
+        Assert.Null(SongBarRenderer.ResolvePreviewImagePath(
+            "/unused", authored, tree.Exists, tree.ListEntries));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void ResolvePreviewImagePath_WhenCaseDriftedDirectoryIsPresentButFileIsMissing_ShouldReturnNull(bool rooted)
+    {
+        var root = Path.GetFullPath(
+            Path.Combine(Path.GetTempPath(), "dtx-case-dir-missing-" + Guid.NewGuid().ToString("N")));
+        var tree = new VirtualFileTree().AddFile(Path.Combine(root, "song", "art", "Cover.PNG"));
+        if (rooted)
+        {
+            Assert.Null(SongBarRenderer.ResolvePreviewImagePath(
+                "/unused",
+                Path.Combine(root, "song", "ART", "missing.png"),
+                tree.Exists,
+                tree.ListEntries));
+            return;
+        }
+
+        var node = new SongListNode
+        {
+            DatabaseChart = new SongChart
+            {
+                FilePath = Path.Combine(root, "song", "charts", "1.dtx"),
+                PreviewImage = "../ART/missing.png"
+            }
+        };
+        Assert.Null(SongBarRenderer.GetResolvedPreviewImagePath(
+            node, tree.Exists, tree.ListEntries));
+    }
+
+    [Fact]
+    public void GetResolvedPreviewImagePath_WhenParentRelativeDirectoryAndNameCaseDiffer_ShouldResolveEachSegment()
+    {
+        var root = Path.GetFullPath(
+            Path.Combine(Path.GetTempPath(), "dtx-bar-parent-case-" + Guid.NewGuid().ToString("N")));
+        var charts = Path.Combine(root, "song", "charts");
+        var actual = Path.Combine(root, "song", "art", "Cover.PNG");
+        var tree = new VirtualFileTree().AddFile(actual);
+        var node = new SongListNode
+        {
+            DatabaseChart = new SongChart
+            {
+                FilePath = Path.Combine(charts, "1.dtx"),
+                PreviewImage = "../ART/cover.png"
+            }
+        };
+
+        Assert.Equal(actual, SongBarRenderer.GetResolvedPreviewImagePath(
+            node, tree.Exists, tree.ListEntries));
     }
 
     [Fact]
