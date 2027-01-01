@@ -176,6 +176,13 @@ namespace DTXMania.Game.Lib.Song
             if (walk.ForeignChartCount > 0)
                 return ChartsOnlyPlan(charts, SongDeletionReason.FolderHasOtherCharts);
 
+            // A stale row can name a folder whose song was moved away and
+            // replaced by unrelated files. Without one of the song's charts on
+            // disk there is nothing anchoring the folder to the row, so only
+            // the stale chart paths may go — never the replacement folder.
+            if (!charts.Any(File.Exists))
+                return ChartsOnlyPlan(charts, SongDeletionReason.FolderStays);
+
             // A song whose charts span sibling folders is a charts-only removal:
             // removing the first folder wholesale would strand the other folders'
             // media while the prompt and size described only the first tree.

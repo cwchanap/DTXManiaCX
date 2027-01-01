@@ -364,12 +364,12 @@ namespace DTXMania.Game.Lib.Song
                 return charts.Where(chart => File.Exists(chart.FilePath)).ToArray();
 
             return charts.Where(chart =>
-                File.Exists(chart.FilePath) &&
                 SongPathIdentity.TryNormalize(
                     chart.FilePath,
                     out var normalized) &&
                 roots.Any(root =>
-                    SongPathIdentity.IsUnderRoot(normalized, root)))
+                    SongPathIdentity.IsUnderRoot(normalized, root)) &&
+                File.Exists(chart.FilePath))
                 .ToArray();
         }
     }

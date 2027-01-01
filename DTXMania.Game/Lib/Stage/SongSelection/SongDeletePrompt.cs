@@ -39,7 +39,7 @@ namespace DTXMania.Game.Lib.Stage.SongSelection
         /// <summary>The body for a delete whose list could not be refreshed while
         /// whether the song's files went is not known (a delete that failed, files
         /// that changed, or a refresh that threw): it claims no removal.</summary>
-        public const string RefreshFailedText = "The delete did not finish; the list could not be refreshed.\n" + ListShowsWhatIsLeft;
+        public const string RefreshFailedText = "The delete did not finish; the list could not be refreshed.";
 
         /// <summary>The body for a delete that failed: the name of the file that could
         /// not be deleted (spec section 5), not its path.</summary>
