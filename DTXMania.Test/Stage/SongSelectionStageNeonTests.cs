@@ -1351,6 +1351,87 @@ public sealed class SongSelectionStageNeonTests : IDisposable
         Assert.Equal(1, screen.List.SelectedIndex);
     }
 
+    [Fact]
+    public void LatestSongs_SelectedSongRemovedAfterLocalLibraryRefreshOnAnotherTab_ShouldSelectItsNeighbourOnReturn()
+    {
+        var screen = new Screen(new NeonSkinMock(), neon: true);
+        _screens.Add(screen);
+        screen.AddToLibrary(Screen.Song("Alpha", 1));
+        screen.OnlineList = OnlineListOf(
+            OnlineSongAt("one", "One", day: 3), OnlineSongAt("two", "Two", day: 2),
+            OnlineSongAt("three", "Three", day: 1));
+        screen.Activate(withSongs: false);
+        screen.Go(SongSelectionTab.LatestSongs);
+        screen.Settle();
+        screen.Select("Two");
+        screen.Go(SongSelectionTab.AllSongs);
+
+        screen.RefreshLibrary();
+        screen.OnlineList = OnlineListOf(
+            OnlineSongAt("one", "One", day: 3), OnlineSongAt("three", "Three", day: 1));
+        screen.Frame();
+        Assert.Equal(SongSelectionTab.AllSongs, screen.Read().Tab);
+
+        screen.Go(SongSelectionTab.LatestSongs);
+
+        Assert.Equal(SongSelectionTab.LatestSongs, screen.Read().Tab);
+        Assert.Equal("three", screen.Selected!.OnlineSong!.Id);
+        Assert.Equal(1, screen.List.SelectedIndex);
+    }
+
+    [Fact]
+    public void LatestSongs_SelectedSongRemovedWhileAwayOnAnotherTab_ShouldSelectItsNeighbourOnReturn()
+    {
+        var screen = new Screen(new NeonSkinMock(), neon: true);
+        _screens.Add(screen);
+        screen.AddToLibrary(Screen.Song("Alpha", 1));
+        screen.OnlineList = OnlineListOf(
+            OnlineSongAt("one", "One", day: 3), OnlineSongAt("two", "Two", day: 2),
+            OnlineSongAt("three", "Three", day: 1));
+        screen.Activate(withSongs: false);
+        screen.Go(SongSelectionTab.LatestSongs);
+        screen.Settle();
+        screen.Select("Two");
+        screen.Go(SongSelectionTab.AllSongs);
+
+        screen.Reenter();
+        screen.OnlineList = OnlineListOf(
+            OnlineSongAt("one", "One", day: 3), OnlineSongAt("three", "Three", day: 1));
+        screen.Frame();
+        Assert.Equal(SongSelectionTab.AllSongs, screen.Read().Tab);
+
+        screen.Go(SongSelectionTab.LatestSongs);
+
+        Assert.Equal(SongSelectionTab.LatestSongs, screen.Read().Tab);
+        Assert.Equal("three", screen.Selected!.OnlineSong!.Id);
+        Assert.Equal(1, screen.List.SelectedIndex);
+    }
+
+    [Fact]
+    public void LatestSongs_SwitchFromAnotherTabInTheSameFrameAsTakeover_ShouldSelectItsNeighbour()
+    {
+        var screen = new Screen(new NeonSkinMock(), neon: true);
+        _screens.Add(screen);
+        screen.AddToLibrary(Screen.Song("Alpha", 1));
+        screen.OnlineList = OnlineListOf(
+            OnlineSongAt("one", "One", day: 3), OnlineSongAt("two", "Two", day: 2),
+            OnlineSongAt("three", "Three", day: 1));
+        screen.Activate(withSongs: false);
+        screen.Go(SongSelectionTab.LatestSongs);
+        screen.Settle();
+        screen.Select("Two");
+        screen.Go(SongSelectionTab.AllSongs);
+
+        InvokePrivateMethod(screen.Stage, "SwitchToTab", SongSelectionTab.LatestSongs);
+        screen.OnlineList = OnlineListOf(
+            OnlineSongAt("one", "One", day: 3), OnlineSongAt("three", "Three", day: 1));
+        screen.Frame();
+
+        Assert.Equal(SongSelectionTab.LatestSongs, screen.Read().Tab);
+        Assert.Equal("three", screen.Selected!.OnlineSong!.Id);
+        Assert.Equal(1, screen.List.SelectedIndex);
+    }
+
     #endregion
 
     private static Point TabCentre(SongSelectionTab tab) => TabCentre(tab, SongSelectionTabs.TabsWithoutLatestSongs);
