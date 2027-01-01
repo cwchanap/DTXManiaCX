@@ -52,7 +52,8 @@ The song's folder is the one with its chart files. If a folder above has a `set.
 
 - it is a song root,
 - it is a box folder (it has a `box.def`, or its name starts with `DTXFiles.`),
-- it holds a chart file, at any depth, that is not one of this song's.
+- it holds a chart file, at any depth, that is not one of this song's,
+- the song's own charts span sibling folders (legacy database entries can group them under one song ID).
 
 In those cases **only the song's chart files go**, and the prompt says that the folder stays.
 
@@ -72,7 +73,7 @@ The last rule looks at the disk, not only at the library. The library does not k
 
 `DeleteSongAsync` holds the same slot as a scan. If a scan is running, it reports that the library is busy, and a reload from Config during a delete gets the "busy" answer it already knows. It works in the library, not in the stage's background scope, so leaving song select neither stops it nor skips the refresh.
 
-After the files, whether all of them went or not, it rebuilds the library from the database, still in the slot. That rebuild already leaves out charts whose files are gone. A score that is saved meanwhile makes the library drop such a rebuild, so that no older score is shown. `RefreshSongListFromDatabaseAsync` gives up then, and the deleted song would stay in the list. The delete builds again instead, but only for that reason. If the library cannot be built at all, the delete ends, frees the slot and reports that the list could not be refreshed.
+After the files, whether all of them went or not, it rebuilds the library from the database, still in the slot. That rebuild already leaves out charts whose files are gone. A score that is saved meanwhile makes the library drop such a rebuild, so that no older score is shown. `RefreshSongListFromDatabaseAsync` gives up then, and the deleted song would stay in the list. The delete builds again instead, but only for that reason. If the library cannot be built at all, the delete ends, frees the slot and reports that the list could not be refreshed. Once removal starts, a database hierarchy captured before or during it is dropped at publication, so such a failed rebuild cannot be followed by a stale pre-delete tree that merely looks newer.
 
 The new library reaches song select the usual way and updates all six tabs. Recent and Bookmarks have rows of their own, read from the database. When a song was only partly deleted, those rows would still offer the charts that are gone. So both queries check that the file exists, and both tabs load again when a delete ends. The song's old rows leave both tabs before the song can be played again, not when the new rows arrive, because loading can be slow or fail. What is left of the song comes back with the new rows. Recent checks files only for charts that have been played, so a large library does not slow it down.
 
