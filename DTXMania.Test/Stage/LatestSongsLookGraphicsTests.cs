@@ -2,6 +2,7 @@
 
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using DTXMania.Game.Lib.Input;
 using DTXMania.Game.Lib.Resources;
@@ -9,8 +10,10 @@ using DTXMania.Game.Lib.Song;
 using DTXMania.Game.Lib.Song.Components;
 using DTXMania.Game.Lib.Song.Entities;
 using DTXMania.Game.Lib.Song.Online;
+using DTXMania.Game.Lib.Stage;
 using DTXMania.Game.Lib.Stage.Neon;
 using DTXMania.Game.Lib.Stage.SongSelection;
+using DTXMania.Game.Lib.UI.Components;
 using DTXMania.Game.Lib.UI.Layout;
 using DTXMania.Test.Helpers;
 using Microsoft.Xna.Framework;
@@ -118,7 +121,7 @@ public sealed class LatestSongsLookGraphicsTests
         view.Update(0.0, new NeonViewState(
             SongSelectionTab.LatestSongs, KeyboardHints: keyboardHints, Captions: labels, GuideOpen: false,
             OverlayOpen: false, FilterSummary: "", Message: null, PlaySpeed: null,
-            ConfirmDimmed: !glassDownloaded));
+            Tabs: SongSelectionTabs.AllTabs, ConfirmDimmed: !glassDownloaded));
         var pixels = rig.Draw(view.Draw);
         rig.Batch.Begin();
         rig.Batch.End();
@@ -225,15 +228,65 @@ public sealed class LatestSongsLookGraphicsTests
         Assert.True(confirm.B > 200 && confirm.G > 180, $"bright confirm was {confirm}");
     }
 
+    private static string CreateNxSkin()
+    {
+        string root = Path.Combine(
+            Path.GetTempPath(), "DTXManiaCX_Tests", "LatestSongsLookGraphics", Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(Path.Combine(root, "Graphics"));
+        // A valid custom skin without Theme.ini resolves to the NX defaults; art it does
+        // not ship falls back to the bundled System skin.
+        File.WriteAllBytes(Path.Combine(root, "Graphics", "1_background.jpg"), Array.Empty<byte>());
+        File.WriteAllBytes(Path.Combine(root, "Graphics", "2_background.jpg"), Array.Empty<byte>());
+        return root;
+    }
+
+    private static void DrawNxFooter(SpriteBatch batch, Texture2D white, IFont font, ISkinTheme theme)
+    {
+        var tabs = SongSelectionTabs.AllTabs;
+        var origin = SongSelectionStage.ResolveTabStripPosition(theme);
+        SongSelectionStage.DrawTabBar(
+            batch, theme, tabs, SongSelectionTab.LatestSongs, tabIcons: null, font, white);
+        float endX = SongSelectionStage.MeasureTabStripEndX(
+            tabs, origin.X, label => font.MeasureString(label).X, iconStrip: false);
+        var caption = new SongSelectionStage.PlaybackProfileLabel
+        {
+            Position = SongSelectionStage.ResolvePlaybackProfilePosition(origin, endX),
+            Size = SongSelectionUILayout.UILabels.PlaybackProfile.Size,
+            Font = font.SpriteFont,
+            Text = SongSelectionStage.CreatePlaybackProfileText(125, 0),
+            TextColor = Color.LightGreen,
+            HasShadow = true,
+            HorizontalAlignment = DTXMania.Game.Lib.UI.Components.TextAlignment.Left,
+            CaptionScale = SongSelectionUILayout.UILabels.PlaybackProfile.TextScale,
+        };
+        caption.Draw(batch, 0.0);
+    }
+
     [GraphicsFact]
     public void Draw_NxLatest_ShouldShowIconsDimmingAndTheCommentBand()
     {
         using var rig = new NeonRig();
-        var font = rig.Resources.LoadFont("Arial", 16, FontStyle.Regular);
-        var icons = rig.Resources.LoadOptionalTexture(TexturePath.UiIcons);
-        Assert.NotNull(icons);
+        string nxSkin = CreateNxSkin();
+        IFont? font = null;
+        ITexture? icons = null;
+        ITexture? background = null;
+        ITexture? header = null;
+        ITexture? footer = null;
         try
         {
+            rig.Resources.SetSkinPath(nxSkin);
+            Assert.Equal("classic", rig.Resources.CurrentTheme.GetString("SongSelect.Layout", "classic"));
+            font = rig.Resources.LoadFont("Arial", 16, FontStyle.Regular);
+            icons = rig.Resources.LoadOptionalTexture(TexturePath.UiIcons);
+            background = rig.Resources.LoadOptionalTexture(TexturePath.SongSelectionBackground);
+            header = rig.Resources.LoadOptionalTexture(TexturePath.SongSelectionHeaderPanel);
+            footer = rig.Resources.LoadOptionalTexture(TexturePath.SongSelectionFooterPanel);
+            Assert.NotNull(font);
+            Assert.NotNull(icons);
+            Assert.NotNull(background);
+            Assert.NotNull(header);
+            Assert.NotNull(footer);
+            var spriteFont = font!.SpriteFont!;
             var white = new Texture2D(rig.Device, 1, 1);
             white.SetData(new[] { Color.White });
             using var whiteOwner = white;
@@ -254,9 +307,9 @@ public sealed class LatestSongsLookGraphicsTests
                 LatestSongsBuilder.Match(new OnlineSongList(songs), locals));
             var display = new SongListDisplay
             {
-                Position = Vector2.Zero,
-                Size = new Vector2(1280, 720),
-                Font = font.SpriteFont,
+                Position = SongSelectionUILayout.SongListDisplay.Position,
+                Size = SongSelectionUILayout.SongListDisplay.Size,
+                Font = spriteFont,
                 ManagedFont = font,
                 SongTitleFont = font,
                 ArtistFont = font,
@@ -274,12 +327,46 @@ public sealed class LatestSongsLookGraphicsTests
                 {
                     batch.GraphicsDevice.Clear(Color.Transparent);
                     batch.Begin();
+                    background!.Draw(batch, Vector2.Zero);
                     display.Draw(batch, 0.0);
+                    header!.Draw(batch, Vector2.Zero);
+                    footer!.Draw(batch, new Vector2(0, 720 - footer.Height));
+                    DrawNxFooter(batch, white, font, rig.Resources.CurrentTheme);
                     batch.End();
                 });
                 var target = Environment.GetEnvironmentVariable(FramesVariable);
                 if (!string.IsNullOrEmpty(target))
-                    rig.Save(System.IO.Path.Combine(target, "latest-nx.png"));
+                    rig.Save(Path.Combine(target, "latest-nx.png"));
+
+                // The footer band carries all seven tab names with Latest active, then the
+                // playback caption one tab gap after the strip.
+                var theme = rig.Resources.CurrentTheme;
+                var tabs = SongSelectionTabs.AllTabs;
+                var tabOrigin = SongSelectionStage.ResolveTabStripPosition(theme);
+                float tabX = tabOrigin.X;
+                Rectangle latestLabel = default;
+                foreach (var tab in tabs)
+                {
+                    float width = spriteFont.MeasureString(tab.DisplayLabel()).X;
+                    if (tab == SongSelectionTab.LatestSongs)
+                        latestLabel = new Rectangle(
+                            (int)tabX, (int)tabOrigin.Y, (int)MathF.Ceiling(width), 20);
+                    tabX += width + SongSelectionUILayout.Tabs.Spacing;
+                }
+                Assert.True(latestLabel.Width > 0);
+                Assert.True(Count(pixels, latestLabel, c => c.R > 220 && c.G > 220 && c.B > 220) > 5,
+                    "the Latest tab name should show in the NX footer band");
+                float tabEnd = SongSelectionStage.MeasureTabStripEndX(
+                    tabs, tabOrigin.X, label => spriteFont.MeasureString(label).X, iconStrip: false);
+                var captionPos = SongSelectionStage.ResolvePlaybackProfilePosition(tabOrigin, tabEnd);
+                string captionText = SongSelectionStage.CreatePlaybackProfileText(125, 0);
+                var captionRect = new Rectangle(
+                    (int)captionPos.X, (int)captionPos.Y,
+                    (int)MathF.Ceiling(
+                        spriteFont.MeasureString(captionText).X
+                        * SongSelectionUILayout.UILabels.PlaybackProfile.TextScale), 20);
+                Assert.True(Count(pixels, captionRect, c => c.G > 140 && c.G > c.B + 15) > 5,
+                    "the playback caption should show in the NX footer band");
 
                 // Selected (Glass Harbor, not downloaded): cloud icon and the download comment band.
                 var selectedBounds = new Rectangle(665, 269, 510, 48);
@@ -319,8 +406,20 @@ public sealed class LatestSongsLookGraphicsTests
         }
         finally
         {
-            icons!.RemoveReference();
-            font.RemoveReference();
+            footer?.RemoveReference();
+            header?.RemoveReference();
+            background?.RemoveReference();
+            icons?.RemoveReference();
+            font?.RemoveReference();
+            try
+            {
+                if (Directory.Exists(nxSkin))
+                    Directory.Delete(nxSkin, true);
+            }
+            catch
+            {
+                // Best-effort temp skin cleanup.
+            }
         }
     }
 }

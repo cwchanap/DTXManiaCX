@@ -846,6 +846,34 @@ namespace DTXMania.Test.UI
             Assert.True(on.StateIcon.Bottom < on.StateLabelCenter.Y);
         }
 
+        [Theory]
+        [InlineData(true, false)]
+        [InlineData(true, true)]
+        [InlineData(false, false)]
+        [InlineData(false, true)]
+        public void LatestRowParts_Bookmarked_ShouldReserveTheRibbonColumn(bool selected, bool captions)
+        {
+            var row = Layout.Rows.Resolve(300, 9, atRest: true)[selected ? 3 : 1];
+            var open = Layout.Rows.LatestParts(row, captions, bookmarked: false);
+            var marked = Layout.Rows.LatestParts(row, captions, bookmarked: true);
+
+            Assert.True(row.Bounds.Contains(marked.Bookmark));
+            Assert.Equal(19, marked.Bookmark.Width);
+            Assert.Equal(23, marked.Bookmark.Height);
+            Assert.Equal(selected ? row.Bounds.Y + 32 : row.Bounds.Y + 21, marked.Bookmark.Y);
+            Assert.True(marked.TitleLeft.X + marked.TitleMaxWidth < marked.Bookmark.X);
+            Assert.True(marked.SecondLineLeft.X + marked.SecondLineMaxWidth < marked.Bookmark.X);
+            Assert.True(marked.Bookmark.Right < marked.StateIcon.X);
+            Assert.True(marked.TitleMaxWidth < open.TitleMaxWidth);
+            Assert.True(marked.SecondLineMaxWidth < open.SecondLineMaxWidth);
+            Assert.True(
+                Layout.Rows.LatestTitleMaxWidth(selected, captions, bookmarked: true)
+                < Layout.Rows.LatestTitleMaxWidth(selected, captions));
+            Assert.True(
+                Layout.Rows.LatestSecondLineMaxWidth(selected, captions, bookmarked: true)
+                < Layout.Rows.LatestSecondLineMaxWidth(selected, captions));
+        }
+
         [Fact]
         public void LatestRecord_Cells_ShouldSitInsideTheStripAndItsArt()
         {

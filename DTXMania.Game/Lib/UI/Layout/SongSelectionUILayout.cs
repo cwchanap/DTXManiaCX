@@ -473,6 +473,26 @@ namespace DTXMania.Game.Lib.UI.Layout
 
                 public static int TitleLeft(Rectangle itemBounds, bool selected) =>
                     itemBounds.X + TitleOffsetX(selected);
+
+                /// <summary>Gap kept between the Download line and the artist on the same Y (DTXCX-85).</summary>
+                public const int CommentBandGap = 16;
+
+                /// <summary>The Download line's horizontal range, from the comment band's left edge.</summary>
+                public static (float Left, float Right) DownloadLineBounds(float width) =>
+                    (SongSelectionUILayout.CommentBar.CommentTextPosition.X,
+                     SongSelectionUILayout.CommentBar.CommentTextPosition.X + Math.Max(0f, width));
+
+                /// <summary>Room left for the artist name beside the Download line.</summary>
+                public static float ArtistMaxWidth(float downloadWidth) =>
+                    Math.Max(0f, ArtistNameAbsoluteRightEdge - CommentBandGap
+                        - DownloadLineBounds(downloadWidth).Right);
+
+                /// <summary>The right-aligned artist name's horizontal range.</summary>
+                public static (float Left, float Right) ArtistBounds(float width)
+                {
+                    float right = ArtistNameAbsoluteRightEdge;
+                    return (Math.Max(0f, right - Math.Max(0f, width)), right);
+                }
             }
         }
 

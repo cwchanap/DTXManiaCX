@@ -142,7 +142,7 @@ namespace DTXMania.Game.Lib.Stage.SongSelection
             int titleWidth = node.Group != null
                 ? SongSelectionNeonLayout.Rows.FolderTitleMaxWidth(selected)
                 : isLatest
-                    ? SongSelectionNeonLayout.Rows.LatestTitleMaxWidth(selected, _captions)
+                    ? SongSelectionNeonLayout.Rows.LatestTitleMaxWidth(selected, _captions, model.IsBookmarked)
                     : SongSelectionNeonLayout.Rows.TitleMaxWidth(selected, model.IsBookmarked);
             var theme = _resources.CurrentTheme ?? SkinTheme.Empty;
 
@@ -163,7 +163,8 @@ namespace DTXMania.Game.Lib.Stage.SongSelection
                 SecondLine = isLatest
                     ? _fonts.Label(
                         NeonFace.Medium13, model.SecondLine,
-                        SongSelectionNeonLayout.Rows.LatestSecondLineMaxWidth(selected, _captions))
+                        SongSelectionNeonLayout.Rows.LatestSecondLineMaxWidth(
+                            selected, _captions, model.IsBookmarked))
                     : null,
                 StateLabel = isLatest && _captions
                     ? _fonts.Label(NeonFace.Caps13, model.StateLabel)
@@ -233,7 +234,9 @@ namespace DTXMania.Game.Lib.Stage.SongSelection
             var model = text.Model;
             bool latest = text.IsLatest;
             var parts = SongSelectionNeonLayout.Rows.Parts(row, _captions, model.IsBookmarked && !latest);
-            var latestParts = latest ? SongSelectionNeonLayout.Rows.LatestParts(row, _captions) : (NeonLatestRowParts?)null;
+            var latestParts = latest
+                ? SongSelectionNeonLayout.Rows.LatestParts(row, _captions, model.IsBookmarked)
+                : (NeonLatestRowParts?)null;
             float alpha = row.Alpha;
             NeonFolderRowParts? folder =
                 node.Group != null ? SongSelectionNeonLayout.Rows.FolderParts(row) : null;
@@ -282,9 +285,9 @@ namespace DTXMania.Game.Lib.Stage.SongSelection
                 canvas.SlantedText(text.Title, titleLeft, text.TitleColor * alpha);
             }
 
-            if (model.IsBookmarked && !latest)
+            if (model.IsBookmarked)
             {
-                var ribbon = parts.Bookmark;
+                var ribbon = latest ? latestParts!.Value.Bookmark : parts.Bookmark;
                 ribbon.Inflate(-3, -3);
                 canvas.Ribbon(
                     ribbon, (row.Selected ? NeonPalette.SelectedBookmark : NeonPalette.Bookmark) * alpha);
