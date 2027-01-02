@@ -72,9 +72,8 @@ public sealed class SongSelectionStageOnlineTests : IDisposable
 
         stage.Activate();
         Assert.True(SpinWait.SpinUntil(() => handler.RequestCount >= 1, TimeSpan.FromSeconds(5)));
-        var firstTask = GetPrivateField<Task?>(online, "_listRequest");
-        Assert.NotNull(firstTask);
-        Assert.False(firstTask!.IsCompleted);
+        var firstTask = online.RequestListAsync();
+        Assert.False(firstTask.IsCompleted);
 
         // A visit while the request still runs shares it instead of sending another.
         stage.Deactivate();
@@ -89,10 +88,9 @@ public sealed class SongSelectionStageOnlineTests : IDisposable
         // The next visit asks again.
         stage.Activate();
         Assert.True(SpinWait.SpinUntil(() => handler.RequestCount >= 2, TimeSpan.FromSeconds(5)));
-        var secondTask = GetPrivateField<Task?>(online, "_listRequest");
-        Assert.NotNull(secondTask);
+        var secondTask = online.RequestListAsync();
         second.SetResult(OnlinePreviewFixture.JsonResponse("{\"songs\":[]}"));
-        await secondTask!.WaitAsync(TimeSpan.FromSeconds(5));
+        await secondTask.WaitAsync(TimeSpan.FromSeconds(5));
         Assert.NotNull(online.Current);
         stage.Deactivate();
         stage.Dispose();
