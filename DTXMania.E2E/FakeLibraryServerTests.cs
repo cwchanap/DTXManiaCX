@@ -168,6 +168,50 @@ public sealed class FakeLibraryServerTests
     }
 
     [Fact]
+    public async Task SilentAnswer_ShouldHoldOnlyTheListRequest_WhileMediaAndLoginAnswerImmediately()
+    {
+        var songs = new[]
+        {
+            Song("with-media", hasImage: true, hasPreview: true)
+        };
+        using var server = new FakeLibraryServer(songs);
+        using var client = new HttpClient { Timeout = TimeSpan.FromSeconds(30) };
+        server.Answer = FakeLibraryAnswer.Silent;
+
+        var heldList = client.GetAsync(server.BaseUrl + "/library/songs");
+        await WaitUntilAsync(() => server.Requests.Any(request => request.Path == "/library/songs"));
+        Assert.False(heldList.IsCompleted);
+
+        var image = await client.GetAsync(server.BaseUrl + "/library/songs/with-media/image")
+            .WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.Equal(HttpStatusCode.OK, image.StatusCode);
+        Assert.Equal("image/png", image.Content.Headers.ContentType?.MediaType);
+
+        var preview = await client.GetAsync(server.BaseUrl + "/library/songs/with-media/preview")
+            .WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.Equal(HttpStatusCode.OK, preview.StatusCode);
+        Assert.Equal("audio/wav", preview.Content.Headers.ContentType?.MediaType);
+
+        var login = await client.GetAsync(server.BaseUrl + "/login")
+            .WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.Equal(HttpStatusCode.OK, login.StatusCode);
+        Assert.Equal("text/html", login.Content.Headers.ContentType?.MediaType);
+
+        Assert.False(heldList.IsCompleted);
+        server.Answer = FakeLibraryAnswer.ValidList;
+        var list = await heldList.WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.Equal(HttpStatusCode.OK, list.StatusCode);
+        Assert.Equal("application/json", list.Content.Headers.ContentType?.MediaType);
+
+        Assert.Contains(server.Requests, request =>
+            request.Path == "/library/songs/with-media/image" && request.Status == 200);
+        Assert.Contains(server.Requests, request =>
+            request.Path == "/library/songs/with-media/preview" && request.Status == 200);
+        Assert.Contains(server.Requests, request => request.Path == "/login" && request.Status == 200);
+        Assert.Contains(server.Requests, request => request.Path == "/library/songs" && request.Status == 200);
+    }
+
+    [Fact]
     public async Task Dispose_WhileHoldingASilentRequest_ShouldCloseTheConnection()
     {
         var server = new FakeLibraryServer();
