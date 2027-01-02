@@ -116,6 +116,7 @@ public sealed class FakeLibraryServer : IDisposable
 {
     private const int MaxRequestHeaderBytes = 64 * 1024;
     private const string LoginPath = "/login";
+    private const string ListPath = "/library/songs";
     private static readonly byte[] HtmlBody =
         Encoding.UTF8.GetBytes("<!doctype html><html><body><h1>Sign in</h1></body></html>");
 
@@ -311,8 +312,17 @@ public sealed class FakeLibraryServer : IDisposable
                 lock (_gate)
                     _requests.Add(entry);
 
-                var answer = await WaitForAnswerAsync(token).ConfigureAwait(false);
-                var response = BuildResponse(request, answer);
+                FakeLibraryResponse response;
+                if (request.Path == ListPath)
+                {
+                    var answer = await WaitForAnswerAsync(token).ConfigureAwait(false);
+                    response = BuildListAnswerResponse(request, answer);
+                }
+                else
+                {
+                    response = BuildOtherResponse(request);
+                }
+
                 entry.Status = response.Status;
                 await WriteResponseAsync(stream, response, token).ConfigureAwait(false);
             }
@@ -345,28 +355,10 @@ public sealed class FakeLibraryServer : IDisposable
         }
     }
 
-    private FakeLibraryResponse BuildResponse(RawRequest request, FakeLibraryAnswer answer)
+    private FakeLibraryResponse BuildOtherResponse(RawRequest request)
     {
         if (request.Path == LoginPath)
             return FakeLibraryResponse.Html(200, HtmlBody);
-
-        if (request.Path == "/library/songs")
-        {
-            return answer switch
-            {
-                FakeLibraryAnswer.ValidList => BuildListResponse(request),
-                FakeLibraryAnswer.NotModified =>
-                    FakeLibraryResponse.Empty(304, new[] { ("ETag", _etag) }),
-                FakeLibraryAnswer.Unauthorized => FakeLibraryResponse.Text(401, "Unauthorized"),
-                FakeLibraryAnswer.Forbidden => FakeLibraryResponse.Text(403, "Forbidden"),
-                FakeLibraryAnswer.LoginRedirect =>
-                    FakeLibraryResponse.Empty(302, new[] { ("Location", LoginPath) }),
-                FakeLibraryAnswer.Html => FakeLibraryResponse.Html(200, HtmlBody),
-                FakeLibraryAnswer.Silent =>
-                    throw new InvalidOperationException("Silent requests are held before a response is built."),
-                _ => FakeLibraryResponse.Empty(404)
-            };
-        }
 
         if (TryParseFileRequest(request.Path, out var songId, out var kind))
         {
@@ -378,6 +370,24 @@ public sealed class FakeLibraryServer : IDisposable
         }
 
         return FakeLibraryResponse.Text(404, "Not Found");
+    }
+
+    private FakeLibraryResponse BuildListAnswerResponse(RawRequest request, FakeLibraryAnswer answer)
+    {
+        return answer switch
+        {
+            FakeLibraryAnswer.ValidList => BuildListResponse(request),
+            FakeLibraryAnswer.NotModified =>
+                FakeLibraryResponse.Empty(304, new[] { ("ETag", _etag) }),
+            FakeLibraryAnswer.Unauthorized => FakeLibraryResponse.Text(401, "Unauthorized"),
+            FakeLibraryAnswer.Forbidden => FakeLibraryResponse.Text(403, "Forbidden"),
+            FakeLibraryAnswer.LoginRedirect =>
+                FakeLibraryResponse.Empty(302, new[] { ("Location", LoginPath) }),
+            FakeLibraryAnswer.Html => FakeLibraryResponse.Html(200, HtmlBody),
+            FakeLibraryAnswer.Silent =>
+                throw new InvalidOperationException("Silent requests are held before a response is built."),
+            _ => FakeLibraryResponse.Empty(404)
+        };
     }
 
     private FakeLibraryResponse BuildListResponse(RawRequest request)

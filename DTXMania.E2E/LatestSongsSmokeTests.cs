@@ -89,15 +89,15 @@ public sealed class LatestSongsSmokeTests
                 request.Path == "/library/songs" && request.Status == 200);
 
             // Confirm on a song that is not downloaded stays in song select with no error.
+            // Hold Enter through two completed frames so a stalled runner cannot drain the
+            // press and release into one update and lose the rising edge.
             await DrawTwiceAsync(client, fixture, "latest-before-not-downloaded-confirm", token);
-            await client.SendKeyAsync("Enter", TimeSpan.FromMilliseconds(50), token);
+            await client.SendKeyDownAsync("Enter", token);
+            var whileHeld = await DrawTwiceAsync(client, fixture, "latest-not-downloaded-confirm-held", token);
+            await client.SendKeyUpAsync("Enter", token);
             var afterNotDownloaded = await DrawTwiceAsync(client, fixture, "latest-not-downloaded-confirm", token);
-            Assert.Equal("SongSelect", afterNotDownloaded.StageType);
-            Assert.False(afterNotDownloaded.IsTransitioning, $"Confirm left song select: {afterNotDownloaded}");
-            Assert.Equal(nameof(SongSelectionTab.LatestSongs), afterNotDownloaded.SongSelectTab);
-            Assert.Equal(FreshSongTitle, afterNotDownloaded.SelectedSongTitle);
-            Assert.False(afterNotDownloaded.SelectedSongDownloaded);
-            Assert.Equal(songs.Length, afterNotDownloaded.LatestSongCount);
+            AssertNotDownloadedConfirmKeptSongSelect(whileHeld, songs.Length);
+            AssertNotDownloadedConfirmKeptSongSelect(afterNotDownloaded, songs.Length);
 
             // The downloaded row is next and shows the local title.
             await client.SendKeyAsync("Down", TimeSpan.FromMilliseconds(50), token);
@@ -263,6 +263,16 @@ public sealed class LatestSongsSmokeTests
             false,
             new[] { new FakeLibraryChart("ADVANCED", 70, 80_003, new[] { 2, 0, 0, 4, 0, 0, 0, 0, 1, 0 }) })
     };
+
+    private static void AssertNotDownloadedConfirmKeptSongSelect(GameStateSnapshot state, int songCount)
+    {
+        Assert.Equal("SongSelect", state.StageType);
+        Assert.False(state.IsTransitioning, $"Confirm left song select: {state}");
+        Assert.Equal(nameof(SongSelectionTab.LatestSongs), state.SongSelectTab);
+        Assert.Equal(FreshSongTitle, state.SelectedSongTitle);
+        Assert.False(state.SelectedSongDownloaded);
+        Assert.Equal(songCount, state.LatestSongCount);
+    }
 
     private static Task<GameStateSnapshot> WaitSongSelectAsync(
         JsonRpcGameClient client,
