@@ -117,7 +117,8 @@ public static class E2EFixtureBuilder
         int drumNoteTailBars = 0,
         bool includeTempoTail = false,
         bool renderAudioMarkers = false,
-        bool noFail = true)
+        bool noFail = true,
+        string libraryUrl = "")
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(runRoot);
         ArgumentException.ThrowIfNullOrWhiteSpace(repoRoot);
@@ -150,7 +151,8 @@ public static class E2EFixtureBuilder
             PitchRange.SnapAndClamp(pitchSemitones),
             enableAutoPlayLanes ? AllAutoPlayLanes : Array.Empty<int>(),
             noteDisplayStyle,
-            noFail);
+            noFail,
+            libraryUrl);
         File.WriteAllText(
             paths.ChartPath,
             renderAudioMarkers
@@ -405,7 +407,8 @@ public static class E2EFixtureBuilder
         string runRoot,
         string repoRoot,
         int apiPort,
-        bool useBundledDefaultSkin)
+        bool useBundledDefaultSkin,
+        string libraryUrl = "")
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(runRoot);
         ArgumentException.ThrowIfNullOrWhiteSpace(repoRoot);
@@ -433,7 +436,8 @@ public static class E2EFixtureBuilder
             PlaySpeedRange.Default,
             PitchRange.Default,
             AllAutoPlayLanes,
-            DrumsNoteDisplayStyle.Lanes);
+            DrumsNoteDisplayStyle.Lanes,
+            libraryUrl: libraryUrl);
 
         var boxDirectory = Path.Combine(paths.DtxRoot, "NeonBox");
         WriteNoteCountChart(Path.Combine(boxDirectory, "Boxed"), "boxed.dtx", NeonBoxedSongTitle, 30, 11);
@@ -648,7 +652,8 @@ public static class E2EFixtureBuilder
         int pitchSemitones,
         IReadOnlyCollection<int> autoPlayLanes,
         DrumsNoteDisplayStyle noteDisplayStyle,
-        bool noFail = true)
+        bool noFail = true,
+        string libraryUrl = "")
     {
         var rows = new Dictionary<string, string>(StringComparer.Ordinal)
         {
@@ -670,8 +675,8 @@ public static class E2EFixtureBuilder
             ["EnableGameApi"] = "True",
             ["GameApiPort"] = apiPort.ToString(System.Globalization.CultureInfo.InvariantCulture),
             ["GameApiKey"] = ApiKey,
-            // DTXCX-85: fixtures make no online library requests.
-            ["LibraryUrl"] = "",
+            // DTXCX-85: fixtures make no online library requests unless a test passes one.
+            ["LibraryUrl"] = libraryUrl,
         };
 
         foreach (var lane in autoPlayLanes)
