@@ -24,14 +24,13 @@ public sealed class OnlineLibrary : IDisposable
 
     internal const int MaxConcurrentFetches = 4;
     private const int MaxConcurrentImageFetches = 3;
-    private const int MaxConcurrentPreviewFetches = MaxConcurrentFetches - MaxConcurrentImageFetches;
 
     private readonly OnlineLibraryClient _client;
     private readonly Func<string?> _getConfiguredAddress;
     private readonly string _previewFolder;
     private readonly ILogger _logger;
+    private readonly SemaphoreSlim _fetchSlots = new(MaxConcurrentFetches, MaxConcurrentFetches);
     private readonly SemaphoreSlim _imageFetchSlots = new(MaxConcurrentImageFetches, MaxConcurrentImageFetches);
-    private readonly SemaphoreSlim _previewFetchSlots = new(MaxConcurrentPreviewFetches, MaxConcurrentPreviewFetches);
     private readonly bool _disabledByEnvironment = IsDisabledByEnvironment();
     private readonly CancellationTokenSource _disposeSource = new();
     private readonly object _gate = new();
@@ -80,10 +79,10 @@ public sealed class OnlineLibrary : IDisposable
 
     /// <summary>
     /// Fetches one preview file. The same file is fetched once per list for any number
-    /// of callers. At most three picture downloads and one sound download run; a caller
-    /// whose turn comes after it stopped wanting the file leaves without a request. A
-    /// download that already runs uses the library token, so it finishes and keeps its
-    /// file after the caller leaves.
+    /// of callers. At most four downloads run, no more than three of them pictures; a
+    /// caller whose turn comes after it stopped wanting the file leaves without a
+    /// request. A download that already runs uses the library token, so it finishes and
+    /// keeps its file after the caller leaves.
     /// </summary>
     public async Task<string?> FetchFileAsync(
         OnlineSong song,
@@ -119,13 +118,19 @@ public sealed class OnlineLibrary : IDisposable
         if (cached != null)
             return await WaitForFetchAsync(cached, isStillWanted, cancellationToken).ConfigureAwait(false);
 
-        var fetchSlots = FetchSlots(kind);
-        var slotAcquired = false;
-        var slotTransferred = false;
+        var isImage = kind == OnlineFileKind.Image;
+        var imageSlotAcquired = false;
+        var fetchSlotAcquired = false;
+        var slotsTransferred = false;
         try
         {
-            await fetchSlots.WaitAsync(cancellationToken).ConfigureAwait(false);
-            slotAcquired = true;
+            if (isImage)
+            {
+                await _imageFetchSlots.WaitAsync(cancellationToken).ConfigureAwait(false);
+                imageSlotAcquired = true;
+            }
+            await _fetchSlots.WaitAsync(cancellationToken).ConfigureAwait(false);
+            fetchSlotAcquired = true;
             if (cancellationToken.IsCancellationRequested || !isStillWanted())
                 return null;
 
@@ -139,7 +144,7 @@ public sealed class OnlineLibrary : IDisposable
                     var fileNumber = ++_fileNumber;
                     fetch = Task.Run(() => DownloadFileAsync(key, address, fileNumber));
                     _fetches[key] = fetch;
-                    slotTransferred = true;
+                    slotsTransferred = true;
                     _ = fetch.ContinueWith(
                         completed =>
                         {
@@ -160,13 +165,15 @@ public sealed class OnlineLibrary : IDisposable
         }
         finally
         {
-            if (slotAcquired && !slotTransferred)
-                fetchSlots.Release();
+            if (!slotsTransferred)
+            {
+                if (fetchSlotAcquired)
+                    _fetchSlots.Release();
+                if (imageSlotAcquired)
+                    _imageFetchSlots.Release();
+            }
         }
     }
-
-    private SemaphoreSlim FetchSlots(OnlineFileKind kind) =>
-        kind == OnlineFileKind.Image ? _imageFetchSlots : _previewFetchSlots;
 
     private string? ResolveConfiguredAddress() =>
         _disabledByEnvironment
@@ -326,7 +333,9 @@ public sealed class OnlineLibrary : IDisposable
         }
         finally
         {
-            FetchSlots(key.Kind).Release();
+            _fetchSlots.Release();
+            if (key.Kind == OnlineFileKind.Image)
+                _imageFetchSlots.Release();
         }
 
         if (result == null && path != null)

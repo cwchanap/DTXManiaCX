@@ -19,7 +19,7 @@ Write each task's tests first. Tasks are in order; each ends with a green unit s
   - 304 keeps the same object. It also brings the list back after a refused request. 304 without an earlier list gives none.
   - Newest first, with two songs of one day; BPM with decimals; levels 73 and 735; lane order; a song without id or charts is left out.
   - Two requests at once send one. The last answer stays while one runs. An empty address sends nothing.
-  - Files: ending by content type, a type the game cannot decode, fetched once per list for two callers, up to three pictures at a time with one sound slot kept free, a skipped request that is no longer wanted, a failed one that works the next time, a fetch that runs to its end and keeps its file after its caller gave up, no half-written file under the final name, and the folder is empty after a restart.
+  - Files: ending by content type, a type the game cannot decode, fetched once per list for two callers, up to three pictures at a time inside four total fetches, a second preview sound that starts while the first still runs, a skipped request that is no longer wanted, a failed one that works the next time, a fetch that runs to its end and keeps its file after its caller gave up, no half-written file under the final name, and the folder is empty after a restart.
   - A changed list with the same song id while its old picture is still being fetched: the new one is fetched too, and stays the one in use when the old answer comes last. After a 304 nothing is fetched again.
 
 ### Task 2: Finding local songs, rows and authors

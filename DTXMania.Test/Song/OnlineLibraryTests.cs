@@ -580,6 +580,50 @@ public sealed class OnlineLibraryTests : IDisposable
     }
 
     [Fact]
+    public async Task FetchFile_WhenAPreviewStillRuns_ShouldStartTheNextPreview()
+    {
+        var (library, handler, _) = CreateLibrary();
+        var firstStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var secondStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var releaseFirst = new TaskCompletionSource<HttpResponseMessage>(TaskCreationOptions.RunContinuationsAsynchronously);
+        handler.Respond = async (request, _, _) =>
+        {
+            if (IsListRequest(request))
+                return JsonResponse(ListJson(SongJson("song-1"), SongJson("song-2")));
+            if (IsPreviewRequest(request, "song-1"))
+            {
+                firstStarted.TrySetResult();
+                return await releaseFirst.Task;
+            }
+
+            secondStarted.TrySetResult();
+            return BytesResponse(new byte[] { 1, 2, 3 }, "audio/wav");
+        };
+        await library.RequestListAsync();
+        var list = library.Current!.Songs;
+
+        var firstWanted = true;
+        var first = library.FetchFileAsync(list[0], OnlineFileKind.Preview, () => firstWanted);
+        await firstStarted.Task.WaitAsync(TimeSpan.FromSeconds(2));
+        firstWanted = false;
+        var second = library.FetchFileAsync(list[1], OnlineFileKind.Preview, () => true);
+
+        try
+        {
+            await secondStarted.Task.WaitAsync(TimeSpan.FromSeconds(2));
+            releaseFirst.TrySetResult(BytesResponse(new byte[] { 1, 2, 3 }, "audio/wav"));
+
+            Assert.NotNull(await second.WaitAsync(TimeSpan.FromSeconds(2)));
+            Assert.Null(await first.WaitAsync(TimeSpan.FromSeconds(2)));
+            Assert.Equal(2, handler.Requests.Count(request => request.Url.EndsWith("/preview", StringComparison.Ordinal)));
+        }
+        finally
+        {
+            releaseFirst.TrySetResult(BytesResponse(new byte[] { 1, 2, 3 }, "audio/wav"));
+        }
+    }
+
+    [Fact]
     public async Task RequestList_WhenEnvironmentDisablesLibrary_ShouldSendNothing()
     {
         var previous = Environment.GetEnvironmentVariable(OnlineLibrary.DisableEnvironmentVariable);

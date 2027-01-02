@@ -76,7 +76,7 @@ internal static class E2EStageHelpers
             {
                 await Eventually.UntilAsync(
                     t => client.GetGameStateAsync(t),
-                    s => s.StageType != "Result" || s.IsTransitioning,
+                    s => s.StageType != "Result",
                     TimeSpan.FromSeconds(5),
                     TimeSpan.FromMilliseconds(50),
                     "Enter to leave Result",
