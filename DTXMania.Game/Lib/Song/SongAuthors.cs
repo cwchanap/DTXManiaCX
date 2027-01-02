@@ -39,17 +39,6 @@ namespace DTXMania.Game.Lib.Song
             _online = Clean(online ?? Enumerable.Empty<KeyValuePair<string, string>>());
         }
 
-        // Takes the clean maps as they are: one that is changed afterwards must be a copy.
-        private SongAuthors(
-            Dictionary<string, string> songs,
-            Dictionary<string, string> folders,
-            Dictionary<string, string> online)
-        {
-            _songs = songs;
-            _folders = folders;
-            _online = online;
-        }
-
         /// <summary>The settings by chart file.</summary>
         internal IReadOnlyDictionary<string, string> Songs => _songs;
 
@@ -103,7 +92,7 @@ namespace DTXMania.Game.Lib.Song
             if (files.Count == 0)
                 return this;
 
-            var changed = new SongAuthors(Copy(_songs), _folders, _online);
+            var changed = new SongAuthors(_songs, _folders, _online);
             foreach (var file in files)
                 changed._songs.Remove(file);
             if (!IsSameName(changed.Of(song), name))
@@ -122,7 +111,7 @@ namespace DTXMania.Game.Lib.Song
         internal SongAuthors WithFolder(string folder, string name)
         {
             var path = SongPathIdentity.Normalize(folder);
-            var changed = new SongAuthors(_songs, Copy(_folders), _online);
+            var changed = new SongAuthors(_songs, _folders, _online);
             changed._folders.Remove(path);
             if (!IsSameName(changed.NearestFolderSetting(path) ?? "", name))
                 changed._folders[path] = CleanName(name);
@@ -131,7 +120,7 @@ namespace DTXMania.Game.Lib.Song
 
         /// <summary>Replaces the online list's authors by chart file as a whole.</summary>
         internal SongAuthors WithOnline(IEnumerable<KeyValuePair<string, string>> online) =>
-            new(_songs, _folders, Clean(online));
+            new(_songs, _folders, online);
 
         /// <summary>Whether this is the online map held now; its paths and names must be clean.</summary>
         internal bool HasSameOnline(IReadOnlyDictionary<string, string> online) => SameSettings(_online, online);
@@ -155,9 +144,8 @@ namespace DTXMania.Game.Lib.Song
         /// </summary>
         internal static IEnumerable<Entities.SongChart> RawChartsOf(SongListNode song)
         {
-            IEnumerable<Entities.SongChart>? charts = song.ExistingCharts ?? song.DatabaseSong?.Charts;
-            if (charts?.Any() == true)
-                return charts;
+            if (song.OfferedCharts.Any())
+                return song.OfferedCharts;
             return song.DatabaseChart is { } only ? [only] : [];
         }
 
@@ -219,9 +207,6 @@ namespace DTXMania.Game.Lib.Song
 
             return true;
         }
-
-        private static Dictionary<string, string> Copy(Dictionary<string, string> settings) =>
-            new(settings, settings.Comparer);
 
         private static Dictionary<string, string> Clean(IEnumerable<KeyValuePair<string, string>> settings)
         {

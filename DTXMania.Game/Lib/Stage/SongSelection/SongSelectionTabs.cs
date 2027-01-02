@@ -33,16 +33,7 @@ namespace DTXMania.Game.Lib.Stage.SongSelection
         private const int RecentPlaysLimit = 20;        // Max rows shown on the Recent tab.
 
         /// <summary>Every tab, in cycle and header order.</summary>
-        internal static readonly SongSelectionTab[] AllTabs =
-        {
-            SongSelectionTab.AllSongs,
-            SongSelectionTab.RecentPlays,
-            SongSelectionTab.Bookmarks,
-            SongSelectionTab.ByLevel,
-            SongSelectionTab.ByArtist,
-            SongSelectionTab.ByAuthor,
-            SongSelectionTab.LatestSongs
-        };
+        internal static readonly SongSelectionTab[] AllTabs = Enum.GetValues<SongSelectionTab>();
 
         /// <summary>The tabs that are there without an online library list.</summary>
         internal static readonly SongSelectionTab[] TabsWithoutLatestSongs =

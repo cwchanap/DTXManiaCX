@@ -200,7 +200,7 @@ public sealed class SongSelectionCursorRuleTests
         var oldLists = new[] { Flat(Song("A", 1), Song("B", 2)) };
         var newLists = new[] { Flat() };
 
-        // FindRemainingRow answers null when nothing remains, so the refresh falls
+        // RemainingRow answers null when nothing remains, so the refresh falls
         // back to the first row.
         Assert.Null(Select(oldLists, newLists, "song:1"));
     }

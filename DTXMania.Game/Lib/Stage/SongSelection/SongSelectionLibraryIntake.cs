@@ -387,15 +387,10 @@ namespace DTXMania.Game.Lib.Stage.SongSelection
             // Same filtered set as EnumerateNodeCharts: paths belonging to
             // dropped (missing-file) chart rows must not count toward node
             // identity or active-root membership.
-            var charts = node.ExistingCharts
-                ?? (IEnumerable<SongChart>?)node.DatabaseSong?.Charts?.ToArray();
-            if (charts != null)
+            foreach (var chart in node.OfferedCharts.ToArray())
             {
-                foreach (var chart in charts)
-                {
-                    if (!string.IsNullOrWhiteSpace(chart?.FilePath))
-                        yield return chart.FilePath;
-                }
+                if (!string.IsNullOrWhiteSpace(chart?.FilePath))
+                    yield return chart.FilePath;
             }
 
             if (!string.IsNullOrWhiteSpace(node.DirectoryPath))

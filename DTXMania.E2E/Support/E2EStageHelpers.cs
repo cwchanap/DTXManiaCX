@@ -44,8 +44,7 @@ internal static class E2EStageHelpers
     internal static Task ClickNeonTabAsync(
         JsonRpcGameClient client, SongSelectionTab tab, int tabCount, CancellationToken cancellationToken)
     {
-        var index = SongSelectionNeonLayout.Tabs.Cells.Select(cell => cell.Tab).ToList().IndexOf(tab);
-        var centre = SongSelectionNeonLayout.Tabs.Slot(index, tabCount).Center;
+        var centre = SongSelectionNeonLayout.Tabs.Slot((int)tab, tabCount).Center;
         return client.ClickAsync(centre.X, centre.Y, cancellationToken);
     }
 

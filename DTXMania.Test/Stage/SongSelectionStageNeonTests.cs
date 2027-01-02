@@ -1552,7 +1552,8 @@ public sealed class SongSelectionStageNeonTests : IDisposable
         {
             var roots = GetPrivateField<List<SongListNode>>(_library, "_rootSongs")!;
             InvokePrivateMethod(Stage, "ReconcileLibrarySnapshot", new SongLibrarySnapshot(
-                ++_libraryVersion, roots.ToList(), new[] { SongFolder }, roots.Count, roots.Count));
+                ++_libraryVersion, roots.ToList(), new[] { SongFolder }, roots.Count, roots.Count,
+                hierarchyVersion: _libraryVersion));
         }
 
         public void RemoveFromLibrary(string title)
