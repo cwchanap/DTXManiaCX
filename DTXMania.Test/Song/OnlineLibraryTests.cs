@@ -16,6 +16,16 @@ using static DTXMania.Test.Helpers.OnlinePreviewFixture;
 
 namespace DTXMania.Test.Song;
 
+/// <summary>
+/// These tests include the process-wide online-library kill switch, so they do not run
+/// beside other tests that may construct an <see cref="OnlineLibrary" />.
+/// </summary>
+[CollectionDefinition("OnlineLibraryEnv", DisableParallelization = true)]
+public sealed class OnlineLibraryEnvCollectionDefinition
+{
+}
+
+[Collection("OnlineLibraryEnv")]
 [Trait("Category", "Unit")]
 public sealed class OnlineLibraryTests : IDisposable
 {
