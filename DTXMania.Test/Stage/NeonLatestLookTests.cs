@@ -366,20 +366,26 @@ public sealed class NeonLatestLookTests
         float left = cells[0].ValueCenterX - (number.Size.X + gap + unit.Size.X) / 2f;
         var rowY = SongSelectionNeonLayout.LatestRecord.ValueAnchor(0, captions).Y;
         var numberBox = SlantedInk(number, new Vector2(left, rowY), NeonAlign.Left);
-        var unitBox = SlantedInk(unit, new Vector2(left + number.Size.X + gap, rowY), NeonAlign.Left);
+        var unitBox = SlantedInk(
+            unit,
+            new Vector2(left + number.Size.X + gap, rowY + SongSelectionNeonLayout.LatestRecord.UnitOffsetY),
+            NeonAlign.Left);
         var sizeBox = Rectangle.Union(numberBox, unitBox);
         var numberReference = captions ? new Rectangle(173, 590, 43, 16) : new Rectangle(168, 598, 47, 18);
         var unitReference = captions ? new Rectangle(219, 596, 21, 10) : new Rectangle(218, 606, 21, 10);
         var sizeReference = captions ? new Rectangle(173, 590, 67, 16) : new Rectangle(168, 598, 72, 18);
         Assert.InRange(numberBox.Width, numberReference.Width - 3, numberReference.Width + 3);
+        Assert.InRange(numberBox.Top, numberReference.Top - 3, numberReference.Top + 3);
+        Assert.InRange(numberBox.Bottom, numberReference.Bottom - 3, numberReference.Bottom + 3);
         Assert.InRange(unitBox.Width, unitReference.Width - 3, unitReference.Width + 3);
+        Assert.InRange(unitBox.Top, unitReference.Top - 3, unitReference.Top + 3);
+        Assert.InRange(unitBox.Bottom, unitReference.Bottom - 3, unitReference.Bottom + 3);
         Assert.InRange(sizeBox.Width, sizeReference.Width - 3, sizeReference.Width + 3);
-        Assert.InRange(sizeBox.Height, sizeReference.Height - 3, sizeReference.Height + 3);
         Assert.InRange(sizeBox.Left + sizeBox.Width / 2f, cells[0].ValueCenterX - 3, cells[0].ValueCenterX + 3);
 
         var author = fonts.Label(
             NeonFace.Bold18, "approvedtx", cells[1].MaxWidth, scale: authorScale)!.Value;
-        var authorBox = SlantedInk(author, SongSelectionNeonLayout.LatestRecord.ValueAnchor(1, captions), NeonAlign.Center);
+        var authorBox = SlantedInk(author, SongSelectionNeonLayout.LatestRecord.AuthorAnchor(captions), NeonAlign.Center);
         // Full ink bounds of the Kanit faces at the mockup's CSS size (22 px, 20 px with hints,
         // plus the mockup's 0.2 px letter spacing); the pixel-capture reference trims the
         // antialiased edge by about 2 px.
@@ -388,6 +394,8 @@ public sealed class NeonLatestLookTests
             : new Rectangle(311, 600, 123, 20);
         Assert.InRange(authorBox.Width, authorReference.Width - 3, authorReference.Width + 3);
         Assert.InRange(authorBox.Height, authorReference.Height - 3, authorReference.Height + 3);
+        Assert.InRange(authorBox.Top, authorReference.Top - 3, authorReference.Top + 3);
+        Assert.InRange(authorBox.Bottom, authorReference.Bottom - 3, authorReference.Bottom + 3);
         Assert.InRange(authorBox.Left + authorBox.Width / 2f, cells[1].ValueCenterX - 3, cells[1].ValueCenterX + 3);
 
         if (!captions)

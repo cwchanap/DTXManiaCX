@@ -2091,14 +2091,16 @@ namespace DTXMania.Game.Lib.Song.Components
                 for (int side = 0; side < 2; side++)
                 {
                     var node = _currentList[GetMarginSongIndex(centerSongIndex, row, above: side == 0, count)];
-                    bool canRender = marginRenders < MaxMarginTitleRendersPerFrame;
                     bool attemptedBefore = _barCache.TryGetValue(node, out var existing) && existing.TitleRenderAttempted;
+                    // Visible rows own row-aware titles (the item counter reserves width);
+                    // the margin only arms titles for nodes that have never been attempted.
+                    bool canRender = !attemptedBefore && marginRenders < MaxMarginTitleRendersPerFrame;
                     var barInfo = GetOrCreateBarInfo(node, renderTitle: canRender);
                     if (barInfo == null)
                         continue;
 
                     // Failed renders count too, so the budget bounds the work.
-                    if (canRender && !attemptedBefore && barInfo.TitleRenderAttempted)
+                    if (canRender && barInfo.TitleRenderAttempted)
                         marginRenders++;
                     RequestPreviewImage(barInfo, atRest);
                 }

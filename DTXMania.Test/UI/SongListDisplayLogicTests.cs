@@ -1822,6 +1822,87 @@ public class SongListDisplayLogicTests
         Assert.Single(GetField<Stack<ITexture>>(display, "_titleTargetPool"));
     }
 
+    private static Rectangle PooledTitleBand(int row)
+    {
+        int titleHeight = (int)(SongSelectionUILayout.SongBars.TitleTextureHeight
+            * SongSelectionUILayout.SongBars.TitleDisplayScale);
+        int top = SongListDisplay.GetBarY(row)
+            + SongSelectionUILayout.SongBars.UnselectedBarTitleOffsetY
+            + (SongSelectionUILayout.SongBars.BarHeight
+                - SongSelectionUILayout.SongBars.UnselectedBarTitleOffsetY - titleHeight) / 2;
+        return new Rectangle(0, top, 0, titleHeight);
+    }
+
+    [Fact]
+    public void UpdateBarCache_WithThirteenSongs_ShouldNotReRenderTheCounterSafeVisibleTitle()
+    {
+        // With 13 songs the margin wraps onto the visible rows: row 11 sits both in
+        // view (crossing the counter) and in the margin. The margin pass must not
+        // re-render its title at the unrestricted width every pass.
+        var display = new SongListDisplay();
+        SetField(display, "_font", RuntimeHelpers.GetUninitializedObject(typeof(SpriteFont)));
+        SetField(display, "_barRenderer", RuntimeHelpers.GetUninitializedObject(typeof(SongBarRenderer)));
+        SetField(display, "_itemNumbersTexture", new Mock<ITexture>().Object);
+        var target = new Mock<ITexture>();
+        target.Setup(x => x.Texture).Returns((RenderTarget2D)RuntimeHelpers.GetUninitializedObject(typeof(RenderTarget2D)));
+        GetField<Stack<ITexture>>(display, "_titleTargetPool").Push(target.Object);
+        var songs = CreateSongs(13);
+        songs[11].Title = new string('W', 80);
+        display.ShowList(songs, 5);
+
+        var counter = SongSelectionUILayout.ItemCounter.DigitBounds(4);
+        float titleLeftX = SongSelectionUILayout.SongBars.UnselectedBarX
+            + SongSelectionUILayout.SongBars.UnselectedBarTitleOffsetX;
+        var row11Band = PooledTitleBand(11);
+        float counterWidth = SongBarRenderer.ResolveMaxTitleRenderWidth(
+            SkinTheme.Empty, latest: false, titleLeftX, row11Band, counter);
+        float baselineWidth = SongBarRenderer.ResolveMaxTitleRenderWidth(SkinTheme.Empty, latest: false);
+        Assert.True(counterWidth < baselineWidth,
+            $"row 11's band {row11Band} should cross the counter {counter}");
+        Assert.Equal(
+            (counter.Left - SongSelectionUILayout.ItemCounter.TitleGap
+                - (titleLeftX + SongSelectionUILayout.SongBars.TextPositionX
+                    * SongSelectionUILayout.SongBars.TitleDisplayScale))
+                * SongSelectionUILayout.SongBars.TitleRenderScale,
+            counterWidth, 3);
+
+        InvokePrivate<object?>(display, "UpdateBarCache");
+        var row11 = display.GetCachedBar(songs[11])!;
+        Assert.Equal(counterWidth, row11.TitleRenderWidth, 3);
+        for (int pass = 0; pass < 4; pass++)
+        {
+            InvokePrivate<object?>(display, "UpdateBarCache");
+            Assert.Equal(counterWidth, row11.TitleRenderWidth, 3);
+        }
+        // Visible titles render once; the margin never re-renders them.
+        target.VerifyGet(x => x.Texture, Times.Exactly(13));
+    }
+
+    [Fact]
+    public void UpdateBarCache_WithNineteenHundredSongs_ShouldRenderMarginTitlesWithinBudget()
+    {
+        var display = new SongListDisplay();
+        SetField(display, "_font", RuntimeHelpers.GetUninitializedObject(typeof(SpriteFont)));
+        SetField(display, "_barRenderer", RuntimeHelpers.GetUninitializedObject(typeof(SongBarRenderer)));
+        SetField(display, "_itemNumbersTexture", new Mock<ITexture>().Object);
+        var target = new Mock<ITexture>();
+        target.Setup(x => x.Texture).Returns((RenderTarget2D)RuntimeHelpers.GetUninitializedObject(typeof(RenderTarget2D)));
+        GetField<Stack<ITexture>>(display, "_titleTargetPool").Push(target.Object);
+        var songs = CreateSongs(1932);
+        songs[11].Title = new string('W', 80);
+        display.ShowList(songs, 5);
+
+        InvokePrivate<object?>(display, "UpdateBarCache");
+        target.VerifyGet(x => x.Texture, Times.Exactly(13 + 2));
+
+        for (int pass = 0; pass < 5; pass++)
+            InvokePrivate<object?>(display, "UpdateBarCache");
+        target.VerifyGet(x => x.Texture, Times.Exactly(13 + 12));
+
+        InvokePrivate<object?>(display, "UpdateBarCache");
+        target.VerifyGet(x => x.Texture, Times.Exactly(13 + 12));
+    }
+
     [Fact]
     public void UpdateBarCache_WhenLoaderArrivesAfterFirstUpdate_ShouldStillRequestJackets()
     {
