@@ -259,6 +259,7 @@ public sealed class LatestSongsLookGraphicsTests
             HorizontalAlignment = DTXMania.Game.Lib.UI.Components.TextAlignment.Left,
             CaptionScale = SongSelectionUILayout.UILabels.PlaybackProfile.TextScale,
         };
+        caption.Activate();
         caption.Draw(batch, 0.0);
     }
 
