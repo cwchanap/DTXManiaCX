@@ -121,6 +121,57 @@ public sealed class SongListDisplayOnlinePictureTests : IDisposable
     }
 
     [Fact]
+    public async Task QueuedOnlinePicture_WhenScrollingStarts_ShouldNotStartDownloadAndAskAgainAtNextRest()
+    {
+        var songJsons = Enumerable.Range(0, 30)
+            .Select(index => OnlinePreviewFixture.SongJson($"song-{index}"))
+            .ToArray();
+        var listJson = OnlinePreviewFixture.ListJson(songJsons);
+        var releaseImages = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var handler = new FakeHttpHandler
+        {
+            Respond = async (request, _, _) =>
+            {
+                if (OnlinePreviewFixture.IsListRequest(request))
+                    return OnlinePreviewFixture.JsonResponse(listJson, etag: "\"v1\"");
+                if (request.RequestUri!.AbsolutePath.EndsWith("/image", StringComparison.Ordinal))
+                {
+                    await releaseImages.Task;
+                    return OnlinePreviewFixture.BytesResponse(OnlinePreviewFixture.PngBytes, "image/png");
+                }
+                return new HttpResponseMessage(System.Net.HttpStatusCode.NotFound);
+            }
+        };
+        var (display, loader, _, _) = await CreateDisplayWithHandlerAsync(handler, listJson);
+        display.Activate();
+        display.Update(0);
+
+        var firstRest = loader.TextureRequests.Take(13).ToArray();
+        Assert.Equal(13, firstRest.Length);
+        var resolutions = firstRest.Take(5)
+            .Select(request => request.ResolvePathAsync(CancellationToken.None))
+            .ToArray();
+        await WaitUntilAsync(
+            () => handler.Requests.Count(request => request.Url.EndsWith("/image", StringComparison.Ordinal)) == 4);
+
+        display.MoveNext();
+        Assert.True(display.IsScrolling);
+        Assert.False(firstRest[4].IsStillWanted());
+
+        releaseImages.SetResult();
+        var paths = await Task.WhenAll(resolutions).WaitAsync(TimeSpan.FromSeconds(2));
+        Assert.All(paths, path => Assert.Null(path));
+        Assert.Equal(
+            4,
+            handler.Requests.Count(request => request.Url.EndsWith("/image", StringComparison.Ordinal)));
+
+        display.Update(1.0);
+        Assert.False(display.IsScrolling);
+        Assert.Equal(26, loader.TextureRequests.Count);
+        Assert.All(loader.TextureRequests.Skip(13), request => Assert.True(request.IsStillWanted()));
+    }
+
+    [Fact]
     public async Task RowWithoutImage_ShouldAskForNothingAndKeepTheDefault()
     {
         var (display, loader, rows, handler) = await CreateDisplayAsync(
@@ -134,11 +185,18 @@ public sealed class SongListDisplayOnlinePictureTests : IDisposable
         Assert.Null(display.GetCachedBar(rows[0])!.PreviewImage);
     }
 
-    private async Task<(SongListDisplay Display, FakeBackgroundAssetLoader Loader, List<Game.Lib.Song.SongListNode> Rows, FakeHttpHandler Handler)> CreateDisplayAsync(
+    private Task<(SongListDisplay Display, FakeBackgroundAssetLoader Loader, List<Game.Lib.Song.SongListNode> Rows, FakeHttpHandler Handler)> CreateDisplayAsync(
         params string[] songJsons)
     {
         var listJson = OnlinePreviewFixture.ListJson(songJsons);
         var handler = new FakeHttpHandler { Respond = OnlinePreviewFixture.RespondWith(listJson, etag: "\"v1\"") };
+        return CreateDisplayWithHandlerAsync(handler, listJson);
+    }
+
+    private async Task<(SongListDisplay Display, FakeBackgroundAssetLoader Loader, List<Game.Lib.Song.SongListNode> Rows, FakeHttpHandler Handler)> CreateDisplayWithHandlerAsync(
+        FakeHttpHandler handler,
+        string listJson)
+    {
         var library = OnlinePreviewFixture.CreateLibrary(handler, Path.Combine(_root, Guid.NewGuid().ToString("N"), "LibraryPreviews"));
         _disposables.Add(library);
         await library.RequestListAsync();
@@ -151,6 +209,17 @@ public sealed class SongListDisplayOnlinePictureTests : IDisposable
             CurrentList = rows
         };
         return (display, loader, rows, handler);
+    }
+
+    private static async Task WaitUntilAsync(Func<bool> condition, int timeoutMs = 3000)
+    {
+        var deadline = DateTime.UtcNow.AddMilliseconds(timeoutMs);
+        while (!condition())
+        {
+            if (DateTime.UtcNow >= deadline)
+                throw new Xunit.Sdk.XunitException("Condition was not met in time.");
+            await Task.Delay(10);
+        }
     }
 
     private static string IdOf(string path)

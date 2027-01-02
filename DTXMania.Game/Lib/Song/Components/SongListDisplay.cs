@@ -116,6 +116,9 @@ namespace DTXMania.Game.Lib.Song.Components
         private int _selectedIndex;
         private int _targetScrollCounter;
         private int _currentScrollCounter;
+        // Online row pictures belong to one rest; moving the list invalidates
+        // requests still waiting for a download or decode slot.
+        private int _onlineRestVersion;
         // The song the list last stopped on: the comment bar shows it, and an
         // in-scroll selection event since then means the stop must report again.
         private SongListNode? _restSong;
@@ -466,6 +469,7 @@ namespace DTXMania.Game.Lib.Song.Components
                 return;
 
             // No wrapping: the display loops the list infinitely.
+            _onlineRestVersion++;
             _targetScrollCounter += SCROLL_UNIT;
         }
 
@@ -477,6 +481,7 @@ namespace DTXMania.Game.Lib.Song.Components
             if (_currentList == null || _currentList.Count == 0)
                 return;
 
+            _onlineRestVersion++;
             _targetScrollCounter -= SCROLL_UNIT;
         }
 
@@ -2227,14 +2232,14 @@ namespace DTXMania.Game.Lib.Song.Components
         }
 
         /// <summary>
-        /// Starts an online row's picture request once, only while its bar is on
-        /// screen at rest (DTXCX-85). Scrolling away releases the bar and makes the
-        /// loader drop the queued work; a failed row tries again when its bar leaves
-        /// the cache window and returns.
+        /// Starts an online row's picture request once per rest, only while its bar
+        /// is on screen (DTXCX-85). Scrolling invalidates work still queued behind a
+        /// download or decode slot even when the bar is still in the cache; the next
+        /// rest may ask again.
         /// </summary>
         private void RequestOnlinePreviewImage(SongBarInfo barInfo, bool atRest)
         {
-            if (!atRest || barInfo.PreviewImageRequested)
+            if (!atRest)
                 return;
             if (AssetLoader == null || OnlineLibrary is not { } library)
                 return;
@@ -2243,15 +2248,22 @@ namespace DTXMania.Game.Lib.Song.Components
             if (onlineSong == null || barInfo.PreviewImage != null)
                 return;
 
+            int restVersion = Volatile.Read(ref _onlineRestVersion);
+            if (barInfo.PreviewImageRequested && barInfo.OnlinePreviewRestVersion == restVersion)
+                return;
+
             barInfo.PreviewImageRequested = true;
+            barInfo.OnlinePreviewRestVersion = restVersion;
             if (!onlineSong.HasImage)
                 return;
 
+            Func<bool> isStillWanted = () =>
+                !barInfo.Released && restVersion == Volatile.Read(ref _onlineRestVersion);
             AssetLoader.LoadTexture(
                 async token => await library
-                    .FetchFileAsync(onlineSong, OnlineFileKind.Image, () => !barInfo.Released, token)
+                    .FetchFileAsync(onlineSong, OnlineFileKind.Image, isStillWanted, token)
                     .ConfigureAwait(false),
-                () => !barInfo.Released,
+                isStillWanted,
                 result =>
                 {
                     if (barInfo.PreviewImage != null)
