@@ -98,11 +98,6 @@ namespace DTXMania.Game.Lib.Song.Components
         /// <summary>Fetches the big picture of a not-downloaded Latest songs row (DTXCX-85).</summary>
         internal OnlineLibrary? OnlineLibrary { get; set; }
 
-        /// <summary>Test seams for chart-picture lookups; null uses the file system.</summary>
-        internal Func<string, bool>? PreviewImageFileExists { get; set; }
-        internal Func<string, IEnumerable<string>>? PreviewImageDirectoryEntries { get; set; }
-        internal Func<string, bool>? PreviewImageDirectoryExists { get; set; }
-
         /// <summary>
         /// Set by the stage each frame: while the song list is moving the rest
         /// wait does not count, so no image is loaded mid-scroll.
@@ -426,10 +421,6 @@ namespace DTXMania.Game.Lib.Song.Components
             var chart = song.DatabaseChart;
             var hasChartPicture = SongBarRenderer.GetPreviewImageReference(song) != null;
             var activeRoots = _activeSongRootPaths;
-            var fileExists = PreviewImageFileExists;
-            var listEntries = PreviewImageDirectoryEntries;
-            var directoryExists = PreviewImageDirectoryExists;
-
             if (AssetLoader == null || (string.IsNullOrEmpty(songDirectory) && !hasChartPicture))
             {
                 CompletePreviewImageLoad(null);
@@ -440,8 +431,7 @@ namespace DTXMania.Game.Lib.Song.Components
             // image never puts its full-size pixels on the managed heap.
             _loadInFlight = true;
             AssetLoader.LoadTexture(
-                () => ResolveLocalPreviewImage(
-                    chart, songDirectory, activeRoots, fileExists, listEntries, directoryExists),
+                () => ResolveLocalPreviewImage(chart, songDirectory, activeRoots),
                 () => request == Volatile.Read(ref _requestVersion),
                 result => CompletePreviewImageLoad(result.Texture),
                 GetPanelMetrics().ContentSize);
@@ -455,10 +445,7 @@ namespace DTXMania.Game.Lib.Song.Components
         internal static string? ResolveLocalPreviewImage(
             SongChart? chart,
             string? songDirectory,
-            IReadOnlyList<string> activeRoots,
-            Func<string, bool>? fileExists = null,
-            Func<string, IEnumerable<string>>? listEntries = null,
-            Func<string, bool>? directoryExists = null)
+            IReadOnlyList<string> activeRoots)
         {
             if (chart != null
                 && !string.IsNullOrEmpty(chart.FilePath)
@@ -478,18 +465,14 @@ namespace DTXMania.Game.Lib.Song.Components
                 {
                     var resolvedChartDirectory = ResolveSongDirectoryPath(chartDirectory, activeRoots);
                     if (SongBarRenderer.ResolvePreviewImagePath(
-                            resolvedChartDirectory,
-                            chart.PreviewImage,
-                            fileExists,
-                            listEntries,
-                            directoryExists) is { } chartPicture)
+                            resolvedChartDirectory, chart.PreviewImage) is { } chartPicture)
                     {
                         return chartPicture;
                     }
                 }
             }
 
-            return FindPreviewImagePath(songDirectory, activeRoots, fileExists, listEntries);
+            return FindPreviewImagePath(songDirectory, activeRoots);
         }
 
         private void BeginOnlinePreviewImageLoad(SongListNode song, int request)
@@ -531,16 +514,14 @@ namespace DTXMania.Game.Lib.Song.Components
         /// </summary>
         internal static string? FindPreviewImagePath(
             string? songDirectory,
-            IReadOnlyList<string> activeSongRootPaths,
-            Func<string, bool>? fileExists = null,
-            Func<string, IEnumerable<string>>? listEntries = null)
+            IReadOnlyList<string> activeSongRootPaths)
         {
             if (string.IsNullOrEmpty(songDirectory))
                 return null;
 
             var resolvedDirectory = ResolveSongDirectoryPath(songDirectory, activeSongRootPaths);
             return System.IO.Directory.Exists(resolvedDirectory)
-                ? FindPreviewImageFile(resolvedDirectory, fileExists, listEntries)
+                ? FindPreviewImageFile(resolvedDirectory)
                 : null;
         }
 
@@ -650,15 +631,10 @@ namespace DTXMania.Game.Lib.Song.Components
         /// fallback (e.g. JACKET.PNG) wins over the next candidate, exactly as
         /// an exact hit would. Resource-load retry/failure behavior above is unchanged.
         /// </summary>
-        private static string? FindPreviewImageFile(
-            string songDirectory,
-            Func<string, bool>? fileExists,
-            Func<string, IEnumerable<string>>? listEntries)
+        private static string? FindPreviewImageFile(string songDirectory)
         {
             string[] previewExtensions = { ".jpg", ".jpeg", ".png", ".bmp" };
             string[] previewNames = { "preview", "jacket", "banner" };
-            var exists = fileExists ?? System.IO.File.Exists;
-            var list = listEntries ?? System.IO.Directory.EnumerateFileSystemEntries;
 
             // Try to find preview image
             foreach (var name in previewNames)
@@ -668,8 +644,8 @@ namespace DTXMania.Game.Lib.Song.Components
                     var resolved = SongFileLookup.Resolve(
                         songDirectory,
                         name + ext,
-                        exists,
-                        list);
+                        System.IO.File.Exists,
+                        System.IO.Directory.EnumerateFileSystemEntries);
                     if (resolved != null)
                     {
                         return resolved;

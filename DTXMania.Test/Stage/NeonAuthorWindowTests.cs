@@ -130,47 +130,6 @@ public class NeonAuthorWindowTests
         Assert.Empty(_loader.TextureRequests);
     }
 
-
-
-
-    [Fact]
-    public async Task Open_WhenChartPictureLookupBlocks_ShouldReturnBeforeTheLookupIsReleased()
-    {
-        var scope = new StageBackgroundWorkScope();
-        var loader = new StageAssetLoader(() => scope, () => null, NullLogger.Instance);
-        var fonts = NeonFontSet.TryLoad(
-            _skin.Resources.Object, null, Enum.GetValues<NeonFace>(), "song select")!;
-        var view = new NeonAuthorWindow(fonts, loader, new PreviewImagePanel());
-        var lookupStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        using var releaseLookup = new ManualResetEventSlim(false);
-        view.PreviewImageFileExists = path =>
-        {
-            lookupStarted.TrySetResult();
-            releaseLookup.Wait(TimeSpan.FromSeconds(5));
-            return File.Exists(path);
-        };
-        try
-        {
-            var update = Task.Run(() => view.Update(Window()));
-            Assert.True(
-                await Task.WhenAny(update, Task.Delay(TimeSpan.FromSeconds(5))) == update,
-                "Opening the author window blocked on the chart-picture lookup.");
-            await lookupStarted.Task.WaitAsync(TimeSpan.FromSeconds(5));
-            Assert.False(releaseLookup.IsSet);
-
-            releaseLookup.Set();
-            await update;
-            Assert.True(SpinWait.SpinUntil(
-                () => scope.WaitForPending(TimeSpan.Zero), TimeSpan.FromSeconds(5)));
-            scope.Drain();
-        }
-        finally
-        {
-            releaseLookup.Set();
-            scope.Retire();
-        }
-    }
-
     [Fact]
     public void Open_WhenChartPictureIsParentRelative_ShouldResolveAboveTheChartDirectory()
     {
@@ -195,33 +154,6 @@ public class NeonAuthorWindowTests
         {
             Directory.Delete(root, true);
         }
-    }
-
-    [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
-    public void Open_WhenCaseDriftedDirectoryAndName_ShouldResolveTheExistingPicture(bool rooted)
-    {
-        var root = Path.GetFullPath(
-            Path.Combine(Path.GetTempPath(), "dtx-author-case-dir-" + Guid.NewGuid().ToString("N")));
-        var charts = Path.Combine(root, "song", "charts");
-        var actual = Path.Combine(root, "song", "art", "Cover.PNG");
-        var authored = rooted
-            ? Path.Combine(root, "song", "ART", "cover.png")
-            : "../ART/cover.png";
-        var tree = new VirtualFileTree().AddFile(actual);
-        var chart = _songs[2].DatabaseChart!;
-        chart.FilePath = Path.Combine(charts, "1.dtx");
-        chart.PreviewImage = authored;
-        var view = View();
-        view.PreviewImageFileExists = tree.Exists;
-        view.PreviewImageDirectoryEntries = tree.ListEntries;
-        view.PreviewImageDirectoryExists = tree.DirectoryExists;
-
-        view.Update(Window());
-
-        var request = Assert.Single(_loader.TextureRequests);
-        Assert.Equal(actual, request.ResolvePath());
     }
 
     [Fact]

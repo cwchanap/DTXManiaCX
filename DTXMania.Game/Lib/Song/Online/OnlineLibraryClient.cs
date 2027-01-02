@@ -145,7 +145,7 @@ public sealed class OnlineLibraryClient : IDisposable
         string address,
         OnlineFileKind kind,
         string songId,
-        Func<Stream> openDestination,
+        Func<string, Stream> openDestination,
         CancellationToken cancellationToken)
     {
         using var timeout = CreateTimeoutSource(cancellationToken);
@@ -163,7 +163,7 @@ public sealed class OnlineLibraryClient : IDisposable
                 return null;
 
             await using var source = await response.Content.ReadAsStreamAsync(timeout.Token).ConfigureAwait(false);
-            await using var destination = openDestination();
+            await using var destination = openDestination(extension);
             await source.CopyToAsync(destination, timeout.Token).ConfigureAwait(false);
             await destination.FlushAsync(timeout.Token).ConfigureAwait(false);
             return extension;

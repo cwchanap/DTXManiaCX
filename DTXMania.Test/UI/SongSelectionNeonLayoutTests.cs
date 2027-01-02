@@ -433,7 +433,7 @@ namespace DTXMania.Test.UI
                 Enumerable.Range(0, tabTargets.Count).Select(index => Layout.Tabs.Slot(index, tabs.Length)),
                 tabTargets.Select(target => target.Bounds));
             Assert.Equal(
-                new[] { NeonTargetKind.DrumHints, NeonTargetKind.KeyboardHints, NeonTargetKind.Search, NeonTargetKind.Confirm, NeonTargetKind.Help },
+                new[] { NeonTargetKind.DrumHints, NeonTargetKind.KeyboardHints, NeonTargetKind.Search, NeonTargetKind.Help },
                 targets.Where(target => target.Kind != NeonTargetKind.Tab).Select(target => target.Kind));
             Assert.Null(Layout.HitTest(tabs, new Point(5, 300), keyboardHints, captions, allSongs: true, overlayOpen: false));
         }

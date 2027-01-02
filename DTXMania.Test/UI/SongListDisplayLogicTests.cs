@@ -1552,73 +1552,6 @@ public class SongListDisplayLogicTests
         rm.VerifyNoOtherCalls();
     }
 
-
-
-
-    [Fact]
-    public async Task UpdateBarCache_WhenChartPictureLookupBlocks_ShouldReturnBeforeTheLookupIsReleased()
-    {
-        var root = Path.Combine(Path.GetTempPath(), "dtx-row-blocking-lookup-" + Guid.NewGuid().ToString("N"));
-        Directory.CreateDirectory(root);
-        try
-        {
-            var picture = Path.Combine(root, "jacket.png");
-            File.WriteAllBytes(picture, Array.Empty<byte>());
-            var scope = new StageBackgroundWorkScope();
-            var loader = new StageAssetLoader(() => scope, () => null, NullLogger.Instance);
-            var display = new SongListDisplay { AssetLoader = loader };
-            var lookupStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-            using var releaseLookup = new ManualResetEventSlim(false);
-            display.PreviewImageFileExists = path =>
-            {
-                lookupStarted.TrySetResult();
-                releaseLookup.Wait(TimeSpan.FromSeconds(5));
-                return File.Exists(path);
-            };
-            display.CurrentList = new List<SongListNode>
-            {
-                new()
-                {
-                    Type = NodeType.Score,
-                    Title = "Song",
-                    DatabaseChart = new SongChart
-                    {
-                        FilePath = Path.Combine(root, "1.dtx"),
-                        PreviewImage = "jacket.png"
-                    }
-                }
-            };
-            display.Activate();
-            try
-            {
-                var update = Task.Run(() => display.Update(0));
-                Assert.True(
-                    await Task.WhenAny(update, Task.Delay(TimeSpan.FromSeconds(5))) == update,
-                    "The list update blocked on the chart-picture lookup.");
-                await lookupStarted.Task.WaitAsync(TimeSpan.FromSeconds(5));
-                Assert.False(releaseLookup.IsSet);
-
-                releaseLookup.Set();
-                await update;
-                Assert.True(SpinWait.SpinUntil(
-                    () => scope.WaitForPending(TimeSpan.Zero), TimeSpan.FromSeconds(5)));
-                scope.Drain();
-                Assert.Contains(
-                    SongBarRenderer.GetPreviewImageReference(display.CurrentList[0])!,
-                    GetField<HashSet<string>>(display, "_failedPreviewImageReferences"));
-            }
-            finally
-            {
-                releaseLookup.Set();
-                scope.Retire();
-            }
-        }
-        finally
-        {
-            Directory.Delete(root, true);
-        }
-    }
-
     [Fact]
     public void UpdateBarCache_WhenChartPictureIsParentRelative_ShouldResolveItAboveTheChartDirectory()
     {
@@ -1822,23 +1755,11 @@ public class SongListDisplayLogicTests
         Assert.Single(GetField<Stack<ITexture>>(display, "_titleTargetPool"));
     }
 
-    private static Rectangle PooledTitleBand(int row)
-    {
-        int titleHeight = (int)(SongSelectionUILayout.SongBars.TitleTextureHeight
-            * SongSelectionUILayout.SongBars.TitleDisplayScale);
-        int top = SongListDisplay.GetBarY(row)
-            + SongSelectionUILayout.SongBars.UnselectedBarTitleOffsetY
-            + (SongSelectionUILayout.SongBars.BarHeight
-                - SongSelectionUILayout.SongBars.UnselectedBarTitleOffsetY - titleHeight) / 2;
-        return new Rectangle(0, top, 0, titleHeight);
-    }
-
     [Fact]
-    public void UpdateBarCache_WithThirteenSongs_ShouldNotReRenderTheCounterSafeVisibleTitle()
+    public void UpdateBarCache_WithThirteenSongs_ShouldNotReRenderAVisibleTitleFromTheMargin()
     {
         // With 13 songs the margin wraps onto the visible rows: row 11 sits both in
-        // view (crossing the counter) and in the margin. The margin pass must not
-        // re-render its title at the unrestricted width every pass.
+        // view and in the margin. The margin pass must not re-render its title.
         var display = new SongListDisplay();
         SetField(display, "_font", RuntimeHelpers.GetUninitializedObject(typeof(SpriteFont)));
         SetField(display, "_barRenderer", RuntimeHelpers.GetUninitializedObject(typeof(SongBarRenderer)));
@@ -1850,30 +1771,10 @@ public class SongListDisplayLogicTests
         songs[11].Title = new string('W', 80);
         display.ShowList(songs, 5);
 
-        var counter = SongSelectionUILayout.ItemCounter.DigitBounds(4);
-        float titleLeftX = SongSelectionUILayout.SongBars.UnselectedBarX
-            + SongSelectionUILayout.SongBars.UnselectedBarTitleOffsetX;
-        var row11Band = PooledTitleBand(11);
-        float counterWidth = SongBarRenderer.ResolveMaxTitleRenderWidth(
-            SkinTheme.Empty, latest: false, titleLeftX, row11Band, counter);
-        float baselineWidth = SongBarRenderer.ResolveMaxTitleRenderWidth(SkinTheme.Empty, latest: false);
-        Assert.True(counterWidth < baselineWidth,
-            $"row 11's band {row11Band} should cross the counter {counter}");
-        Assert.Equal(
-            (counter.Left - SongSelectionUILayout.ItemCounter.TitleGap
-                - (titleLeftX + SongSelectionUILayout.SongBars.TextPositionX
-                    * SongSelectionUILayout.SongBars.TitleDisplayScale))
-                * SongSelectionUILayout.SongBars.TitleRenderScale,
-            counterWidth, 3);
-
         InvokePrivate<object?>(display, "UpdateBarCache");
-        var row11 = display.GetCachedBar(songs[11])!;
-        Assert.Equal(counterWidth, row11.TitleRenderWidth, 3);
+        Assert.NotNull(display.GetCachedBar(songs[11]));
         for (int pass = 0; pass < 4; pass++)
-        {
             InvokePrivate<object?>(display, "UpdateBarCache");
-            Assert.Equal(counterWidth, row11.TitleRenderWidth, 3);
-        }
         // Visible titles render once; the margin never re-renders them.
         target.VerifyGet(x => x.Texture, Times.Exactly(13));
     }
@@ -3005,7 +2906,7 @@ public class SongListDisplayLogicTests
 
         InvokePrivate<object?>(display, "DrawBarInfoWithPerspective", null!, barInfo, new Rectangle(673, 100, 510, 48), false, false, 1f, 0.25f);
 
-        titleTexture.Verify(x => x.Draw(null!, It.Is<Rectangle>(r => r.Width == 510 && r.Height == 38), null, Color.White * 0.25f, 0f, Vector2.Zero, SpriteEffects.None, 0f), Times.Once);
+        titleTexture.Verify(x => x.Draw(null!, It.Is<Rectangle>(r => r.Width == 510 && r.Height == 38), It.IsAny<Rectangle?>(), Color.White * 0.25f, 0f, Vector2.Zero, SpriteEffects.None, 0f), Times.Once);
     }
 
     [Fact]

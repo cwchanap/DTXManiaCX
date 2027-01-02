@@ -177,11 +177,6 @@ namespace DTXMania.Game.Lib.Song.Components
         private readonly Dictionary<SongListNode, SongBarInfo> _barCache =
             new(ReferenceEqualityComparer.Instance);
         private readonly Stack<ITexture> _titleTargetPool = new();
-        // DTXCX-85: online row pictures belong to one rest of the list and are
-        // asked only for rows on screen. The version is read from worker threads.
-        private int _onlineRestVersion;
-        private int _visibleRows = SongSelectionUILayout.SongBars.VisibleItems;
-        private readonly HashSet<SongListNode> _onScreenNodes = new(ReferenceEqualityComparer.Instance);
         // Jackets whose decode failed stay on the default preview until RefreshDisplay;
         // a missing or guard-rejected file is not listed, so it is tried again once
         // its bar leaves the cache window and comes back.
@@ -424,30 +419,8 @@ namespace DTXMania.Game.Lib.Song.Components
         /// <summary>The skin's ui_icons.png, shared with the stage (borrowed); Latest rows draw its check and cloud.</summary>
         internal ITexture? Icons { get; set; }
 
-        /// <summary>
-        /// How many rows the active skin draws on screen (DTXCX-85): 7 on CX Neon,
-        /// 13 on NX. Online row pictures are asked only for these rows.
-        /// </summary>
-        internal int VisibleRows
-        {
-            get => _visibleRows;
-            set
-            {
-                value = Math.Max(1, value);
-                if (_visibleRows == value)
-                    return;
-                _visibleRows = value;
-                InvalidateOnlineRequests();
-            }
-        }
-
         /// <summary>Fetches pictures of not-downloaded Latest songs rows (DTXCX-85).</summary>
         internal OnlineLibrary? OnlineLibrary { get; set; }
-
-        /// <summary>Test seams for chart-picture lookups; null uses the file system.</summary>
-        internal Func<string, bool>? PreviewImageFileExists { get; set; }
-        internal Func<string, IEnumerable<string>>? PreviewImageDirectoryEntries { get; set; }
-        internal Func<string, bool>? PreviewImageDirectoryExists { get; set; }
 
         #endregion
 
@@ -494,7 +467,6 @@ namespace DTXMania.Game.Lib.Song.Components
 
             // No wrapping: the display loops the list infinitely.
             _targetScrollCounter += SCROLL_UNIT;
-            InvalidateOnlineRequests();
         }
 
         /// <summary>
@@ -506,7 +478,6 @@ namespace DTXMania.Game.Lib.Song.Components
                 return;
 
             _targetScrollCounter -= SCROLL_UNIT;
-            InvalidateOnlineRequests();
         }
 
         /// <summary>
@@ -541,12 +512,9 @@ namespace DTXMania.Game.Lib.Song.Components
             _targetScrollCounter = index * SCROLL_UNIT;
             _currentScrollCounter = _targetScrollCounter;
             _scrollStepElapsedMs = 0.0;
-            InvalidateOnlineRequests();
 
             UpdateSelectionCore(forceSelectionEvent);
         }
-
-        private void InvalidateOnlineRequests() => Interlocked.Increment(ref _onlineRestVersion);
 
         /// <summary>
         /// Moves to the selected song's next difficulty in the given direction (1 or -1).
@@ -580,7 +548,6 @@ namespace DTXMania.Game.Lib.Song.Components
         {
             ReleaseBarCache();
             _failedPreviewImageReferences.Clear();
-            InvalidateOnlineRequests();
         }
 
         /// <summary>
@@ -1273,9 +1240,26 @@ namespace DTXMania.Game.Lib.Song.Components
                 var displayScale = SongSelectionUILayout.SongBars.TitleDisplayScale;
                 var displayHeight = barInfo.TitleTexture.Height * displayScale;
                 var textY = itemBounds.Y + titleBaseY + (itemBounds.Height - titleBaseY - (int)displayHeight) / 2;
-                // Rectangle overload so the title fades with the rest of a sliding bar.
-                var titleRect = new Rectangle(textX, textY, (int)(barInfo.TitleTexture.Width * displayScale), (int)displayHeight);
-                barInfo.TitleTexture.Draw(spriteBatch, titleRect, null, titleTint, 0f, Vector2.Zero, SpriteEffects.None, 0f);
+                // The texture is rendered once for the screen-edge budget. When this
+                // row crosses the item counter, squeeze its ink at draw time instead of
+                // rendering the same title again for the narrower row (HPA-1224).
+                var titleBand = new Rectangle(textX, textY, 0, (int)displayHeight);
+                float squeezeX = ResolvePooledTitleSqueezeX(
+                    barInfo.TitleInkWidth, textX, titleBand, ResolveItemCounterBounds());
+                int sourceWidth = barInfo.TitleInkWidth > 0f
+                    ? Math.Min(
+                        barInfo.TitleTexture.Width,
+                        SongSelectionUILayout.SongBars.TextPositionX
+                        + (int)MathF.Ceiling(barInfo.TitleInkWidth)
+                        + 2)
+                    : barInfo.TitleTexture.Width;
+                var titleRect = new Rectangle(
+                    textX,
+                    textY,
+                    Math.Max(1, (int)(sourceWidth * displayScale * squeezeX)),
+                    (int)displayHeight);
+                var sourceRect = new Rectangle(0, 0, sourceWidth, barInfo.TitleTexture.Height);
+                barInfo.TitleTexture.Draw(spriteBatch, titleRect, sourceRect, titleTint, 0f, Vector2.Zero, SpriteEffects.None, 0f);
             }
             else
             {
@@ -1657,6 +1641,20 @@ namespace DTXMania.Game.Lib.Song.Components
             return budget > 0f && drawnWidth > budget ? budget / drawnWidth : 1f;
         }
 
+        /// <summary>
+        /// Draw-time horizontal squeeze for one already rendered pooled title: 1 while
+        /// its display-width ink fits, else the factor that keeps it clear of the item
+        /// counter without rendering the title again.
+        /// </summary>
+        internal static float ResolvePooledTitleSqueezeX(
+            float inkRenderWidth, float titleLeftX,
+            Rectangle? titleBand = null, Rectangle? counterBounds = null)
+        {
+            float inkWidth = inkRenderWidth * SongSelectionUILayout.SongBars.TitleDisplayScale;
+            float budget = ResolveTitleBudget(titleLeftX, titleBand, counterBounds);
+            return budget > 0f && inkWidth > budget ? budget / inkWidth : 1f;
+        }
+
         private static float ResolveTitleBudget(
             float titleLeftX, Rectangle? titleBand, Rectangle? counterBounds) =>
             titleBand is { } band && counterBounds is { } counter
@@ -2036,34 +2034,7 @@ namespace DTXMania.Game.Lib.Song.Components
                     ReleaseBarInfo(evicted);
             }
 
-            // Online rows ask only for rows on screen at rest; local rows keep asking
-            // for every cached bar, also while the list moves (DTXCX-85, spec §6).
-            // Only the Latest list has such rows, and it has no others.
-            _onScreenNodes.Clear();
-            if (_currentList[0].OnlineSong != null)
-            {
-                AddOnScreenNodes(count);
-                foreach (var cached in _barCache.Values)
-                {
-                    if (!SongGroupBuilder.IsOnlineListRow(cached.SongNode)
-                        || _onScreenNodes.Contains(cached.SongNode))
-                        continue;
-
-                    // A failed row asks again only after it left the screen and came back.
-                    cached.OnlinePreviewFailed = false;
-                    cached.OnlinePreviewRest = -1;
-                }
-            }
-
             bool atRest = IsScrollComplete;
-            var barTheme = CurrentTheme;
-            int barSelectedX = ResolveSelectedBarX(barTheme);
-            int barUnselectedX = ResolveUnselectedBarX(barTheme);
-            int barHeight = (int)_itemHeight;
-            int baseRow = centerSongIndex;
-            float scrollFraction = (_currentScrollCounter - baseRow * SCROLL_UNIT) / (float)SCROLL_UNIT;
-            // Only pooled titles need it: it formats and measures the counter's text.
-            Rectangle? counterBounds = CanRenderTitles ? ResolveItemCounterBounds() : null;
 
             // 3. Fill: visible bars first, then the margin under a small budget.
             for (int barIndex = 0; barIndex < VISIBLE_ITEMS; barIndex++)
@@ -2071,14 +2042,7 @@ namespace DTXMania.Game.Lib.Song.Components
                 if (!TryResolveVisibleSongIndex(centerSongIndex, barIndex, count, out int songIndex))
                     continue;
 
-                bool isCenter = atRest && barIndex == CENTER_INDEX;
-                float row = barIndex - scrollFraction;
-                var itemBounds = new Rectangle(
-                    isCenter ? barSelectedX : barUnselectedX,
-                    isCenter ? SELECTED_BAR_Y : GetBarY(row),
-                    BAR_WIDTH, barHeight);
-                var barInfo = GetOrCreateBarInfoAtRow(
-                    _currentList[songIndex], renderTitle: true, itemBounds, isCenter, counterBounds);
+                var barInfo = GetOrCreateBarInfo(_currentList[songIndex], renderTitle: true);
                 if (barInfo != null)
                     RequestPreviewImage(barInfo, atRest);
             }
@@ -2095,8 +2059,7 @@ namespace DTXMania.Game.Lib.Song.Components
                 {
                     var node = _currentList[GetMarginSongIndex(centerSongIndex, row, above: side == 0, count)];
                     bool attemptedBefore = _barCache.TryGetValue(node, out var existing) && existing.TitleRenderAttempted;
-                    // Visible rows own row-aware titles (the item counter reserves width);
-                    // the margin only arms titles for nodes that have never been attempted.
+                    // The margin only arms titles for nodes that have never been attempted.
                     bool canRender = !attemptedBefore && marginRenders < MaxMarginTitleRendersPerFrame;
                     var barInfo = GetOrCreateBarInfo(node, renderTitle: canRender);
                     if (barInfo == null)
@@ -2105,27 +2068,8 @@ namespace DTXMania.Game.Lib.Song.Components
                     // Failed renders count too, so the budget bounds the work.
                     if (canRender && barInfo.TitleRenderAttempted)
                         marginRenders++;
-                    RequestPreviewImage(barInfo, atRest);
-                }
-            }
-        }
-
-        /// <summary>
-        /// Collects the rows the active skin draws at the current scroll position (DTXCX-85):
-        /// <see cref="VisibleRows"/> rows centred on the selected row. A small list shows
-        /// only its own rows, matching <see cref="TryResolveSlidingBar"/>.
-        /// </summary>
-        private void AddOnScreenNodes(int count)
-        {
-            int visibleRows = Math.Max(1, _visibleRows);
-            int centerRow = visibleRows / 2;
-            for (int slot = -centerRow; slot < visibleRows - centerRow; slot++)
-            {
-                if (TryResolveSlidingBar(
-                        _currentScrollCounter, slot, count, out int songIndex, out _, out float alpha,
-                        visibleRows, centerRow))
-                {
-                    _onScreenNodes.Add(_currentList[songIndex]);
+                    if (!SongGroupBuilder.IsOnlineListRow(barInfo.SongNode))
+                        RequestPreviewImage(barInfo, atRest);
                 }
             }
         }
@@ -2145,33 +2089,16 @@ namespace DTXMania.Game.Lib.Song.Components
 
         private static int WrapIndex(int index, int count) => ((index % count) + count) % count;
 
-        /// <summary>The vertical band a pooled title texture occupies for a row.</summary>
-        private static Rectangle PooledTitleBand(Rectangle itemBounds, bool isCenter)
-        {
-            int titleBaseY = isCenter ? 0 : SongSelectionUILayout.SongBars.UnselectedBarTitleOffsetY;
-            int displayHeight = (int)(SongSelectionUILayout.SongBars.TitleTextureHeight
-                * SongSelectionUILayout.SongBars.TitleDisplayScale);
-            int textY = itemBounds.Y + titleBaseY
-                + (itemBounds.Height - titleBaseY - displayHeight) / 2;
-            return new Rectangle(itemBounds.X, textY, 0, displayHeight);
-        }
-
         [MemberNotNullWhen(true, nameof(_barRenderer), nameof(_font))]
         private bool CanRenderTitles => RenderTitleTextures && _barRenderer != null && _font != null;
 
-        private SongBarInfo? GetOrCreateBarInfo(SongListNode node, bool renderTitle) =>
-            GetOrCreateBarInfoAtRow(node, renderTitle, itemBounds: null, isCenter: false, counterBounds: null);
-
         /// <summary>
         /// Returns the node's cache entry, creating it when missing. With
-        /// <paramref name="renderTitle"/> the title is drawn into a pooled render
-        /// target (Update phase only) using the row placement when <paramref name="itemBounds"/>
-        /// is given, so a title band crossing the item counter reserves its width and is
-        /// re-rendered when its placement or budget changes. The clear lamp follows the
-        /// current difficulty and speed profile.
+        /// <paramref name="renderTitle"/> the title is drawn once into a pooled render
+        /// target (Update phase only) at the renderer's shared screen-edge budget.
+        /// The clear lamp follows the current difficulty and speed profile.
         /// </summary>
-        private SongBarInfo? GetOrCreateBarInfoAtRow(
-            SongListNode node, bool renderTitle, Rectangle? itemBounds, bool isCenter, Rectangle? counterBounds)
+        private SongBarInfo? GetOrCreateBarInfo(SongListNode node, bool renderTitle)
         {
             if (node == null)
                 return null;
@@ -2193,48 +2120,27 @@ namespace DTXMania.Game.Lib.Song.Components
                 _barCache[node] = barInfo;
             }
 
-            if (renderTitle && CanRenderTitles)
+            if (renderTitle && CanRenderTitles && !barInfo.TitleRenderAttempted)
             {
-                bool latest = node.OnlineSong != null;
-                float requiredRenderWidth;
-                if (itemBounds is { } bounds)
+                barInfo.TitleRenderAttempted = true;
+                var renderTarget = barInfo.TitleTexture?.Texture as RenderTarget2D;
+                ITexture? rented = null;
+                if (renderTarget == null)
                 {
-                    requiredRenderWidth = SongBarRenderer.ResolveMaxTitleRenderWidth(
-                        CurrentTheme, latest,
-                        bounds.X + SongSelectionUILayout.SongBars.TitleOffsetX(isCenter, latest),
-                        PooledTitleBand(bounds, isCenter), counterBounds);
-                }
-                else
-                {
-                    requiredRenderWidth = SongBarRenderer.ResolveMaxTitleRenderWidth(CurrentTheme, latest);
+                    rented = RentTitleTarget();
+                    renderTarget = rented?.Texture as RenderTarget2D;
                 }
 
-                bool needsRender = !barInfo.TitleRenderAttempted
-                    || MathF.Abs(barInfo.TitleRenderWidth - requiredRenderWidth) > 0.01f;
-                if (needsRender)
+                if (renderTarget != null && _barRenderer.RenderTitleAndMeasure(
+                        node, renderTarget, out float inkRenderWidth, barInfo.TitleFace?.SpriteFont))
                 {
-                    barInfo.TitleRenderAttempted = true;
-                    var renderTarget = barInfo.TitleTexture?.Texture as RenderTarget2D;
-                    ITexture? rented = null;
-                    if (renderTarget == null)
-                    {
-                        rented = RentTitleTarget();
-                        renderTarget = rented?.Texture as RenderTarget2D;
-                    }
-
-                    if (renderTarget != null && _barRenderer.RenderTitle(
-                            node, renderTarget, barInfo.TitleFace?.SpriteFont, requiredRenderWidth))
-                    {
-                        if (rented != null)
-                            barInfo.TitleTexture = rented;
-                    }
-                    else if (rented != null)
-                    {
-                        _titleTargetPool.Push(rented);
-                    }
-                    // Remember the budget even after a failed render so it is not
-                    // retried every frame until the row or its budget changes.
-                    barInfo.TitleRenderWidth = requiredRenderWidth;
+                    barInfo.TitleInkWidth = inkRenderWidth;
+                    if (rented != null)
+                        barInfo.TitleTexture = rented;
+                }
+                else if (rented != null)
+                {
+                    _titleTargetPool.Push(rented);
                 }
             }
 
@@ -2321,43 +2227,31 @@ namespace DTXMania.Game.Lib.Song.Components
         }
 
         /// <summary>
-        /// Starts an online row's picture request when the list rests with the row on
-        /// screen (DTXCX-85). A request belongs to one rest: a move invalidates it, the
-        /// loader drops it without an answer, and the row asks anew at the next rest.
+        /// Starts an online row's picture request once, only while its bar is on
+        /// screen at rest (DTXCX-85). Scrolling away releases the bar and makes the
+        /// loader drop the queued work; a failed row tries again when its bar leaves
+        /// the cache window and returns.
         /// </summary>
         private void RequestOnlinePreviewImage(SongBarInfo barInfo, bool atRest)
         {
+            if (!atRest || barInfo.PreviewImageRequested)
+                return;
             if (AssetLoader == null || OnlineLibrary is not { } library)
                 return;
 
             var onlineSong = barInfo.SongNode.OnlineSong;
             if (onlineSong == null || barInfo.PreviewImage != null)
                 return;
-            if (!atRest || !_onScreenNodes.Contains(barInfo.SongNode))
-                return;
 
-            int rest = Volatile.Read(ref _onlineRestVersion);
-            if (barInfo.OnlinePreviewRest == rest)
-                return;
-
-            // The list says whether a picture exists; without one nothing is asked.
+            barInfo.PreviewImageRequested = true;
             if (!onlineSong.HasImage)
-            {
-                barInfo.OnlinePreviewRest = rest;
-                return;
-            }
-
-            if (barInfo.OnlinePreviewFailed)
                 return;
 
-            barInfo.OnlinePreviewRest = rest;
-            var wanted = new Func<bool>(() =>
-                !barInfo.Released && Volatile.Read(ref _onlineRestVersion) == rest);
             AssetLoader.LoadTexture(
                 async token => await library
-                    .FetchFileAsync(onlineSong, OnlineFileKind.Image, wanted, token)
+                    .FetchFileAsync(onlineSong, OnlineFileKind.Image, () => !barInfo.Released, token)
                     .ConfigureAwait(false),
-                wanted,
+                () => !barInfo.Released,
                 result =>
                 {
                     if (barInfo.PreviewImage != null)
@@ -2367,13 +2261,7 @@ namespace DTXMania.Game.Lib.Song.Components
                         return;
                     }
 
-                    if (result.Texture != null)
-                    {
-                        barInfo.PreviewImage = result.Texture;
-                        return;
-                    }
-
-                    barInfo.OnlinePreviewFailed = true;
+                    barInfo.PreviewImage = result.Texture;
                 },
                 ThumbnailSize,
                 mipmaps: false);
@@ -2387,12 +2275,8 @@ namespace DTXMania.Game.Lib.Song.Components
 
             // Resolving #PREIMAGE touches the disk (File.Exists / directory listing),
             // so it runs in the loader's async path step, never on the update thread.
-            var fileExists = PreviewImageFileExists;
-            var listEntries = PreviewImageDirectoryEntries;
-            var directoryExists = PreviewImageDirectoryExists;
             AssetLoader!.LoadTexture(
-                () => SongBarRenderer.GetResolvedPreviewImagePath(
-                    song, fileExists, listEntries, directoryExists),
+                () => SongBarRenderer.GetResolvedPreviewImagePath(song),
                 () => !barInfo.Released,
                 result =>
                 {

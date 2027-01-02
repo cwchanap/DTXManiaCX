@@ -77,7 +77,7 @@ Write each task's tests first. Tasks are in order; each ends with a green unit s
 
 ### Task 6: E2E
 
-- [ ] `FakeLibraryServer` in the E2E project: runs on a free local port, serves a generated list with pictures and sounds, can switch its answer (list, 304, 401, 403, login redirect, HTML, silence) while the game runs, and logs every request.
+- [ ] `FakeLibraryServer` in the E2E project: a small Kestrel server on a free loopback port, serving a generated list with pictures and sounds; its list answer can switch between the list, another status and a held answer while the game runs, and it logs every answer.
 - [ ] `LatestSongsSmokeTests`: a mixed list on CX Neon; count, first title and `selectedSongDownloaded`; confirm on a song that is not downloaded stays in song select; confirm on the downloaded one plays it and returns to the same row; then the server refuses, and after the next visit the tab is gone and All Songs is open.
 - [ ] The existing tab cycles stay at six, because their fixtures have no library.
 
