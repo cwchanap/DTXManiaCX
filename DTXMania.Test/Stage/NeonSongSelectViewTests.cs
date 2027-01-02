@@ -43,7 +43,7 @@ public sealed class NeonSongSelectViewTests
         Assert.DoesNotContain(results, path => path.StartsWith("Graphics/5_neon_", StringComparison.Ordinal)
             && path != TexturePath.NeonBackground && path != TexturePath.NeonTitleSwoosh);
 
-        Assert.Equal(40, songSelect.Count(path => path.StartsWith("Graphics/5_neon_", StringComparison.Ordinal)));
+        Assert.Equal(47, songSelect.Count(path => path.StartsWith("Graphics/5_neon_", StringComparison.Ordinal)));
         Assert.DoesNotContain(songSelect, path => path.StartsWith("Graphics/6_neon_", StringComparison.Ordinal));
         Assert.Equal(8, loading.Count(path => path.StartsWith("Graphics/6_neon_", StringComparison.Ordinal)));
         Assert.DoesNotContain(loading, path => path.StartsWith("Graphics/5_neon_", StringComparison.Ordinal)

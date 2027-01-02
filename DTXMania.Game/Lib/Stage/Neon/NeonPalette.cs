@@ -32,6 +32,11 @@ namespace DTXMania.Game.Lib.Stage.Neon
         /// <summary>A see-through colour, premultiplied for SpriteBatch.</summary>
         private static Color Clear(int r, int g, int b, int a) => new Color(r, g, b) * (a / 255f);
 
+        /// <summary>The colour scaled in RGB only (a CSS brightness filter), alpha kept.</summary>
+        public static Color Brightness(Color color, float factor) => new(
+            (int)MathF.Round(color.R * factor), (int)MathF.Round(color.G * factor),
+            (int)MathF.Round(color.B * factor), color.A);
+
         public static readonly Color Placeholder = new(16, 24, 69);
 
         // Title, artist and facts.
@@ -91,6 +96,25 @@ namespace DTXMania.Game.Lib.Stage.Neon
         public static readonly Color ScrollThumb = new(89, 249, 255);
         public static readonly Color ScrollGlow = Clear(3, 204, 255, 16);
         public static readonly Color Message = new(183, 201, 239);
+
+        // Latest songs rows (DTXCX-85).
+        public static readonly Color LatestSecond = new(189, 212, 247);
+        public static readonly Color LatestSoftTitle = new(185, 200, 234);
+        public static readonly Color LatestSoftSecond = new(140, 162, 210);
+        public static readonly Color LatestSoftLevel = new(159, 176, 218);
+        public const float LatestSoftMarks = 0.62f;
+        public static readonly Color LatestGlassTitle = new(243, 252, 255);
+        public static readonly Color LatestGlassSecond = new(183, 228, 255);
+        public static readonly Color LatestGlassShadow = new(2, 16, 58);
+        public static readonly Color LatestOnPc = new(125, 255, 180);
+        public static readonly Color LatestOnline = new(169, 216, 255);
+        public static readonly Color LatestSelectedOnPc = new(11, 90, 55);
+        public static readonly Color LatestRecordSize = Color.White;
+        public static readonly Color LatestRecordUnit = new(159, 233, 255);
+        public static readonly Color BadgeOkRing = new(125, 255, 180);
+        public static readonly Color BadgeOkFill = new(6, 53, 47);
+        public static readonly Color BadgeOkEdge = new(15, 107, 76);
+        public static readonly Color BadgeOnlineEdge = new(22, 61, 154);
 
         // Folders made by the By level, By artist and By author tabs.
         public static readonly Color FolderTile = new(11, 20, 64);

@@ -14,6 +14,7 @@ using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using DTXMania.Game.Lib.Song.Online;
+using DTXMania.Game.Lib.Stage.Neon;
 
 namespace DTXMania.Game.Lib.Song.Components
 {
@@ -419,6 +420,9 @@ namespace DTXMania.Game.Lib.Song.Components
         /// skin's default preview.
         /// </summary>
         internal IBackgroundAssetLoader? AssetLoader { get; set; }
+
+        /// <summary>The skin's ui_icons.png, shared with the stage (borrowed); Latest rows draw its check and cloud.</summary>
+        internal ITexture? Icons { get; set; }
 
         /// <summary>
         /// How many rows the active skin draws on screen (DTXCX-85): 7 on CX Neon,
@@ -1162,6 +1166,14 @@ namespace DTXMania.Game.Lib.Song.Components
         /// </summary>
         private void DrawBarInfoWithPerspective(SpriteBatch spriteBatch, SongBarInfo barInfo, Rectangle itemBounds, bool isSelected, bool isCenter, float scaleFactor, float opacityFactor)
         {
+            bool isLatest = barInfo.SongNode.OnlineSong != null;
+            bool isAway = SongGroupBuilder.IsOnlineListRow(barInfo.SongNode);
+            float barBrightness = isAway ? SongSelectionUILayout.SongBars.Latest.BarBrightness : 1f;
+            float pictureBrightness = isAway ? SongSelectionUILayout.SongBars.Latest.PictureBrightness : 1f;
+            float titleBrightness = isAway ? SongSelectionUILayout.SongBars.Latest.TitleBrightness : 1f;
+            var barTint = SongBarRenderer.ScaleBrightness(Color.White, barBrightness) * opacityFactor;
+            var titleTint = SongBarRenderer.ScaleBrightness(Color.White, titleBrightness) * opacityFactor;
+
             // Apply opacity to all colors
             var opacity = Color.White * opacityFactor;
 
@@ -1172,7 +1184,7 @@ namespace DTXMania.Game.Lib.Song.Components
                 // NX: draw skin at natural size (1:1 pixels, not scaled to BAR_WIDTH).
                 // Selected skin (640x96) drawn at Y-30; unselected skin (620x48) at Y+0.
                 var destRect = CalculateBarTextureBounds(itemBounds, isCenter, skinBarTexture.Width, skinBarTexture.Height);
-                skinBarTexture.Draw(spriteBatch, destRect, null, Color.White * opacityFactor, 0f, Vector2.Zero, SpriteEffects.None, 0f);
+                skinBarTexture.Draw(spriteBatch, destRect, null, barTint, 0f, Vector2.Zero, SpriteEffects.None, 0f);
             }
             else if (_graphicsGenerator != null)
             {
@@ -1180,7 +1192,7 @@ namespace DTXMania.Game.Lib.Song.Components
                 if (backgroundTexture != null)
                 {
                     var backgroundRect = new Rectangle(itemBounds.X, itemBounds.Y, backgroundTexture.Width, backgroundTexture.Height);
-                    backgroundTexture.Draw(spriteBatch, backgroundRect, null, opacity, 0f, Vector2.Zero, SpriteEffects.None, 0f);
+                    backgroundTexture.Draw(spriteBatch, backgroundRect, null, barTint, 0f, Vector2.Zero, SpriteEffects.None, 0f);
                 }
             }
 
@@ -1205,15 +1217,20 @@ namespace DTXMania.Game.Lib.Song.Components
             var previewImage = barInfo.PreviewImage ?? (barInfo.BarType == BarType.Score ? _defaultBarPreview : null);
             if (previewImage != null)
             {
-                DrawBarPreviewImage(spriteBatch, previewImage, itemBounds, isCenter, opacityFactor);
+                DrawBarPreviewImage(spriteBatch, previewImage, itemBounds, isCenter, opacityFactor, pictureBrightness);
             }
 
+            if (isLatest)
+                DrawLatestStateIcon(spriteBatch, barInfo.SongNode, itemBounds, isCenter, opacityFactor);
+
             // Draw title (NX-authentic X offset: selected=barX+55, unselected=barX+78)
+            int titleOffsetX = isLatest
+                ? SongSelectionUILayout.SongBars.Latest.TitleOffsetX(isCenter)
+                : (isCenter
+                    ? SongSelectionUILayout.SongBars.SelectedBarTitleOffsetX
+                    : SongSelectionUILayout.SongBars.UnselectedBarTitleOffsetX);
             if (barInfo.TitleTexture != null)
             {
-                int titleOffsetX = isCenter
-                    ? SongSelectionUILayout.SongBars.SelectedBarTitleOffsetX
-                    : SongSelectionUILayout.SongBars.UnselectedBarTitleOffsetX;
                 int titleBaseY = isCenter ? 0 : SongSelectionUILayout.SongBars.UnselectedBarTitleOffsetY;
                 var textX = itemBounds.X + titleOffsetX;
                 // Display at 0.5x scale (the texture is rendered at 2x)
@@ -1222,7 +1239,7 @@ namespace DTXMania.Game.Lib.Song.Components
                 var textY = itemBounds.Y + titleBaseY + (itemBounds.Height - titleBaseY - (int)displayHeight) / 2;
                 // Rectangle overload so the title fades with the rest of a sliding bar.
                 var titleRect = new Rectangle(textX, textY, (int)(barInfo.TitleTexture.Width * displayScale), (int)displayHeight);
-                barInfo.TitleTexture.Draw(spriteBatch, titleRect, null, opacity, 0f, Vector2.Zero, SpriteEffects.None, 0f);
+                barInfo.TitleTexture.Draw(spriteBatch, titleRect, null, titleTint, 0f, Vector2.Zero, SpriteEffects.None, 0f);
             }
             else
             {
@@ -1232,9 +1249,6 @@ namespace DTXMania.Game.Lib.Song.Components
                 var titleFace = barInfo.TitleFace?.SpriteFont ?? _font;
                 if (titleFace != null)
                 {
-                    int titleOffsetX = isCenter
-                        ? SongSelectionUILayout.SongBars.SelectedBarTitleOffsetX
-                        : SongSelectionUILayout.SongBars.UnselectedBarTitleOffsetX;
                     int titleBaseY = isCenter ? 0 : SongSelectionUILayout.SongBars.UnselectedBarTitleOffsetY;
                     var textX = itemBounds.X + titleOffsetX;
                     var textY = itemBounds.Y + titleBaseY + (itemBounds.Height - titleBaseY - titleFace.LineSpacing) / 2;
@@ -1251,7 +1265,8 @@ namespace DTXMania.Game.Lib.Song.Components
                     spriteBatch.DrawString(titleFace, barInfo.TitleString, shadowPosition, shadowColor, 0f, Vector2.Zero, textScale, SpriteEffects.None, 0f);
 
                     // Draw main text with perspective
-                    var textColor = (isSelected ? _selectedTextColor : barInfo.TextColor) * opacityFactor;
+                    var textColor = SongBarRenderer.ScaleBrightness(
+                        isSelected ? _selectedTextColor : barInfo.TextColor, titleBrightness) * opacityFactor;
                     spriteBatch.DrawString(titleFace, barInfo.TitleString, textPosition, textColor, 0f, Vector2.Zero, textScale, SpriteEffects.None, 0f);
                 }
             }
@@ -1263,8 +1278,23 @@ namespace DTXMania.Game.Lib.Song.Components
             }
 
             // Bookmark star marker (drawn as an overlay so the cached title texture is not
-            // invalidated when bookmark state changes).
-            DrawBookmarkGlyph(spriteBatch, barInfo.SongNode, itemBounds, opacityFactor);
+            // invalidated when bookmark state changes). A row that is not downloaded has none.
+            if (!isAway)
+                DrawBookmarkGlyph(spriteBatch, barInfo.SongNode, itemBounds, opacityFactor);
+        }
+
+        /// <summary>The 26 px check or cloud of a Latest row, between the picture and the title (DTXCX-85).</summary>
+        private void DrawLatestStateIcon(
+            SpriteBatch spriteBatch, SongListNode node, Rectangle itemBounds, bool isCenter, float opacityFactor)
+        {
+            if (Icons is not { } icons)
+                return;
+
+            var icon = SongGroupBuilder.IsOnlineListRow(node) ? NeonIcon.Cloud : NeonIcon.Confirm;
+            var bounds = SongSelectionUILayout.SongBars.Latest.StateIcon(itemBounds, isCenter);
+            icons.Draw(
+                spriteBatch, bounds, NeonIconCells.IconSource(icon), Color.White * opacityFactor,
+                0f, Vector2.Zero, SpriteEffects.None, 0f);
         }
 
         /// <summary>
@@ -1290,6 +1320,12 @@ namespace DTXMania.Game.Lib.Song.Components
 
         private void DrawBasicSongItemWithPerspective(SpriteBatch spriteBatch, SongListNode node, Rectangle itemBounds, bool isSelected, bool isCenter, int barIndex, float scaleFactor, float opacityFactor)
         {
+            bool isLatest = node.OnlineSong != null;
+            bool isAway = SongGroupBuilder.IsOnlineListRow(node);
+            float barBrightness = isAway ? SongSelectionUILayout.SongBars.Latest.BarBrightness : 1f;
+            float pictureBrightness = isAway ? SongSelectionUILayout.SongBars.Latest.PictureBrightness : 1f;
+            float titleBrightness = isAway ? SongSelectionUILayout.SongBars.Latest.TitleBrightness : 1f;
+            var barTint = SongBarRenderer.ScaleBrightness(Color.White, barBrightness) * opacityFactor;
             // Draw item background: prefer NX-authentic skin bar textures
             var basicBarType = node.Type switch
             {
@@ -1305,10 +1341,10 @@ namespace DTXMania.Game.Lib.Song.Components
             if (basicSkinTexture != null)
             {
                 var destRect = CalculateBarTextureBounds(itemBounds, isCenter, basicSkinTexture.Width, basicSkinTexture.Height);
-                basicSkinTexture.Draw(spriteBatch, destRect, null, Color.White * opacityFactor, 0f, Vector2.Zero, SpriteEffects.None, 0f);
+                basicSkinTexture.Draw(spriteBatch, destRect, null, barTint, 0f, Vector2.Zero, SpriteEffects.None, 0f);
                 if (previewTexture != null)
                 {
-                    DrawBarPreviewImage(spriteBatch, previewTexture, itemBounds, isCenter, opacityFactor);
+                    DrawBarPreviewImage(spriteBatch, previewTexture, itemBounds, isCenter, opacityFactor, pictureBrightness);
                 }
             }
             else if (_whitePixel != null)
@@ -1340,16 +1376,22 @@ namespace DTXMania.Game.Lib.Song.Components
                 }
             }
 
+            if (isLatest)
+                DrawLatestStateIcon(spriteBatch, node, itemBounds, isCenter, opacityFactor);
+
             // Draw song title text with perspective scaling and opacity
             var text = SongBarRenderer.GetDisplayText(node);
             // BOX/BACK/RANDOM titles keep their themed colour, as in the enhanced bars.
             var baseTextColor = node.Type != NodeType.Score
                 ? SongBarRenderer.GetNodeTypeColor(node, CurrentTheme)
                 : isCenter ? Color.White : (isSelected ? _selectedTextColor : _textColor);
+            baseTextColor = SongBarRenderer.ScaleBrightness(baseTextColor, titleBrightness);
             var textColor = baseTextColor * opacityFactor;
-            var titleOffsetX = hasPreview
-                ? (isCenter ? SongSelectionUILayout.SongBars.SelectedBarTitleOffsetX : SongSelectionUILayout.SongBars.UnselectedBarTitleOffsetX)
-                : (int)(10 * scaleFactor);
+            var titleOffsetX = isLatest
+                ? SongSelectionUILayout.SongBars.Latest.TitleOffsetX(isCenter)
+                : hasPreview
+                    ? (isCenter ? SongSelectionUILayout.SongBars.SelectedBarTitleOffsetX : SongSelectionUILayout.SongBars.UnselectedBarTitleOffsetX)
+                    : (int)(10 * scaleFactor);
             var textPos = new Vector2(itemBounds.X + titleOffsetX, itemBounds.Y + (int)(5 * scaleFactor));
             var textScale = new Vector2(scaleFactor, scaleFactor);
 
@@ -1420,8 +1462,9 @@ namespace DTXMania.Game.Lib.Song.Components
 
             // Bookmark star marker (overlay so bookmark toggles don't require rebuilding any
             // cached text). Mirrors DrawBarInfoWithPerspective so the indicator appears in the
-            // basic rendering path as well.
-            DrawBookmarkGlyph(spriteBatch, node, itemBounds, opacityFactor);
+            // basic rendering path as well. A row that is not downloaded has none.
+            if (!isAway)
+                DrawBookmarkGlyph(spriteBatch, node, itemBounds, opacityFactor);
         }
 
         /// <summary>
@@ -1450,7 +1493,7 @@ namespace DTXMania.Game.Lib.Song.Components
         /// offset (selected barX+7/barY-3, unselected barX+31/barY+2). Shared
         /// by the enhanced and basic draw paths.
         /// </summary>
-        private static void DrawBarPreviewImage(SpriteBatch spriteBatch, ITexture previewImage, Rectangle itemBounds, bool isCenter, float opacityFactor)
+        private static void DrawBarPreviewImage(SpriteBatch spriteBatch, ITexture previewImage, Rectangle itemBounds, bool isCenter, float opacityFactor, float brightness = 1f)
         {
             int previewOffsetX = isCenter
                 ? SongSelectionUILayout.SongBars.SelectedBarPreviewImageOffsetX
@@ -1464,7 +1507,10 @@ namespace DTXMania.Game.Lib.Song.Components
                 itemBounds.Y + previewOffsetY,
                 imageSize,
                 imageSize);
-            previewImage.Draw(spriteBatch, imageDestRect, null, Color.White * opacityFactor, 0f, Vector2.Zero, SpriteEffects.None, 0f);
+            previewImage.Draw(
+                spriteBatch, imageDestRect, null,
+                SongBarRenderer.ScaleBrightness(Color.White, brightness) * opacityFactor,
+                0f, Vector2.Zero, SpriteEffects.None, 0f);
         }
 
         /// <summary>
@@ -1662,11 +1708,13 @@ namespace DTXMania.Game.Lib.Song.Components
             if (song == null)
                 return;
 
-            if (song.Type != NodeType.Score && !ResolveShowNodeComments(CurrentTheme))
+            // A Latest song that is not downloaded shows its download facts instead of a comment.
+            bool isAway = SongGroupBuilder.IsOnlineListRow(song) && song.OnlineSong != null;
+            if (!isAway && song.Type != NodeType.Score && !ResolveShowNodeComments(CurrentTheme))
                 return;
 
-            var commentText = GetCommentBarText(song, _currentDifficulty);
-            if (song.Type != NodeType.Score && string.IsNullOrEmpty(commentText))
+            var commentText = isAway ? null : GetCommentBarText(song, _currentDifficulty);
+            if (!isAway && song.Type != NodeType.Score && string.IsNullOrEmpty(commentText))
                 return;
 
             // Try to load texture if we don't have it yet and resource manager is available
@@ -1699,13 +1747,42 @@ namespace DTXMania.Game.Lib.Song.Components
             }
 
             // Draw comment text (using original DTXManiaNX coordinates)
-            if (!string.IsNullOrEmpty(commentText))
+            if (isAway)
+                DrawLatestComment(spriteBatch, song);
+            else if (!string.IsNullOrEmpty(commentText))
             {
                 DrawCommentBarCommentText(spriteBatch, commentText);
             }
         }
 
+        /// <summary>
+        /// The comment band of a Latest song that is not downloaded (DTXCX-85): "Download
+        /// 11.2 MB" in the artist's size, then the list's author and date in small type.
+        /// </summary>
+        private void DrawLatestComment(SpriteBatch spriteBatch, SongListNode song)
+        {
+            if (song.OnlineSong is not { } online)
+                return;
 
+            var theme = CurrentTheme;
+            string download = LatestSongsText.DownloadLine(online.Bytes);
+            var face = DisplayText.SelectCoveringFont(download, _coverageCache, _artistFont, _songTitleFont)?.SpriteFont
+                ?? _font;
+            if (face != null)
+            {
+                var scale = new Vector2(ResolveArtistNameScale(theme));
+                float maxWidth = SongSelectionUILayout.CommentBar.CommentTextMaxWidth
+                                 / Math.Max(scale.X, 0.001f);
+                var shown = TextHelper.TruncateToWidth(download, maxWidth, face);
+                var position = new Vector2(
+                    SongSelectionUILayout.CommentBar.CommentTextPosition.X,
+                    ResolveArtistNamePosition(0f, theme).Y);
+                spriteBatch.DrawString(
+                    face, shown, position, Color.White, 0f, Vector2.Zero, scale, SpriteEffects.None, 0f);
+            }
+
+            DrawCommentBarCommentText(spriteBatch, LatestSongsText.AuthorDateLine(online.Author, online.Published));
+        }
 
         /// <summary>
         /// Draw comment text for comment bar (using original DTXManiaNX coordinates)

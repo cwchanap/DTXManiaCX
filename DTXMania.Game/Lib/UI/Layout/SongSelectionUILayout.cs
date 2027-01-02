@@ -445,6 +445,35 @@ namespace DTXMania.Game.Lib.UI.Layout
                 float inkLimit = GameConstants.Display.VirtualWidth - TextPositionX * TitleDisplayScale;
                 return Math.Max(0f, inkLimit - inkStart);
             }
+
+            /// <summary>
+            /// The Latest songs row's extra parts on NX skins (DTXCX-85): a check or cloud
+            /// icon between the picture and the title, which moves right by its shift, and
+            /// the brightness of a row that is not downloaded.
+            /// </summary>
+            public static class Latest
+            {
+                public const int StateIconSize = 26;
+                public const int TitleShift = 29;
+                public const float BarBrightness = 0.42f;
+                public const float PictureBrightness = 0.42f;
+                public const float TitleBrightness = 0.84f;
+
+                /// <summary>The download state icon, centred on the row's title line.</summary>
+                public static Rectangle StateIcon(Rectangle itemBounds, bool selected) => selected
+                    ? new Rectangle(
+                        itemBounds.X + SelectedBarPreviewImageOffsetX + PreviewImageSize + 2,
+                        itemBounds.Y + 11, StateIconSize, StateIconSize)
+                    : new Rectangle(
+                        itemBounds.X + UnselectedBarPreviewImageOffsetX + PreviewImageSize + 2,
+                        itemBounds.Y + 13, StateIconSize, StateIconSize);
+
+                public static int TitleOffsetX(bool selected) =>
+                    (selected ? SelectedBarTitleOffsetX : UnselectedBarTitleOffsetX) + TitleShift;
+
+                public static int TitleLeft(Rectangle itemBounds, bool selected) =>
+                    itemBounds.X + TitleOffsetX(selected);
+            }
         }
 
         #endregion

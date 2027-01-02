@@ -30,7 +30,8 @@ namespace DTXMania.Game.Lib.Stage.SongSelection
         string? PlaySpeed,
         IReadOnlyList<SongSelectionTab>? Tabs = null,
         SongListNode? OpenFolder = null,
-        ChartAuthorWindow? AuthorWindow = null)
+        ChartAuthorWindow? AuthorWindow = null,
+        bool ConfirmDimmed = false)
     {
         /// <summary>The tabs that are drawn and clickable now.</summary>
         internal IReadOnlyList<SongSelectionTab> AvailableTabs =>
@@ -52,6 +53,8 @@ namespace DTXMania.Game.Lib.Stage.SongSelection
             TexturePath.NeonSwitchPads, TexturePath.NeonSwitchKeys,
             TexturePath.NeonTab, TexturePath.NeonTabActive,
             TexturePath.NeonRow, TexturePath.NeonRowSelected,
+            TexturePath.NeonRowDownloaded, TexturePath.NeonRowOnline, TexturePath.NeonRowSelectedOnline,
+            TexturePath.NeonConfirmPads, TexturePath.NeonConfirmKeys,
             TexturePath.NeonJacketRing, TexturePath.NeonJacketFrame, TexturePath.NeonTitleSwoosh,
             TexturePath.NeonFacts, TexturePath.NeonDivider,
             TexturePath.NeonCardBasic, TexturePath.NeonCardBasicSelected,
@@ -60,7 +63,8 @@ namespace DTXMania.Game.Lib.Stage.SongSelection
             TexturePath.NeonCardMaster, TexturePath.NeonCardMasterSelected,
             TexturePath.NeonCardEncore, TexturePath.NeonCardEncoreSelected,
             TexturePath.NeonCardSingle, TexturePath.NeonCardPointer,
-            TexturePath.NeonRecord, TexturePath.NeonRankEmpty,
+            TexturePath.NeonRecord, TexturePath.NeonRecordLatest, TexturePath.NeonRankEmpty,
+            TexturePath.NeonBadge,
             TexturePath.NeonRankSS, TexturePath.NeonRankS, TexturePath.NeonRankA, TexturePath.NeonRankB,
             TexturePath.NeonRankC, TexturePath.NeonRankD, TexturePath.NeonRankE,
             TexturePath.UiIcons, TexturePath.PadCaps, TexturePath.DrumKitSet
@@ -72,7 +76,7 @@ namespace DTXMania.Game.Lib.Stage.SongSelection
             NeonFace.Bold13, NeonFace.Bold15, NeonFace.Bold18, NeonFace.Black12, NeonFace.Black17,
             NeonFace.Black19, NeonFace.Oxanium12, NeonFace.Oxanium15, NeonFace.Oxanium18, NeonFace.Oxanium23,
             NeonFace.Oxanium26, NeonFace.Oxanium31, NeonFace.Oxanium33, NeonFace.Oxanium38, NeonFace.Oxanium47,
-            NeonFace.Caps10
+            NeonFace.Caps10, NeonFace.Caps13, NeonFace.Caps14
         };
 
         private const string ScreenName = "song select";
@@ -208,7 +212,8 @@ namespace DTXMania.Game.Lib.Stage.SongSelection
             _list.DrawRows(_canvas);
             _list.DrawHeading(_canvas);
             _footer.Draw(
-                _canvas, _state.KeyboardHints, _state.Captions, _state.Tab == SongSelectionTab.AllSongs);
+                _canvas, _state.KeyboardHints, _state.Captions, _state.Tab == SongSelectionTab.AllSongs,
+                _state.ConfirmDimmed);
             if (_state.GuideOpen)
                 _guide.Draw(_canvas);
             _authorWindow.Draw(_canvas);

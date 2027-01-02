@@ -1144,6 +1144,15 @@
       },
       "width": 1280
     },
+    "Graphics/5_neon_badge.png": {
+      "height": 140,
+      "optional": false,
+      "recipe": {
+        "source": "5_neon_badge.png",
+        "type": "copy"
+      },
+      "width": 140
+    },
     "Graphics/5_neon_card_advanced.png": {
       "height": 124,
       "optional": false,
@@ -1251,6 +1260,24 @@
         "type": "copy"
       },
       "width": 698
+    },
+    "Graphics/5_neon_confirm_keys.png": {
+      "height": 59,
+      "optional": false,
+      "recipe": {
+        "source": "5_neon_confirm_keys.png",
+        "type": "copy"
+      },
+      "width": 265
+    },
+    "Graphics/5_neon_confirm_pads.png": {
+      "height": 65,
+      "optional": false,
+      "recipe": {
+        "source": "5_neon_confirm_pads.png",
+        "type": "copy"
+      },
+      "width": 275
     },
     "Graphics/5_neon_divider.png": {
       "height": 27,
@@ -1423,6 +1450,15 @@
       },
       "width": 650
     },
+    "Graphics/5_neon_record_latest.png": {
+      "height": 130,
+      "optional": false,
+      "recipe": {
+        "source": "5_neon_record_latest.png",
+        "type": "copy"
+      },
+      "width": 650
+    },
     "Graphics/5_neon_row.png": {
       "height": 65,
       "optional": false,
@@ -1432,11 +1468,38 @@
       },
       "width": 505
     },
+    "Graphics/5_neon_row_downloaded.png": {
+      "height": 65,
+      "optional": false,
+      "recipe": {
+        "source": "5_neon_row_downloaded.png",
+        "type": "copy"
+      },
+      "width": 505
+    },
+    "Graphics/5_neon_row_online.png": {
+      "height": 65,
+      "optional": false,
+      "recipe": {
+        "source": "5_neon_row_online.png",
+        "type": "copy"
+      },
+      "width": 505
+    },
     "Graphics/5_neon_row_selected.png": {
       "height": 140,
       "optional": false,
       "recipe": {
         "source": "5_neon_row_selected.png",
+        "type": "copy"
+      },
+      "width": 610
+    },
+    "Graphics/5_neon_row_selected_online.png": {
+      "height": 140,
+      "optional": false,
+      "recipe": {
+        "source": "5_neon_row_selected_online.png",
         "type": "copy"
       },
       "width": 610

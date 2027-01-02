@@ -24,6 +24,19 @@ namespace DTXMania.Game.Lib.UI.Layout
         Vector2 TierTagRight);
 
     /// <summary>
+    /// The parts of a Latest songs row (DTXCX-85). The second line is <c>date · artist</c>;
+    /// the check or cloud sits before the level, with its caption below it when captions show.
+    /// </summary>
+    internal readonly record struct NeonLatestRowParts(
+        Rectangle Jacket,
+        Vector2 TitleLeft,
+        float TitleMaxWidth,
+        Vector2 SecondLineLeft,
+        float SecondLineMaxWidth,
+        Rectangle StateIcon,
+        Vector2 StateLabelCenter);
+
+    /// <summary>
     /// The parts of a built folder's row. The level's whole part and decimals are centred
     /// together on <paramref name="LevelCenter"/>, in the row's picture.
     /// </summary>
@@ -113,8 +126,11 @@ namespace DTXMania.Game.Lib.UI.Layout
         /// pads' strike panel. DTXCX-86 changes what stands on the plate.
         /// </summary>
         public static Rectangle ConfirmBounds(bool keyboardHints) => keyboardHints
-            ? new Rectangle(1015, 661, 265, 59)
-            : new Rectangle(1191, 655, 89, 65);
+            ? KeyFooter.ConfirmBounds
+            : PadFooter.ConfirmBounds;
+
+        /// <summary>How much a confirm plate that does nothing is dimmed.</summary>
+        public const float ConfirmDim = 0.42f;
 
         public static class Header
         {
@@ -289,6 +305,61 @@ namespace DTXMania.Game.Lib.UI.Layout
                 var bounds = selected ? SelectedBounds : new Rectangle(0, 0, NarrowestRestingWidth, PlainHeight);
                 return (int)Parts(new NeonRow(0, bounds, 1f, selected), captions: false, bookmarked).TitleMaxWidth;
             }
+
+            /// <summary>The state icon column's width: wider with its caption.</summary>
+            public const int LatestColumnWidth = 34;
+            public const int LatestColumnWidthCaptions = 46;
+
+            /// <summary>Centre of the state column, measured from the row's right edge.</summary>
+            public static float LatestColumnFromRight(bool selected, bool captions) =>
+                (selected ? 153f : 127f) + (captions ? 6f : 0f);
+
+            /// <summary>The state icon is larger on the selected plate, smaller with captions.</summary>
+            public static int LatestStateIconSize(bool selected, bool captions) =>
+                selected ? (captions ? 26 : 32) : (captions ? 24 : 27);
+
+            /// <summary>Right edge of a Latest row's text, before the state column and its gap.</summary>
+            public static float LatestTextRight(Rectangle bounds, bool selected, bool captions) =>
+                bounds.Right - LatestColumnFromRight(selected, captions)
+                - (captions ? LatestColumnWidthCaptions : LatestColumnWidth) / 2f - 16f;
+
+            public static NeonLatestRowParts LatestParts(NeonRow row, bool captions)
+            {
+                var bounds = row.Bounds;
+                bool selected = row.Selected;
+                var jacket = selected
+                    ? new Rectangle(bounds.X + 11, bounds.Y + 9, 68, 68)
+                    : new Rectangle(bounds.X + 7, bounds.Y + 6, 53, 53);
+                var titleLeft = new Vector2(
+                    bounds.X + (selected ? 98 : 77), bounds.Y + (selected ? 32.5f : 22.5f));
+                var secondLineLeft = new Vector2(
+                    bounds.X + (selected ? 96 : 77), bounds.Y + (selected ? 62.5f : 46.5f));
+                float textRight = LatestTextRight(bounds, selected, captions);
+                float columnCenter = bounds.Right - LatestColumnFromRight(selected, captions);
+                int iconSize = LatestStateIconSize(selected, captions);
+                float iconCenterY = bounds.Y + (selected ? (captions ? 36f : 44f) : (captions ? 26f : 33f));
+                var icon = new Rectangle(
+                    (int)MathF.Round(columnCenter - iconSize / 2f),
+                    (int)MathF.Round(iconCenterY - iconSize / 2f),
+                    iconSize, iconSize);
+                var labelCenter = new Vector2(columnCenter, bounds.Y + (selected ? 59f : 46f));
+                return new NeonLatestRowParts(
+                    jacket, titleLeft, Math.Max(0f, textRight - titleLeft.X),
+                    secondLineLeft, Math.Max(0f, textRight - secondLineLeft.X),
+                    icon, labelCenter);
+            }
+
+            /// <summary>Like <see cref="TitleMaxWidth"/>, for a Latest row's title.</summary>
+            public static int LatestTitleMaxWidth(bool selected, bool captions) =>
+                (int)MathF.Floor(LatestParts(LatestNarrowest(selected), captions).TitleMaxWidth);
+
+            /// <summary>Like <see cref="TitleMaxWidth"/>, for a Latest row's date and artist line.</summary>
+            public static int LatestSecondLineMaxWidth(bool selected, bool captions) =>
+                (int)MathF.Floor(LatestParts(LatestNarrowest(selected), captions).SecondLineMaxWidth);
+
+            private static NeonRow LatestNarrowest(bool selected) => new(
+                0, selected ? SelectedBounds : new Rectangle(0, 0, NarrowestRestingWidth, PlainHeight),
+                1f, selected);
 
             public static NeonFolderRowParts FolderParts(NeonRow row)
             {
@@ -723,6 +794,47 @@ namespace DTXMania.Game.Lib.UI.Layout
             public static Vector2 CaptionCenter(int cell) => new(Cells[cell].CenterX, 627f);
         }
 
+        /// <summary>One cell of the not-downloaded record strip (DTXCX-85).</summary>
+        internal readonly record struct LatestRecordCell(
+            string Caption, float ValueCenterX, float CaptionCenterX, int MaxWidth);
+
+        /// <summary>
+        /// The record strip of a Latest song that is not downloaded: a cloud hexagon and
+        /// three columns for size, chart author and publication date.
+        /// </summary>
+        public static class LatestRecord
+        {
+            /// <summary>5_neon_record_latest.png, with the hexagon and its glow around the strip.</summary>
+            public static readonly Point ArtPosition = new(31, 540);
+            public static readonly Rectangle Strip = new(31, 567, 650, 79);
+            public static readonly Rectangle Icon = new(55, 577, 52, 52);
+
+            public static readonly IReadOnlyList<LatestRecordCell> Cells = new[]
+            {
+                new LatestRecordCell("SIZE", 206.5f, 206f, 118),
+                new LatestRecordCell("CHARTS BY", 374.5f, 374.5f, 160),
+                new LatestRecordCell("PUBLISHED", 567f, 574.5f, 160)
+            };
+
+            public static Vector2 ValueAnchor(int cell, bool captions) =>
+                new(Cells[cell].ValueCenterX, captions ? 597.5f : 606.5f);
+
+            public static Vector2 CaptionAnchor(int cell) =>
+                new(Cells[cell].CaptionCenterX, 627f);
+        }
+
+        /// <summary>The round check or cloud badge on the big picture's corner (DTXCX-85).</summary>
+        public static class SongBadge
+        {
+            /// <summary>5_neon_badge.png: the white ring and glow, tinted by the game.</summary>
+            public static readonly Point ArtPosition = new(224, 258);
+            public static readonly Point ArtSize = new(140, 140);
+            public static readonly Vector2 Center = new(294, 328);
+            public const float RingRadius = 39f;
+            public const float FillRadius = 36f;
+            public static readonly Rectangle Icon = new(268, 302, 52, 52);
+        }
+
         /// <summary>The "?" button, in either footer.</summary>
         public static class Help
         {
@@ -747,6 +859,11 @@ namespace DTXMania.Game.Lib.UI.Layout
         public static class PadFooter
         {
             public static readonly Point ArtPosition = new(0, 645);
+
+            /// <summary>5_neon_confirm_pads.png, drawn over the bar; dimmed when confirm does nothing.</summary>
+            public static readonly Point ConfirmArtPosition = new(1005, 655);
+            public static readonly Rectangle ConfirmBounds = new(1005, 655, 275, 65);
+            public static readonly IReadOnlyList<int> ConfirmLanes = new[] { 8, 9 };
 
             /// <summary>Pad pictures (7_pads.png) on the art's caps.</summary>
             public static readonly IReadOnlyList<(int Lane, Rectangle Bounds)> Pads = new (int, Rectangle)[]
@@ -773,6 +890,10 @@ namespace DTXMania.Game.Lib.UI.Layout
         public static class KeyFooter
         {
             public static readonly Point ArtPosition = new(0, 651);
+
+            /// <summary>5_neon_confirm_keys.png, drawn over the bar; dimmed when confirm does nothing.</summary>
+            public static readonly Point ConfirmArtPosition = new(1015, 661);
+            public static readonly Rectangle ConfirmBounds = new(1015, 661, 265, 59);
             public static readonly Vector2 SongLeft = new(104, 691);
             public static readonly Vector2 DifficultyLeft = new(242, 691);
             public static readonly Vector2 EnterCenter = new(1085, 691);

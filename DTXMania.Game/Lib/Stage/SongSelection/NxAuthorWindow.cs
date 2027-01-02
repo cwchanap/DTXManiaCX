@@ -24,16 +24,20 @@ namespace DTXMania.Game.Lib.Stage.SongSelection
         private readonly IFont? _font;
         private readonly IFont? _fallbackFont;
         private readonly DisplayText.CanRenderCache _canRender = new();
+        private readonly bool _ownsIcons;
         private ITexture? _icons;
 
         /// <param name="fallbackFont">Draws what <paramref name="font"/> has no letters for.</param>
-        /// <param name="icons">Sheet with the check mark, or null. The window gives it back.</param>
-        public NxAuthorWindow(Texture2D? whitePixel, IFont? font, IFont? fallbackFont, ITexture? icons)
+        /// <param name="icons">Sheet with the check mark, or null.</param>
+        /// <param name="ownsIcons">False when the stage shares its loaded sheet (DTXCX-85).</param>
+        public NxAuthorWindow(
+            Texture2D? whitePixel, IFont? font, IFont? fallbackFont, ITexture? icons, bool ownsIcons = true)
         {
             _whitePixel = whitePixel;
             _font = font;
             _fallbackFont = fallbackFont;
             _icons = icons;
+            _ownsIcons = ownsIcons;
         }
 
         /// <summary>What it shows; null while it is closed.</summary>
@@ -146,7 +150,8 @@ namespace DTXMania.Game.Lib.Stage.SongSelection
         {
             if (disposing)
             {
-                _icons?.RemoveReference();
+                if (_ownsIcons)
+                    _icons?.RemoveReference();
                 _icons = null;
             }
             base.Dispose(disposing);

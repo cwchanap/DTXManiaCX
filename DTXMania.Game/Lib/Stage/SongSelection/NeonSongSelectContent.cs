@@ -70,6 +70,18 @@ namespace DTXMania.Game.Lib.Stage.SongSelection
         /// <summary>The song's chart author, or the one set on this library folder itself; empty for none.</summary>
         public string Author { get; init; } = string.Empty;
 
+        /// <summary>True for any row of the Latest songs tab (DTXCX-85).</summary>
+        public bool IsLatest { get; init; }
+
+        /// <summary>True for a Latest row that is not downloaded: cloud badge and the download strip.</summary>
+        public bool IsNotDownloaded { get; init; }
+
+        /// <summary>"11.2 MB" on a Latest row; empty otherwise.</summary>
+        public string LatestSize { get; init; } = string.Empty;
+
+        /// <summary>"2026-12-16" on a Latest row; empty otherwise.</summary>
+        public string LatestPublished { get; init; } = string.Empty;
+
         /// <param name="openFolder">The built folder the list shows, if any.</param>
         /// <param name="author">See <see cref="Author"/>.</param>
         public static NeonSongSelectContent Create(
@@ -79,7 +91,16 @@ namespace DTXMania.Game.Lib.Stage.SongSelection
             if (node == null)
                 return new NeonSongSelectContent();
 
-            var content = new NeonSongSelectContent { Title = node.DisplayTitle, Author = author ?? string.Empty };
+            var online = node.OnlineSong;
+            var content = new NeonSongSelectContent
+            {
+                Title = node.DisplayTitle,
+                Author = author ?? string.Empty,
+                IsLatest = online != null,
+                IsNotDownloaded = SongGroupBuilder.IsOnlineListRow(node),
+                LatestSize = online == null ? string.Empty : LatestSongsText.FormatSize(online.Bytes),
+                LatestPublished = online == null ? string.Empty : LatestSongsText.FormatPublished(online.Published)
+            };
             return node.Type switch
             {
                 NodeType.Score => WithChart(content, node, difficulty, playSpeedPercent) with
@@ -118,14 +139,16 @@ namespace DTXMania.Game.Lib.Stage.SongSelection
                 Kind = NeonContentKind.Song,
                 Title = title,
                 Artist = artist,
-                IsBookmarked = SongBookmarkIndicator.ShouldShow(node),
+                IsBookmarked = !SongGroupBuilder.IsOnlineListRow(node) && SongBookmarkIndicator.ShouldShow(node),
                 Bpm = facts.Bpm,
                 Duration = facts.Duration,
                 Notes = facts.Notes,
                 LaneCounts = chart?.DrumLaneNoteCounts ?? Array.Empty<int>(),
                 Cards = charts.Select(slotChart => CardFor(slotChart, playSpeedPercent)).ToList(),
                 SelectedCard = selected < charts.Count ? selected : -1,
-                Record = RecordFor(SongStatusPanel.ResolveScore(node, difficulty, playSpeedPercent))
+                Record = SongGroupBuilder.IsOnlineListRow(node)
+                    ? null
+                    : RecordFor(SongStatusPanel.ResolveScore(node, difficulty, playSpeedPercent))
             };
         }
 

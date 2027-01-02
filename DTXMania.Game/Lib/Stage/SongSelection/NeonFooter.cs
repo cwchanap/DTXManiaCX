@@ -126,12 +126,13 @@ namespace DTXMania.Game.Lib.Stage.SongSelection
             _ => key.ToString().ToUpperInvariant()
         };
 
-        public void Draw(NeonCanvas canvas, bool keyboardHints, bool captions, bool allSongs)
+        public void Draw(
+            NeonCanvas canvas, bool keyboardHints, bool captions, bool allSongs, bool confirmDimmed = false)
         {
             if (keyboardHints)
-                DrawKeys(canvas, captions, allSongs);
+                DrawKeys(canvas, captions, allSongs, confirmDimmed);
             else
-                DrawPads(canvas);
+                DrawPads(canvas, confirmDimmed);
 
             var ring = SongSelectionNeonLayout.Help.Ring(
                 keyboardHints, captions, allSongs, HasAuthorKey, HasDeleteKey);
@@ -145,20 +146,40 @@ namespace DTXMania.Game.Lib.Stage.SongSelection
                 NeonAlign.Center);
         }
 
-        private void DrawPads(NeonCanvas canvas)
+        private void DrawPads(NeonCanvas canvas, bool confirmDimmed)
         {
+            float confirmAlpha = confirmDimmed ? SongSelectionNeonLayout.ConfirmDim : 1f;
             canvas.Image(TexturePath.NeonFooterPads, SongSelectionNeonLayout.PadFooter.ArtPosition);
+            canvas.Image(
+                TexturePath.NeonConfirmPads,
+                new Rectangle(
+                    SongSelectionNeonLayout.PadFooter.ConfirmArtPosition,
+                    SongSelectionNeonLayout.PadFooter.ConfirmBounds.Size),
+                confirmAlpha);
             foreach (var (lane, bounds) in SongSelectionNeonLayout.PadFooter.Pads)
-                canvas.Pad(lane, bounds);
+            {
+                bool onConfirm = SongSelectionNeonLayout.PadFooter.ConfirmLanes.Contains(lane);
+                canvas.Pad(lane, bounds, onConfirm ? confirmAlpha : 1f);
+            }
             foreach (var (icon, bounds) in SongSelectionNeonLayout.PadFooter.Icons)
-                canvas.Icon(icon, bounds, Color.White);
+            {
+                float alpha = icon == NeonIcon.Confirm ? confirmAlpha : 1f;
+                canvas.Icon(icon, bounds, Color.White * alpha);
+            }
             foreach (var center in SongSelectionNeonLayout.PadFooter.TimesTwoCenters)
                 canvas.SlantedText(_timesTwo, center, NeonPalette.TimesTwo, NeonAlign.Center);
         }
 
-        private void DrawKeys(NeonCanvas canvas, bool captions, bool allSongs)
+        private void DrawKeys(NeonCanvas canvas, bool captions, bool allSongs, bool confirmDimmed)
         {
+            float confirmAlpha = confirmDimmed ? SongSelectionNeonLayout.ConfirmDim : 1f;
             canvas.Image(TexturePath.NeonFooterKeys, SongSelectionNeonLayout.KeyFooter.ArtPosition);
+            canvas.Image(
+                TexturePath.NeonConfirmKeys,
+                new Rectangle(
+                    SongSelectionNeonLayout.KeyFooter.ConfirmArtPosition,
+                    SongSelectionNeonLayout.KeyFooter.ConfirmBounds.Size),
+                confirmAlpha);
             canvas.Text(_song, SongSelectionNeonLayout.KeyFooter.SongLeft, NeonPalette.FooterText);
             canvas.Text(_difficulty, SongSelectionNeonLayout.KeyFooter.DifficultyLeft, NeonPalette.FooterText);
 
@@ -175,8 +196,10 @@ namespace DTXMania.Game.Lib.Stage.SongSelection
             }
 
             canvas.Text(
-                _enter, SongSelectionNeonLayout.KeyFooter.EnterCenter, NeonPalette.SelectText, NeonAlign.Center);
-            canvas.Text(_select, SongSelectionNeonLayout.KeyFooter.SelectLeft, NeonPalette.SelectText);
+                _enter, SongSelectionNeonLayout.KeyFooter.EnterCenter, NeonPalette.SelectText * confirmAlpha,
+                NeonAlign.Center);
+            canvas.Text(
+                _select, SongSelectionNeonLayout.KeyFooter.SelectLeft, NeonPalette.SelectText * confirmAlpha);
         }
 
         private static void DrawKeycap(NeonCanvas canvas, Rectangle keycap, NeonLabel? name)

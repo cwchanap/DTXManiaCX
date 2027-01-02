@@ -349,7 +349,7 @@ namespace DTXMania.Test.Resources
             var songSelect = NeonConstants("Graphics/5_neon_");
             var paths = TexturePath.GetAllTexturePaths();
 
-            Assert.Equal(40, songSelect.Count);
+            Assert.Equal(47, songSelect.Count);
             Assert.All(songSelect, path => Assert.Contains(path, paths));
         }
 
