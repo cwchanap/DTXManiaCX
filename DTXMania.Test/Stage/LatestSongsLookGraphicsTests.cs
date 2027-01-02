@@ -180,22 +180,33 @@ public sealed class LatestSongsLookGraphicsTests
         bool Text(Color c) => c.B > 170 && c.G > 140;
         var cells = SongSelectionNeonLayout.LatestRecord.Cells;
         int valueTop = captions ? 582 : 590, valueBottom = captions ? 614 : 622;
-        var size = RequireInk(pixels, new Rectangle(150, valueTop, 116, valueBottom - valueTop), Text, "size");
+        var number = RequireInk(pixels, new Rectangle(150, valueTop, 68, valueBottom - valueTop), Text, "size number");
+        var unit = RequireInk(pixels, new Rectangle(219, valueTop, 50, valueBottom - valueTop), Text, "unit");
+        var size = Rectangle.Union(number, unit);
         var author = RequireInk(pixels, new Rectangle(292, valueTop, 166, valueBottom - valueTop), Text, "author");
         var date = RequireInk(pixels, new Rectangle(480, valueTop, 180, valueBottom - valueTop), Text, "date");
 
+        var numberReference = captions ? new Rectangle(173, 590, 43, 16) : new Rectangle(168, 598, 47, 18);
+        var unitReference = captions ? new Rectangle(219, 596, 21, 10) : new Rectangle(218, 606, 21, 10);
+        var authorReference = captions ? new Rectangle(320, 593, 110, 18) : new Rectangle(311, 600, 121, 20);
+
         AssertInkPosition(date, captions ? new Rectangle(508, 590, 118, 16) : new Rectangle(502, 598, 129, 18), "date");
+        AssertInkPosition(number, numberReference, "size number");
+        AssertInkSize(unit, unitReference.Width, unitReference.Height, "unit");
+        Assert.InRange(unit.Top, unitReference.Top - 3, unitReference.Top + 3);
+        Assert.InRange(unit.Bottom, unitReference.Bottom - 3, unitReference.Bottom + 3);
         AssertInkSize(size, captions ? 68 : 72, captions ? 16 : 18, "size");
-        AssertInkSize(author, captions ? 110 : 121, captions ? 18 : 20, "author");
+        AssertInkSize(author, authorReference.Width, authorReference.Height, "author");
+        Assert.InRange(author.Top, authorReference.Top - 3, authorReference.Top + 3);
+        Assert.InRange(author.Bottom, authorReference.Bottom - 3, authorReference.Bottom + 3);
         Assert.InRange(
             size.Left + size.Width / 2f, cells[0].ValueCenterX - 3, cells[0].ValueCenterX + 3);
         Assert.InRange(
             author.Left + author.Width / 2f, cells[1].ValueCenterX - 3, cells[1].ValueCenterX + 3);
         if (captions)
         {
-            AssertInkPosition(size, new Rectangle(173, 590, 68, 16), "size");
-            // The author keeps its column centre; its Kanit metrics sit slightly higher than
-            // the mockup's line box, so only the horizontal extent is compared here.
+            Assert.InRange(size.Left, 173 - 3, 173 + 3);
+            Assert.InRange(size.Right, 241 - 3, 241 + 3);
             Assert.InRange(author.Left, 320 - 3, 320 + 3);
             Assert.InRange(author.Right, 430 - 3, 430 + 3);
         }
@@ -498,7 +509,10 @@ public sealed class LatestSongsLookGraphicsTests
                 var gapColumn = new Rectangle(
                     counter.Left - SongSelectionUILayout.ItemCounter.TitleGap + 2, titleTop,
                     SongSelectionUILayout.ItemCounter.TitleGap - 4, titleHeight);
-                Assert.True(Count(pixels, gapColumn, c => c.R > 180 && c.G > 180 && c.B > 180) == 0,
+                // A not-downloaded title's dimmed ink (min channel well above 60) still
+                // stands out over the dark bar art in this gap (all channels below ~40):
+                // catch it by min channel so an unrestricted margin render cannot hide.
+                Assert.True(Count(pixels, gapColumn, c => c.R > 60 && c.G > 60 && c.B > 60) == 0,
                     "the long unselected title should stop before the item counter");
                 var titleArea = new Rectangle(
                     SongSelectionUILayout.SongBars.UnselectedBarX

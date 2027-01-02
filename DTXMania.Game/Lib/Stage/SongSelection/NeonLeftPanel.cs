@@ -760,11 +760,14 @@ namespace DTXMania.Game.Lib.Stage.SongSelection
             if (_latestSizeUnit != null)
             {
                 canvas.SlantedText(
-                    _latestSizeUnit, new Vector2(left + numberWidth + gap, valueAnchor.Y),
+                    _latestSizeUnit,
+                    new Vector2(
+                        left + numberWidth + gap,
+                        valueAnchor.Y + SongSelectionNeonLayout.LatestRecord.UnitOffsetY),
                     NeonPalette.LatestRecordUnit);
             }
             canvas.SlantedText(
-                _latestAuthor, SongSelectionNeonLayout.LatestRecord.ValueAnchor(1, _captions), Color.White,
+                _latestAuthor, SongSelectionNeonLayout.LatestRecord.AuthorAnchor(_captions), Color.White,
                 NeonAlign.Center);
             canvas.SlantedText(
                 _latestDate, SongSelectionNeonLayout.LatestRecord.ValueAnchor(2, _captions), Color.White,

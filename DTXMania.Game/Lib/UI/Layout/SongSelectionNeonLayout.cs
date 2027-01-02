@@ -836,8 +836,18 @@ namespace DTXMania.Game.Lib.UI.Layout
             public const float AuthorHintsScale = 0.80f;
             public const float CaptionScale = 0.72f;
 
+            // The Oxanium digits are centred on ValueAnchor; the baseline-aligned Kanit
+            // unit and the taller Kanit author line sit lower (the hints layout lifts it less).
+            public const float UnitOffsetY = 4f;
+            public const float AuthorOffsetY = 2f;
+            public const float AuthorHintsOffsetY = 4f;
+
             public static Vector2 ValueAnchor(int cell, bool captions) =>
                 new(Cells[cell].ValueCenterX, captions ? 597.5f : 606.5f);
+
+            public static Vector2 AuthorAnchor(bool captions) =>
+                new(Cells[1].ValueCenterX,
+                    ValueAnchor(1, captions).Y + (captions ? AuthorHintsOffsetY : AuthorOffsetY));
 
             public static Vector2 CaptionAnchor(int cell) =>
                 new(Cells[cell].CaptionCenterX, 627f);
