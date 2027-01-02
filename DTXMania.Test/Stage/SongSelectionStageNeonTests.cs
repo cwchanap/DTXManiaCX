@@ -1198,6 +1198,32 @@ public sealed class SongSelectionStageNeonTests : IDisposable
     }
 
     [Fact]
+    public void OnlineList_AuthorsChangedWhileByAuthorIsInAFolder_ShouldSelectTheNextSongLeftThere()
+    {
+        var screen = new Screen(new NeonSkinMock(), neon: true);
+        _screens.Add(screen);
+        var alpha = Screen.Song("Alpha", 1);
+        foreach (var chart in alpha.DatabaseSong!.Charts)
+        {
+            chart.FileSize = 123;
+            chart.DrumLevel = 77;
+        }
+        screen.AddToLibrary(alpha, Screen.Song("Beta", 2), Screen.Song("Gamma", 3));
+        screen.Activate(withSongs: false);
+        screen.Go(SongSelectionTab.ByAuthor);
+        screen.Select("No author");
+        screen.Press("Key.Enter");
+        Assert.Equal(new[] { "..", "Alpha", "Beta", "Gamma", "Random Select" }, screen.Titles);
+        screen.Select("Alpha");
+
+        screen.OnlineList = OnlineListOf(OnlineSongAt("alpha", "List Alpha", bytes: 123, level: 77, author: "Alice"));
+        screen.Frame();
+
+        Assert.Equal(new[] { "..", "Beta", "Gamma", "Random Select" }, screen.Titles);
+        Assert.Equal("Beta", screen.Selected!.Title);
+    }
+
+    [Fact]
     public void OnlineList_AuthorsChangedWhileAnotherTabShows_ByAuthorShouldKeepItsPlaceOnNextUse()
     {
         var screen = new Screen(new NeonSkinMock(), neon: true);

@@ -2245,7 +2245,7 @@ namespace DTXMania.Game.Lib.Song.Components
                 return;
 
             var onlineSong = barInfo.SongNode.OnlineSong;
-            if (onlineSong == null || barInfo.PreviewImage != null)
+            if (onlineSong == null || barInfo.PreviewImage != null || barInfo.OnlinePreviewFailed)
                 return;
 
             int restVersion = Volatile.Read(ref _onlineRestVersion);
@@ -2266,6 +2266,7 @@ namespace DTXMania.Game.Lib.Song.Components
                 isStillWanted,
                 result =>
                 {
+                    barInfo.OnlinePreviewFailed = result.Texture == null;
                     if (barInfo.PreviewImage != null)
                     {
                         // A late duplicate is dropped and its texture released.

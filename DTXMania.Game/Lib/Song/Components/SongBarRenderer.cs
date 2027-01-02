@@ -522,6 +522,9 @@ namespace DTXMania.Game.Lib.Song.Components
         /// <summary>The list rest an online jacket request belongs to; -1 for none.</summary>
         internal int OnlinePreviewRestVersion { get; set; } = -1;
 
+        /// <summary>An online jacket failed; it is retried only after this bar leaves the cache.</summary>
+        internal bool OnlinePreviewFailed { get; set; }
+
         /// <summary>Ink width of the pooled title in render pixels; 0 before a successful render.</summary>
         internal float TitleInkWidth { get; set; }
 
