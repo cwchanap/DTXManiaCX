@@ -1,6 +1,8 @@
 using System;
 using System.Collections;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using DTXMania.Game.Lib.Resources;
 using DTXMania.Game.Lib.Song;
@@ -12,7 +14,9 @@ using DTXMania.Game.Lib.Stage.Neon;
 using DTXMania.Game.Lib.Stage.SongSelection;
 using DTXMania.Game.Lib.UI.Layout;
 using DTXMania.Game.Lib.Utilities;
+using DTXMania.Test.Helpers;
 using Microsoft.Xna.Framework;
+using Microsoft.Xna.Framework.Graphics;
 using Moq;
 using Xunit;
 using static DTXMania.Test.TestData.ReflectionHelpers;
@@ -268,30 +272,134 @@ public sealed class NeonLatestLookTests
         var cells = SongSelectionNeonLayout.LatestRecord.Cells;
         string longAuthor = new string('W', 80);
         string japaneseAuthor = new string('作', 80);
+        float authorScale = SongSelectionNeonLayout.LatestRecord.AuthorScale;
 
         foreach (string author in new[] { "approvedtx", longAuthor, japaneseAuthor })
         {
-            var label = fonts.Label(NeonFace.Bold18, author, cells[1].MaxWidth);
+            var label = fonts.Label(NeonFace.Bold18, author, cells[1].MaxWidth, scale: authorScale);
             Assert.NotNull(label);
             Assert.True(label!.Value.Size.X <= cells[1].MaxWidth + 0.01f);
             Assert.False(string.IsNullOrWhiteSpace(label.Value.Run.Text));
         }
-        var date = fonts.Label(NeonFace.Oxanium23, "2026-12-16", cells[2].MaxWidth);
+        float valueScale = SongSelectionNeonLayout.LatestRecord.ValueScale;
+        var date = fonts.Label(
+            NeonFace.Oxanium23, "2026-12-16", cells[2].MaxWidth, scale: valueScale);
         Assert.NotNull(date);
         Assert.True(date!.Value.Size.X <= cells[2].MaxWidth + 0.01f);
 
         var (number, unit) = LatestSongsText.SplitSize(LatestSongsText.FormatSize(11743232));
-        var unitLabel = fonts.Label(NeonFace.Bold15, unit, cells[0].MaxWidth);
+        var unitLabel = fonts.Label(
+            NeonFace.Bold15, unit, cells[0].MaxWidth, scale: SongSelectionNeonLayout.LatestRecord.UnitScale);
         int unitWidth = (int)MathF.Ceiling(unitLabel?.Size.X ?? 0f);
-        var numberLabel = fonts.Label(NeonFace.Oxanium23, number, cells[0].MaxWidth - unitWidth - 3);
+        var numberLabel = fonts.Label(
+            NeonFace.Oxanium23, number, cells[0].MaxWidth - unitWidth - 3, scale: valueScale);
         Assert.NotNull(numberLabel);
         Assert.True(unitWidth + 3 + numberLabel!.Value.Size.X <= cells[0].MaxWidth + 0.01f);
 
         foreach (var cell in cells)
         {
-            var caption = fonts.Label(NeonFace.Caps14, cell.Caption);
+            var caption = fonts.Label(
+                NeonFace.Caps14, cell.Caption, scale: SongSelectionNeonLayout.LatestRecord.CaptionScale);
             Assert.NotNull(caption);
             Assert.True(caption!.Value.Size.X <= cell.MaxWidth + 0.01f);
+        }
+    }
+
+    private static readonly ConcurrentDictionary<string, SpriteFont> BakedFonts = new();
+
+    private static NeonFontSet RealFonts()
+    {
+        var resources = new Mock<IResourceManager>();
+        resources.Setup(r => r.LoadFont(It.IsAny<string>(), It.IsAny<int>()))
+            .Returns((string family, int size) => new ManagedFont(
+                BakedFonts.GetOrAdd(
+                    ManagedFont.GetBestSpriteFontAssetName(family, size, FontStyle.Regular).assetName,
+                    name => SpriteFontXnb.ReadSpriteFont(
+                        Path.Combine(AppContext.BaseDirectory, "Content", name + ".xnb"))),
+                family, size));
+        return NeonFontSet.TryLoad(resources.Object, null, Enum.GetValues<NeonFace>(), "song select")!;
+    }
+
+    /// <summary>Rendered ink bounds of a slanted label at its anchor, as the Neon canvas draws it.</summary>
+    private static Rectangle SlantedInk(NeonLabel label, Vector2 anchor, NeonAlign align)
+    {
+        var ink = NeonText.InkBounds(label);
+        var topLeft = label.TopLeft(anchor, align);
+        float tan = MathF.Tan(MathF.PI / 180f * NeonText.SlantDegrees);
+        float middle = anchor.Y - topLeft.Y;
+        float left = topLeft.X + ink.Left + tan * (middle - ink.Bottom);
+        float right = topLeft.X + ink.Right + tan * (middle - ink.Top);
+        int l = (int)MathF.Floor(left);
+        int t = (int)MathF.Floor(topLeft.Y + ink.Top);
+        return new Rectangle(
+            l, t,
+            (int)MathF.Ceiling(right) - l,
+            (int)MathF.Ceiling(topLeft.Y + ink.Bottom) - t);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void LatestRecordTypography_ShouldMatchTheMockupInkBounds(bool captions)
+    {
+        var fonts = RealFonts();
+        var cells = SongSelectionNeonLayout.LatestRecord.Cells;
+        float valueScale = captions ? SongSelectionNeonLayout.LatestRecord.ValueHintsScale : SongSelectionNeonLayout.LatestRecord.ValueScale;
+        float authorScale = captions ? SongSelectionNeonLayout.LatestRecord.AuthorHintsScale : SongSelectionNeonLayout.LatestRecord.AuthorScale;
+
+        var date = fonts.Label(
+            NeonFace.Oxanium23, "2026-12-16", cells[2].MaxWidth, scale: valueScale)!.Value;
+        var dateBox = SlantedInk(date, SongSelectionNeonLayout.LatestRecord.ValueAnchor(2, captions), NeonAlign.Center);
+        var dateReference = captions
+            ? new Rectangle(508, 590, 118, 16)
+            : new Rectangle(502, 598, 129, 18);
+        Assert.InRange(dateBox.Left, dateReference.Left - 3, dateReference.Left + 3);
+        Assert.InRange(dateBox.Right, dateReference.Right - 3, dateReference.Right + 3);
+        Assert.InRange(dateBox.Top, dateReference.Top - 3, dateReference.Top + 3);
+        Assert.InRange(dateBox.Bottom, dateReference.Bottom - 3, dateReference.Bottom + 3);
+
+        var number = fonts.Label(
+            NeonFace.Oxanium23, "11.2", cells[0].MaxWidth, scale: valueScale)!.Value;
+        var unit = fonts.Label(
+            NeonFace.Bold15, "MB", cells[0].MaxWidth, scale: SongSelectionNeonLayout.LatestRecord.UnitScale)!.Value;
+        float gap = 3f;
+        float left = cells[0].ValueCenterX - (number.Size.X + gap + unit.Size.X) / 2f;
+        var rowY = SongSelectionNeonLayout.LatestRecord.ValueAnchor(0, captions).Y;
+        var numberBox = SlantedInk(number, new Vector2(left, rowY), NeonAlign.Left);
+        var unitBox = SlantedInk(unit, new Vector2(left + number.Size.X + gap, rowY), NeonAlign.Left);
+        var sizeBox = Rectangle.Union(numberBox, unitBox);
+        var numberReference = captions ? new Rectangle(173, 590, 43, 16) : new Rectangle(168, 598, 47, 18);
+        var unitReference = captions ? new Rectangle(219, 596, 21, 10) : new Rectangle(218, 606, 21, 10);
+        var sizeReference = captions ? new Rectangle(173, 590, 67, 16) : new Rectangle(168, 598, 72, 18);
+        Assert.InRange(numberBox.Width, numberReference.Width - 3, numberReference.Width + 3);
+        Assert.InRange(unitBox.Width, unitReference.Width - 3, unitReference.Width + 3);
+        Assert.InRange(sizeBox.Width, sizeReference.Width - 3, sizeReference.Width + 3);
+        Assert.InRange(sizeBox.Height, sizeReference.Height - 3, sizeReference.Height + 3);
+        Assert.InRange(sizeBox.Left + sizeBox.Width / 2f, cells[0].ValueCenterX - 3, cells[0].ValueCenterX + 3);
+
+        var author = fonts.Label(
+            NeonFace.Bold18, "approvedtx", cells[1].MaxWidth, scale: authorScale)!.Value;
+        var authorBox = SlantedInk(author, SongSelectionNeonLayout.LatestRecord.ValueAnchor(1, captions), NeonAlign.Center);
+        var authorReference = captions
+            ? new Rectangle(320, 593, 110, 18)
+            : new Rectangle(311, 600, 121, 20);
+        Assert.InRange(authorBox.Width, authorReference.Width - 3, authorReference.Width + 3);
+        Assert.InRange(authorBox.Height, authorReference.Height - 3, authorReference.Height + 3);
+        Assert.InRange(authorBox.Left + authorBox.Width / 2f, cells[1].ValueCenterX - 3, cells[1].ValueCenterX + 3);
+
+        if (!captions)
+            return;
+
+        int[] captionWidths = { 24, 62, 62 };
+        for (int i = 0; i < cells.Count; i++)
+        {
+            var caption = fonts.Label(
+                NeonFace.Caps14, cells[i].Caption, scale: SongSelectionNeonLayout.LatestRecord.CaptionScale)!.Value;
+            var box = SlantedInk(caption, SongSelectionNeonLayout.LatestRecord.CaptionAnchor(i), NeonAlign.Center);
+            Assert.InRange(box.Width, captionWidths[i] - 3, captionWidths[i] + 3);
+            Assert.InRange(box.Height, 10 - 3, 10 + 3);
+            Assert.InRange(box.Top, 621 - 3, 621 + 3);
+            Assert.InRange(box.Left + box.Width / 2f, cells[i].CaptionCenterX - 3, cells[i].CaptionCenterX + 3);
         }
     }
 

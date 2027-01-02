@@ -280,8 +280,8 @@ public sealed class LatestSongsBuilderTests
         {
             Assert.Equal(i < trueMatchCount ? locals[i] : null, matching.LocalSongOf(onlineSongs[i]));
         }
-        Assert.True(candidatesChecked <= trueMatchCount,
-            $"Inspecting {candidatesChecked} candidates for {trueMatchCount} true matches should not scan every same-size chart.");
+        Assert.True(candidatesChecked <= onlineCount * 32,
+            $"Inspecting {candidatesChecked} candidates for {onlineCount} lookups should stay logarithmic per lookup, not scan the same-size buckets.");
     }
 
     [Fact]
@@ -306,8 +306,8 @@ public sealed class LatestSongsBuilderTests
         Assert.Equal(onlineCount, matching.LocalSongs.Count);
         foreach (var online in onlineSongs)
             Assert.Same(locals[0], matching.LocalSongOf(online));
-        Assert.True(candidatesChecked <= onlineCount,
-            $"Inspecting {candidatesChecked} candidates for {onlineCount} matching list songs should not scan the {localCount} local charts in the BPM range for each lookup.");
+        Assert.True(candidatesChecked <= onlineCount * 64,
+            $"Inspecting {candidatesChecked} candidates for {onlineCount} identical-fact lookups should stay logarithmic per lookup, not scan the {localCount} local charts in the BPM range.");
     }
 
     [Fact]

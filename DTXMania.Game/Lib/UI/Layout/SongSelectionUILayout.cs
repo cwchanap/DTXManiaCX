@@ -447,6 +447,26 @@ namespace DTXMania.Game.Lib.UI.Layout
             }
 
             /// <summary>
+            /// The same budget, also keeping clear of the item counter when the title's
+            /// vertical band crosses it: the title then stops its gap before the counter's
+            /// actual occupied left edge. Rows whose band is clear of the counter keep the
+            /// full screen-edge budget.
+            /// </summary>
+            public static float TitleWidthBudgetToScreenEdge(
+                float titleLeftX, float titleTop, float titleHeight, Rectangle counterBounds)
+            {
+                float budget = TitleWidthBudgetToScreenEdge(titleLeftX);
+                if (titleHeight <= 0f || counterBounds.Width <= 0 || counterBounds.Height <= 0)
+                    return budget;
+                if (titleTop + titleHeight <= counterBounds.Top || titleTop >= counterBounds.Bottom)
+                    return budget;
+
+                float inkStart = titleLeftX + TextPositionX * TitleDisplayScale;
+                float counterLimit = counterBounds.Left - SongSelectionUILayout.ItemCounter.TitleGap - inkStart;
+                return Math.Max(0f, Math.Min(budget, counterLimit));
+            }
+
+            /// <summary>
             /// The Latest songs row's extra parts on NX skins (DTXCX-85): a check or cloud
             /// icon between the picture and the title, which moves right by its shift, and
             /// the brightness of a row that is not downloaded.
@@ -529,8 +549,26 @@ namespace DTXMania.Game.Lib.UI.Layout
             public const int ShadowOffsetX = 1; // Text shadow X offset
             public const int ShadowOffsetY = 1; // Text shadow Y offset
             public const int DigitAdvance = 16; // NX bitmap digits step left 16px from BaseX
+            public const int CellSize = 16;     // Bitmap counter cell width and height
+            public const int TitleGap = 12;     // Ink gap kept between a title that crosses it and the counter
 
             public static Vector2 BasePosition => new Vector2(BaseX, BaseY);
+
+            /// <summary>The cells the bitmap counter occupies for <paramref name="characters"/> symbols.</summary>
+            public static Rectangle DigitBounds(int characters)
+            {
+                int count = Math.Max(0, characters);
+                return new Rectangle(
+                    BaseX - Math.Max(0, count - 1) * DigitAdvance, BaseY,
+                    count * DigitAdvance, CellSize);
+            }
+
+            /// <summary>The font-drawn counter's occupied bounds, right-aligned at BaseX.</summary>
+            public static Rectangle TextBounds(float width, float height) => new(
+                (int)MathF.Floor(BaseX - Math.Max(0f, width)),
+                BaseY,
+                (int)MathF.Ceiling(Math.Max(0f, width)),
+                (int)MathF.Ceiling(Math.Max(0f, height)));
         }
 
         #endregion
