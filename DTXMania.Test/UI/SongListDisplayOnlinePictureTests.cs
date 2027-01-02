@@ -102,6 +102,16 @@ public sealed class SongListDisplayOnlinePictureTests : IDisposable
         display.Update(0);
         Assert.Equal(beforeMove, loader.TextureRequests.Count);
 
+        // A failed row does not ask again at every later rest while its bar stays cached.
+        display.MoveNext();
+        display.Update(1.0);
+        Assert.False(display.IsScrolling);
+        foreach (var request in loader.TextureRequests.Skip(beforeMove))
+        {
+            var path = await request.ResolvePathAsync(CancellationToken.None);
+            Assert.True(path == null || IdOf(path) != "song-0", "row 0 asked again at the next rest");
+        }
+
         // At row 15 the visible-plus-margin window covers rows 4..28, so row 0's
         // bar is released; back at row 0 the new bar asks again.
         display.SelectedIndex = 15;

@@ -1142,6 +1142,8 @@ namespace DTXMania.Game.Lib.Stage
         private void RebuildByAuthorBrowse()
         {
             var browse = _builtTabs[SongSelectionTab.ByAuthor].Browse;
+            if (_tabs.ActiveTab == SongSelectionTab.ByAuthor && CaptureCursorLists() is { } lists)
+                _cursorListsBeforeRefresh ??= new CursorListsBeforeRefresh(SongSelectionTab.ByAuthor, lists);
             browse.RebuildLater(browse.CapturePath());
         }
 
