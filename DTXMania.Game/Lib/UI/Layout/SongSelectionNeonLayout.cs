@@ -56,7 +56,7 @@ namespace DTXMania.Game.Lib.UI.Layout
 
     internal readonly record struct NeonGraphBar(int Lane, Rectangle Bounds, Color Color);
 
-    internal enum NeonTargetKind { Tab, DrumHints, KeyboardHints, Search, Confirm, Help }
+    internal enum NeonTargetKind { Tab, DrumHints, KeyboardHints, Search, Help }
 
     internal readonly record struct NeonClickTarget(
         NeonTargetKind Kind, Rectangle Bounds, SongSelectionTab Tab = default);
@@ -103,7 +103,6 @@ namespace DTXMania.Game.Lib.UI.Layout
             targets.Add(new(NeonTargetKind.KeyboardHints, Header.KeyboardHints));
             if (allSongs)
                 targets.Add(new(NeonTargetKind.Search, ListHeader.SearchIcon));
-            targets.Add(new(NeonTargetKind.Confirm, ConfirmBounds(keyboardHints)));
             targets.Add(new(NeonTargetKind.Help,
                 Help.Ring(keyboardHints, captions, allSongs, hasAuthorKey, hasDeleteKey)));
             return targets;

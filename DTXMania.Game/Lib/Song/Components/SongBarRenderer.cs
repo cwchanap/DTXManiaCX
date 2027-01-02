@@ -5,9 +5,7 @@ using DTXMania.Game.Lib.UI;
 using DTXMania.Game.Lib.UI.Layout;
 using DTXMania.Game.Lib.Resources;
 using System;
-using System.Collections.Generic;
 using System.IO;
-using System.Linq;
 using SongRank = DTXMania.Game.Lib.Song.Entities.SongRank;
 
 namespace DTXMania.Game.Lib.Song.Components
@@ -129,13 +127,20 @@ namespace DTXMania.Game.Lib.Song.Components
         /// long titles compressed horizontally. Must run in the Update phase.
         /// <paramref name="font"/> is the per-bar display face the cache entry
         /// already chose for this title (null keeps the shared <see cref="SetFont"/>
-        /// font, the CJK-capable fallback). <paramref name="maxRenderWidth"/> is the ink
-        /// budget, or null for the shared one. Returns false when no font is set or
+        /// font, the CJK-capable fallback). Returns false when no font is set or
         /// there is nothing to draw.
         /// </summary>
-        public bool RenderTitle(
-            SongListNode songNode, RenderTarget2D target, SpriteFont? font = null, float? maxRenderWidth = null)
+        public bool RenderTitle(SongListNode songNode, RenderTarget2D target, SpriteFont? font = null) =>
+            RenderTitleAndMeasure(songNode, target, out _, font);
+
+        /// <summary>
+        /// <see cref="RenderTitle"/> plus the rendered ink width in render pixels,
+        /// which the bar stores so counter overlaps can squeeze the texture at draw time.
+        /// </summary>
+        public bool RenderTitleAndMeasure(
+            SongListNode songNode, RenderTarget2D target, out float inkRenderWidth, SpriteFont? font = null)
         {
+            inkRenderWidth = 0f;
             var face = font ?? _font;
             if (face == null || _spriteBatch == null || songNode == null || target == null)
                 return false;
@@ -153,7 +158,7 @@ namespace DTXMania.Game.Lib.Song.Components
                 // Measure text at native scale, then project to 2x to determine if compression is needed
                 var textSize = face.MeasureString(displayText);
                 var scaledTextWidth = textSize.X * renderScale;
-                float maxWidth = maxRenderWidth ?? ResolveMaxTitleRenderWidth(theme, songNode.OnlineSong != null);
+                float maxWidth = ResolveMaxTitleRenderWidth(theme, songNode.OnlineSong != null);
 
                 // Calculate horizontal compression if text exceeds max width
                 float horizontalScale = renderScale;
@@ -197,6 +202,7 @@ namespace DTXMania.Game.Lib.Song.Components
                     _graphicsDevice.SetRenderTargets(previousRenderTargets);
                 }
 
+                inkRenderWidth = textSize.X * horizontalScale;
                 return true;
             }
             catch (Exception)
@@ -243,23 +249,6 @@ namespace DTXMania.Game.Lib.Song.Components
         }
 
         /// <summary>
-        /// Title render budget for a row at <paramref name="titleBand"/>: the shared budget,
-        /// tightened by the item counter's occupied bounds when the band crosses the counter.
-        /// </summary>
-        internal static float ResolveMaxTitleRenderWidth(
-            ISkinTheme theme, bool latest, float titleLeftX, Rectangle titleBand, Rectangle? counterBounds)
-        {
-            float width = ResolveMaxTitleRenderWidth(theme, latest);
-            if (counterBounds is { Width: > 0, Height: > 0 } counter)
-            {
-                float displayBudget = SongSelectionUILayout.SongBars.TitleWidthBudgetToScreenEdge(
-                    titleLeftX, titleBand.Top, titleBand.Height, counter);
-                width = Math.Min(width, displayBudget * SongSelectionUILayout.SongBars.TitleRenderScale);
-            }
-            return Math.Max(0f, width);
-        }
-
-        /// <summary>
         /// Clear lamp for a score node at one difficulty and exact speed profile,
         /// or null for non-score nodes. The generator owns the texture (do not
         /// release it).
@@ -283,11 +272,7 @@ namespace DTXMania.Game.Lib.Song.Components
         /// null when the chart names none, the named file is missing, or the reference
         /// is unusable. Shared by song rows, the Chart author window and the big picture.
         /// </summary>
-        internal static string? GetResolvedPreviewImagePath(
-            SongListNode? songNode,
-            Func<string, bool>? fileExists = null,
-            Func<string, IEnumerable<string>>? listEntries = null,
-            Func<string, bool>? directoryExists = null)
+        internal static string? GetResolvedPreviewImagePath(SongListNode? songNode)
         {
             var chart = songNode?.DatabaseChart;
             var filePath = chart?.FilePath;
@@ -304,8 +289,7 @@ namespace DTXMania.Game.Lib.Song.Components
                 return null;
             }
 
-            return ResolvePreviewImagePath(
-                songDirectory, chart.PreviewImage, fileExists, listEntries, directoryExists);
+            return ResolvePreviewImagePath(songDirectory, chart.PreviewImage);
         }
 
         /// <summary>
@@ -327,47 +311,30 @@ namespace DTXMania.Game.Lib.Song.Components
         }
 
         /// <summary>
-        /// Finds the chart's own picture in <paramref name="songDirectory"/>: exact first,
-        /// then a unique case-insensitive match (<see cref="SongFileLookup"/>). Returns
-        /// null when the chart names none or the named file is missing or ambiguous, so
-        /// callers fall through to the conventional preview/jacket/banner names or the
-        /// default picture.
+        /// Finds the chart's own picture against its chart directory. A plain filename
+        /// uses SongFileLookup's exact-then-in-folder fallback. Rooted and parent-relative
+        /// references keep the previous exact Combine/GetFullPath behavior; resolving a
+        /// case drift above the chart directory does not walk from the machine root.
         /// </summary>
-        internal static string? ResolvePreviewImagePath(
-            string? songDirectory,
-            string? previewImage,
-            Func<string, bool>? fileExists = null,
-            Func<string, IEnumerable<string>>? listEntries = null,
-            Func<string, bool>? directoryExists = null)
+        internal static string? ResolvePreviewImagePath(string? songDirectory, string? previewImage)
         {
-            if (string.IsNullOrEmpty(previewImage))
+            if (string.IsNullOrWhiteSpace(previewImage))
                 return null;
 
-            var exists = fileExists ?? File.Exists;
-            var list = listEntries ?? Directory.EnumerateFileSystemEntries;
             try
             {
-                var normalized = previewImage
-                    .Replace('\\', Path.DirectorySeparatorChar)
-                    .Replace('/', Path.DirectorySeparatorChar);
-                if (Path.IsPathRooted(normalized) || IsDriveLetterRooted(normalized))
+                if (!string.IsNullOrEmpty(songDirectory)
+                    && SongFileLookup.Resolve(
+                        songDirectory, previewImage, File.Exists, Directory.EnumerateFileSystemEntries) is { } contained)
                 {
-                    return SongFileLookup.ResolveAbsolute(normalized, exists, list, directoryExists);
+                    return contained;
                 }
 
-                if (string.IsNullOrEmpty(songDirectory))
+                if (string.IsNullOrEmpty(songDirectory) && !Path.IsPathRooted(previewImage))
                     return null;
 
-                if (HasParentDirectorySegment(normalized))
-                {
-                    // #PREIMAGE may point above the chart directory (e.g. ../cover.png),
-                    // as the old Path.Combine resolution allowed; collapse the parent
-                    // segments lexically and resolve the combined path from the root.
-                    return SongFileLookup.ResolveAbsolute(
-                        Path.Combine(songDirectory, normalized), exists, list, directoryExists);
-                }
-
-                return SongFileLookup.Resolve(songDirectory, previewImage, exists, list);
+                var exact = Path.GetFullPath(Path.Combine(songDirectory ?? string.Empty, previewImage));
+                return File.Exists(exact) ? exact : null;
             }
             catch (Exception)
             {
@@ -375,16 +342,6 @@ namespace DTXMania.Game.Lib.Song.Components
                 return null;
             }
         }
-
-        private static bool HasParentDirectorySegment(string normalized) =>
-            normalized
-                .Split(Path.DirectorySeparatorChar, StringSplitOptions.RemoveEmptyEntries)
-                .Any(segment => string.Equals(segment, "..", StringComparison.Ordinal));
-
-        private static bool IsDriveLetterRooted(string normalized) =>
-            normalized.Length >= 2
-            && normalized[1] == ':'
-            && char.IsAsciiLetter(normalized[0]);
 
         /// <summary>NX CSongManager title of the BACK node.</summary>
         internal const string BackBoxDisplayText = "<< BACK";
@@ -562,17 +519,8 @@ namespace DTXMania.Game.Lib.Song.Components
         /// <summary>A jacket load was started (or there is nothing to load).</summary>
         internal bool PreviewImageRequested { get; set; }
 
-        /// <summary>
-        /// The rest of the list an online row's picture request belongs to (DTXCX-85);
-        /// -1 when none is in flight.
-        /// </summary>
-        internal int OnlinePreviewRest { get; set; } = -1;
-
-        /// <summary>
-        /// A picture request for this online row failed during the current screen visit;
-        /// it asks again only after leaving the screen and coming back.
-        /// </summary>
-        internal bool OnlinePreviewFailed { get; set; }
+        /// <summary>Ink width of the pooled title in render pixels; 0 before a successful render.</summary>
+        internal float TitleInkWidth { get; set; }
 
         /// <summary>
         /// The title was rendered once, successfully or not. A failed render
@@ -580,9 +528,6 @@ namespace DTXMania.Game.Lib.Song.Components
         /// its direct-text fallback until it leaves the cache.
         /// </summary>
         internal bool TitleRenderAttempted { get; set; }
-
-        /// <summary>Render-pixel width the current pooled title was fitted to (see ResolveMaxTitleRenderWidth).</summary>
-        internal float TitleRenderWidth { get; set; } = -1f;
 
         private volatile bool _released;
 

@@ -53,8 +53,7 @@ public sealed class OnlineLibraryTests : IDisposable
         Func<string?>? address = null,
         TimeSpan? timeout = null,
         ILogger<OnlineLibrary>? logger = null,
-        string? previewFolder = null,
-        Action? onSkippedBeforeCleanup = null)
+        string? previewFolder = null)
     {
         handler ??= new FakeHttpHandler();
         var folder = previewFolder ?? Path.Combine(_root, Guid.NewGuid().ToString("N"), "LibraryPreviews");
@@ -63,8 +62,7 @@ public sealed class OnlineLibraryTests : IDisposable
             client,
             address ?? (() => BaseAddress),
             folder,
-            logger,
-            onSkippedBeforeCleanup);
+            logger);
         _disposables.Add(library);
         return (library, handler, folder);
     }
@@ -77,22 +75,6 @@ public sealed class OnlineLibraryTests : IDisposable
             if (DateTime.UtcNow >= deadline)
                 throw new Xunit.Sdk.XunitException("Condition was not met in time.");
             await Task.Delay(10);
-        }
-    }
-
-    private static WeakReference WeakSongOfCurrentList(OnlineLibrary library)
-    {
-        var song = library.Current!.Songs[0];
-        return new WeakReference(song);
-    }
-
-    private static void ForceGarbageCollection()
-    {
-        for (var pass = 0; pass < 3; pass++)
-        {
-            GC.Collect();
-            GC.WaitForPendingFinalizers();
-            GC.Collect();
         }
     }
 
@@ -386,29 +368,6 @@ public sealed class OnlineLibraryTests : IDisposable
         Assert.Equal("second", library.Current!.Songs[0].Id);
     }
 
-    [Fact]
-    public async Task AdoptedLists_ShouldNotRetainSongsAfterCallersDropThem()
-    {
-        var (library, handler, _) = CreateLibrary();
-        var listCalls = 0;
-        handler.Respond = (request, _, _) =>
-        {
-            if (!IsListRequest(request))
-                return Task.FromResult(new HttpResponseMessage(HttpStatusCode.NotFound));
-            var call = System.Threading.Interlocked.Increment(ref listCalls);
-            return Task.FromResult(JsonResponse(ListJson(SongJson($"song-{call}"))));
-        };
-
-        await library.RequestListAsync();
-        var weakSong = WeakSongOfCurrentList(library);
-        for (var visit = 0; visit < 3; visit++)
-            await library.RequestListAsync();
-        ForceGarbageCollection();
-
-        Assert.NotNull(library.Current);
-        Assert.False(weakSong.IsAlive);
-    }
-
     // ── Files ───────────────────────────────────────────────────────────
 
     [Theory]
@@ -696,38 +655,6 @@ public sealed class OnlineLibraryTests : IDisposable
     }
 
     [Fact]
-    public async Task FetchFile_ShouldNotExposeHalfWrittenFileUnderFinalName()
-    {
-        var (library, handler, folder) = CreateLibrary();
-        var firstRead = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        var first = new byte[] { 1, 2, 3 };
-        var second = new byte[] { 4, 5, 6 };
-        handler.Respond = (request, _, _) =>
-        {
-            if (IsListRequest(request))
-                return Task.FromResult(JsonResponse(ListJson(SongJson("song-1"))));
-            var content = new StreamContent(new GatedStream(first, second, firstRead, release));
-            content.Headers.ContentType = new MediaTypeHeaderValue("image/png");
-            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = content });
-        };
-        await library.RequestListAsync();
-        var song = library.Current!.Songs[0];
-
-        var fetch = library.FetchFileAsync(song, OnlineFileKind.Image, () => true);
-        await firstRead.Task.WaitAsync(TimeSpan.FromSeconds(2));
-        Assert.Empty(Directory.GetFiles(folder, "*.png"));
-
-        release.SetResult();
-        var path = await fetch.WaitAsync(TimeSpan.FromSeconds(2));
-
-        Assert.NotNull(path);
-        Assert.EndsWith(".png", path);
-        Assert.Equal(first.Concat(second).ToArray(), File.ReadAllBytes(path!));
-        Assert.Empty(Directory.GetFiles(folder, "*.tmp"));
-    }
-
-    [Fact]
     public async Task Startup_ShouldEmptyThePreviewFolderBeforeTheFirstFetch()
     {
         var folder = Path.Combine(_root, Guid.NewGuid().ToString("N"), "LibraryPreviews");
@@ -795,71 +722,6 @@ public sealed class OnlineLibraryTests : IDisposable
         var currentPath = await library.FetchFileAsync(newSong, OnlineFileKind.Image, () => true);
         Assert.Equal(newPath, currentPath);
         Assert.Equal(2, handler.Requests.Count(request => request.Url.EndsWith("/image", StringComparison.Ordinal)));
-    }
-
-    [Fact]
-    public async Task FetchFile_SkippedOperation_ShouldNotDeleteReplacementTemporaryFile()
-    {
-        var skippedEntered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        var releaseSkipped = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        var (library, handler, folder) = CreateLibrary(onSkippedBeforeCleanup: () =>
-        {
-            skippedEntered.TrySetResult();
-            releaseSkipped.Task.GetAwaiter().GetResult();
-        });
-        var songs = Enumerable.Range(0, 4).Select(index => $"blocker-{index}").Append("shared").ToArray();
-        var blockersStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        var releaseBlockers = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        var blockerRequests = 0;
-        var replacementFirstRead = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        var releaseReplacementBody = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        var first = new byte[] { 1, 2 };
-        var second = new byte[] { 3, 4 };
-        handler.Respond = async (request, _, _) =>
-        {
-            if (IsListRequest(request))
-                return JsonResponse(ListJson(songs.Select(id => SongJson(id)).ToArray()));
-            if (request.RequestUri!.AbsolutePath.Contains("blocker-", StringComparison.Ordinal))
-            {
-                if (System.Threading.Interlocked.Increment(ref blockerRequests) == 4)
-                    blockersStarted.TrySetResult();
-                await releaseBlockers.Task.WaitAsync(TimeSpan.FromSeconds(5));
-                return BytesResponse(new byte[] { 9 }, "image/png");
-            }
-            var content = new StreamContent(new GatedStream(first, second, replacementFirstRead, releaseReplacementBody));
-            content.Headers.ContentType = new MediaTypeHeaderValue("image/png");
-            return new HttpResponseMessage(HttpStatusCode.OK) { Content = content };
-        };
-        await library.RequestListAsync();
-        var list = library.Current!.Songs;
-        var shared = list.Single(song => song.Id == "shared");
-
-        var blockerFetches = list.Where(song => song.Id.StartsWith("blocker-", StringComparison.Ordinal))
-            .Select(song => library.FetchFileAsync(song, OnlineFileKind.Image, () => true))
-            .ToArray();
-        await blockersStarted.Task.WaitAsync(TimeSpan.FromSeconds(2));
-
-        var oldWanted = true;
-        var oldFetch = library.FetchFileAsync(shared, OnlineFileKind.Image, () => oldWanted);
-        await Task.Delay(50);
-        oldWanted = false;
-        releaseBlockers.SetResult();
-        await Task.WhenAll(blockerFetches).WaitAsync(TimeSpan.FromSeconds(2));
-        await skippedEntered.Task.WaitAsync(TimeSpan.FromSeconds(2));
-
-        var replacementFetch = library.FetchFileAsync(shared, OnlineFileKind.Image, () => true);
-        await replacementFirstRead.Task.WaitAsync(TimeSpan.FromSeconds(2));
-        Assert.NotEmpty(Directory.GetFiles(folder, "*.tmp"));
-
-        releaseSkipped.SetResult();
-        Assert.Null(await oldFetch.WaitAsync(TimeSpan.FromSeconds(2)));
-        releaseReplacementBody.SetResult();
-        var path = await replacementFetch.WaitAsync(TimeSpan.FromSeconds(2));
-
-        Assert.NotNull(path);
-        Assert.True(File.Exists(path));
-        Assert.Equal(first.Concat(second).ToArray(), File.ReadAllBytes(path!));
-        Assert.Empty(Directory.GetFiles(folder, "*.tmp"));
     }
 
     [Fact]
@@ -967,74 +829,4 @@ public sealed class OnlineLibraryTests : IDisposable
         }
     }
 
-    private sealed class GatedStream : Stream
-    {
-        private readonly byte[] _first;
-        private readonly byte[] _second;
-        private readonly TaskCompletionSource _firstRead;
-        private readonly TaskCompletionSource _release;
-        private int _stage;
-
-        public GatedStream(
-            byte[] first,
-            byte[] second,
-            TaskCompletionSource firstRead,
-            TaskCompletionSource release)
-        {
-            _first = first;
-            _second = second;
-            _firstRead = firstRead;
-            _release = release;
-        }
-
-        public override bool CanRead => true;
-        public override bool CanSeek => false;
-        public override bool CanWrite => false;
-        public override long Length => throw new NotSupportedException();
-        public override long Position
-        {
-            get => throw new NotSupportedException();
-            set => throw new NotSupportedException();
-        }
-
-        public override async ValueTask<int> ReadAsync(
-            Memory<byte> buffer,
-            CancellationToken cancellationToken = default)
-        {
-            var stage = Volatile.Read(ref _stage);
-            if (stage == 0)
-            {
-                Volatile.Write(ref _stage, 1);
-                _firstRead.TrySetResult();
-                _first.CopyTo(buffer);
-                return _first.Length;
-            }
-            if (stage == 1)
-            {
-                await _release.Task.WaitAsync(cancellationToken);
-                Volatile.Write(ref _stage, 2);
-                _second.CopyTo(buffer);
-                return _second.Length;
-            }
-            return 0;
-        }
-
-        public override Task<int> ReadAsync(
-            byte[] buffer,
-            int offset,
-            int count,
-            CancellationToken cancellationToken) =>
-            ReadAsync(buffer.AsMemory(offset, count), cancellationToken).AsTask();
-
-        public override int Read(byte[] buffer, int offset, int count) =>
-            ReadAsync(buffer, offset, count, CancellationToken.None).GetAwaiter().GetResult();
-
-        public override void Flush()
-        {
-        }
-
-        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
-        public override void SetLength(long value) => throw new NotSupportedException();
-        public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
-    }
 }

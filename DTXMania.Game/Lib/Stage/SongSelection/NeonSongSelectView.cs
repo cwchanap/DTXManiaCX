@@ -125,7 +125,6 @@ namespace DTXMania.Game.Lib.Stage.SongSelection
             list.ThumbnailSize = ThumbnailSize;
             list.FolderJacketSize = FolderJacketSize;
             list.RenderTitleTextures = false;
-            list.VisibleRows = SongSelectionNeonLayout.Rows.Count;
         }
 
         /// <summary>

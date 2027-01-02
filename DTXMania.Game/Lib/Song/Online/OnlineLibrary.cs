@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
-using System.Runtime.CompilerServices;
 using System.Threading;
 using System.Threading.Tasks;
 using DTXMania.Game.Lib.Utilities;
@@ -23,36 +22,29 @@ public sealed class OnlineLibrary : IDisposable
     private readonly Func<string?> _getConfiguredAddress;
     private readonly string _previewFolder;
     private readonly ILogger _logger;
-    private readonly Action? _onSkippedBeforeCleanup;
     private readonly SemaphoreSlim _fetchSlots = new(MaxConcurrentFetches, MaxConcurrentFetches);
     private readonly CancellationTokenSource _disposeSource = new();
     private readonly object _gate = new();
-    private readonly Dictionary<FetchKey, string> _fetchedPaths = new();
-    private readonly Dictionary<FetchKey, FetchOperation> _inFlight = new();
-    private readonly ConditionalWeakTable<OnlineSong, SongListOrigin> _songListNumbers = new();
+    private readonly Dictionary<(OnlineSong Song, OnlineFileKind Kind), Task<string?>> _fetches = new();
     private readonly Task _startupCleanup;
 
     private OnlineSongList? _lastList;
     private string? _etag;
-    private int _listNumber;
+    private int _fileNumber;
     private Task? _listRequest;
     private volatile OnlineSongList? _current;
     private bool _disposed;
 
-    // onSkippedBeforeCleanup is a test seam: it pauses a skipped operation after it has
-    // left _inFlight and before its cleanup runs.
     internal OnlineLibrary(
         OnlineLibraryClient client,
         Func<string?> getConfiguredAddress,
         string? previewFolder = null,
-        ILogger? logger = null,
-        Action? onSkippedBeforeCleanup = null)
+        ILogger? logger = null)
     {
         _client = client ?? throw new ArgumentNullException(nameof(client));
         _getConfiguredAddress = getConfiguredAddress ?? throw new ArgumentNullException(nameof(getConfiguredAddress));
         _previewFolder = previewFolder ?? AppPaths.GetLibraryPreviewsPath();
         _logger = logger ?? NullLogger.Instance;
-        _onSkippedBeforeCleanup = onSkippedBeforeCleanup;
         _startupCleanup = Task.Run(ClearPreviewFolder);
     }
 
@@ -77,11 +69,10 @@ public sealed class OnlineLibrary : IDisposable
     }
 
     /// <summary>
-    /// Fetches one preview file for the current list. The same file is fetched once per
-    /// list for any number of callers. A request no longer wanted when its turn comes is
-    /// skipped without a request; a fetch that already runs finishes and keeps its file
-    /// even when its caller cancelled or stopped wanting it. Returns the file path, or null
-    /// when the list says the file does not exist, the fetch failed or the caller gave up.
+    /// Fetches one preview file. The same file is fetched once per list for any number
+    /// of callers. At most four downloads run; a caller whose turn comes after it stopped
+    /// wanting the file leaves without a request. A download that already runs uses the
+    /// library token, so it finishes and keeps its file after the caller leaves.
     /// </summary>
     public async Task<string?> FetchFileAsync(
         OnlineSong song,
@@ -99,49 +90,83 @@ public sealed class OnlineLibrary : IDisposable
         if (address == null)
             return null;
 
-        FetchKey key;
         lock (_gate)
         {
             if (_disposed || _current == null)
                 return null;
-            // An old list's song keeps the number of the list it came from, even after a
-            // newer list became Current: two lists sharing a song id never share files.
-            // The weak table lets songs of replaced lists be collected once callers drop them.
-            var listNumber = _songListNumbers.TryGetValue(song, out var origin) ? origin.Number : _listNumber;
-            key = new FetchKey(listNumber, song.Id, kind);
         }
 
         if (cancellationToken.IsCancellationRequested || !isStillWanted())
             return null;
 
-        FetchOperation? operation;
+        var key = (song, kind);
+        Task<string?>? cached;
         lock (_gate)
         {
-            if (_disposed)
-                return null;
-            if (_fetchedPaths.TryGetValue(key, out var fetchedPath))
-            {
-                if (File.Exists(fetchedPath))
-                    return fetchedPath;
-                _fetchedPaths.Remove(key);
-            }
-
-            if (!_inFlight.TryGetValue(key, out operation))
-            {
-                var created = operation = new FetchOperation(key, address);
-                _inFlight[key] = created;
-                _ = Task.Run(() => RunFetchOperationAsync(created));
-            }
-            operation.Waiters.Add(new FetchWaiter(isStillWanted, cancellationToken));
+            _fetches.TryGetValue(key, out cached);
         }
+        if (cached != null)
+            return await WaitForFetchAsync(cached, isStillWanted, cancellationToken).ConfigureAwait(false);
 
+        var slotAcquired = false;
+        var slotTransferred = false;
         try
         {
-            var path = await operation.Completion.Task.WaitAsync(cancellationToken).ConfigureAwait(false);
-            if (string.IsNullOrEmpty(path))
-                return null;
+            await _fetchSlots.WaitAsync(cancellationToken).ConfigureAwait(false);
+            slotAcquired = true;
             if (cancellationToken.IsCancellationRequested || !isStillWanted())
                 return null;
+
+            Task<string?> fetch;
+            lock (_gate)
+            {
+                if (_disposed)
+                    return null;
+                if (!_fetches.TryGetValue(key, out fetch!))
+                {
+                    var fileNumber = ++_fileNumber;
+                    fetch = Task.Run(() => DownloadFileAsync(key, address, fileNumber));
+                    _fetches[key] = fetch;
+                    slotTransferred = true;
+                    _ = fetch.ContinueWith(
+                        completed =>
+                        {
+                            if (completed.Result == null)
+                                RemoveFetch(key, fetch);
+                        },
+                        CancellationToken.None,
+                        TaskContinuationOptions.ExecuteSynchronously,
+                        TaskScheduler.Default);
+                }
+            }
+
+            return await WaitForFetchAsync(fetch, isStillWanted, cancellationToken).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException)
+        {
+            return null;
+        }
+        finally
+        {
+            if (slotAcquired && !slotTransferred)
+                _fetchSlots.Release();
+        }
+    }
+
+    private static async Task<string?> WaitForFetchAsync(
+        Task<string?> fetch,
+        Func<bool> isStillWanted,
+        CancellationToken cancellationToken)
+    {
+        try
+        {
+            var path = await fetch.WaitAsync(cancellationToken).ConfigureAwait(false);
+            if (string.IsNullOrEmpty(path)
+                || cancellationToken.IsCancellationRequested
+                || !isStillWanted())
+            {
+                return null;
+            }
             return path;
         }
         catch (OperationCanceledException)
@@ -211,10 +236,8 @@ public sealed class OnlineLibrary : IDisposable
                     {
                         _lastList = result.List;
                         _etag = result.ETag;
-                        _listNumber++;
                         _current = result.List;
-                        foreach (var song in result.List.Songs)
-                            _songListNumbers.AddOrUpdate(song, new SongListOrigin(_listNumber));
+                        _fetches.Clear();
                     }
                     break;
                 case OnlineListResultKind.NotModified:
@@ -242,111 +265,54 @@ public sealed class OnlineLibrary : IDisposable
             _logger.LogInformation("The song library list request was refused: {Reason}", reason);
     }
 
-    private async Task RunFetchOperationAsync(FetchOperation operation)
+    private async Task<string?> DownloadFileAsync(
+        (OnlineSong Song, OnlineFileKind Kind) key,
+        string address,
+        int fileNumber)
     {
-        var slotAcquired = false;
-        var tempUsed = false;
-        string? finalPath = null;
-        var tempPath = Path.Combine(_previewFolder, BaseFileName(operation.Key) + ".tmp");
+        string? path = null;
+        string? result = null;
         try
         {
             await _startupCleanup.ConfigureAwait(false);
-            await _fetchSlots.WaitAsync(_disposeSource.Token).ConfigureAwait(false);
-            slotAcquired = true;
-
-            if (!ShouldFetchWhenTurn(operation))
-            {
-                _onSkippedBeforeCleanup?.Invoke();
-                return;
-            }
-
             var extension = await _client.DownloadFileAsync(
-                operation.Address,
-                operation.Key.Kind,
-                operation.Key.SongId,
-                () =>
+                address,
+                key.Kind,
+                key.Song.Id,
+                fileExtension =>
                 {
                     Directory.CreateDirectory(_previewFolder);
-                    var stream = new FileStream(tempPath, FileMode.Create, FileAccess.Write, FileShare.None, 81920, useAsync: true);
-                    tempUsed = true;
-                    return stream;
+                    path = Path.Combine(
+                        _previewFolder,
+                        $"{fileNumber}-{key.Song.Id}-{(key.Kind == OnlineFileKind.Image ? "image" : "preview")}{fileExtension}");
+                    return new FileStream(path, FileMode.Create, FileAccess.Write, FileShare.None, 81920, useAsync: true);
                 },
                 _disposeSource.Token).ConfigureAwait(false);
 
-            if (extension == null)
-                return;
-
-            var destination = Path.Combine(_previewFolder, BaseFileName(operation.Key) + extension);
-            File.Move(tempPath, destination, overwrite: true);
-            finalPath = destination;
+            if (extension != null)
+                result = path;
         }
         catch (Exception)
         {
-            finalPath = null;
+            result = null;
         }
         finally
         {
-            if (slotAcquired)
-                _fetchSlots.Release();
-            // A skipped operation never opened a temporary file: never touch the path a
-            // replacement operation for the same key may already be writing.
-            if (finalPath == null && tempUsed)
-                TryDeleteFile(tempPath);
-            CompleteOperation(operation, finalPath);
+            _fetchSlots.Release();
         }
+
+        if (result == null && path != null)
+            TryDeleteFile(path);
+        return result;
     }
 
-    private bool ShouldFetchWhenTurn(FetchOperation operation)
-    {
-        while (true)
-        {
-            FetchWaiter[] waiters;
-            lock (_gate)
-            {
-                if (_disposed)
-                    return false;
-                waiters = operation.Waiters.ToArray();
-            }
-
-            var wanted = false;
-            foreach (var waiter in waiters)
-            {
-                if (!waiter.CancellationToken.IsCancellationRequested && waiter.IsStillWanted())
-                {
-                    wanted = true;
-                    break;
-                }
-            }
-
-            lock (_gate)
-            {
-                if (wanted)
-                    return true;
-                // Waiters are only ever added: the same count means nobody joined meanwhile.
-                if (operation.Waiters.Count == waiters.Length)
-                {
-                    RemoveInFlight(operation);
-                    return false;
-                }
-            }
-        }
-    }
-
-    private void CompleteOperation(FetchOperation operation, string? path)
+    private void RemoveFetch((OnlineSong Song, OnlineFileKind Kind) key, Task<string?> fetch)
     {
         lock (_gate)
         {
-            if (path != null)
-                _fetchedPaths[operation.Key] = path;
-            RemoveInFlight(operation);
-            operation.Completion.TrySetResult(path);
+            if (_fetches.TryGetValue(key, out var current) && ReferenceEquals(current, fetch))
+                _fetches.Remove(key);
         }
-    }
-
-    private void RemoveInFlight(FetchOperation operation)
-    {
-        if (_inFlight.TryGetValue(operation.Key, out var current) && ReferenceEquals(current, operation))
-            _inFlight.Remove(operation.Key);
     }
 
     private void SetCurrent(OnlineSongList? list)
@@ -390,9 +356,6 @@ public sealed class OnlineLibrary : IDisposable
         }
     }
 
-    private static string BaseFileName(FetchKey key) =>
-        $"{key.Number}-{key.SongId}-{(key.Kind == OnlineFileKind.Image ? "image" : "preview")}";
-
     private static void TryDeleteFile(string path)
     {
         try
@@ -416,26 +379,5 @@ public sealed class OnlineLibrary : IDisposable
         }
         _disposeSource.Cancel();
         _client.Dispose();
-    }
-
-    private readonly record struct FetchKey(int Number, string SongId, OnlineFileKind Kind);
-
-    private sealed record SongListOrigin(int Number);
-
-    private sealed record FetchWaiter(Func<bool> IsStillWanted, CancellationToken CancellationToken);
-
-    private sealed class FetchOperation
-    {
-        internal FetchOperation(FetchKey key, string address)
-        {
-            Key = key;
-            Address = address;
-        }
-
-        internal FetchKey Key { get; }
-        internal string Address { get; }
-        internal List<FetchWaiter> Waiters { get; } = new();
-        internal TaskCompletionSource<string?> Completion { get; } =
-            new(TaskCreationOptions.RunContinuationsAsynchronously);
     }
 }

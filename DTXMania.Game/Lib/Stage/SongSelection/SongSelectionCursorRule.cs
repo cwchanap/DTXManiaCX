@@ -5,23 +5,13 @@ using DTXMania.Game.Lib.Song;
 
 namespace DTXMania.Game.Lib.Stage.SongSelection
 {
-    /// <summary>
-    /// One list level with the identities of the rows it holds. It keeps no nodes: a level can
-    /// wait for its tab to be listed again and must not hold on to a replaced library.
-    /// </summary>
+    /// <summary>One list level with the rows it holds. <see cref="FolderKey"/> is the key
+    /// of the folder this list sits in, or null at the top level.</summary>
     internal sealed class CursorListLevel
     {
-        public CursorListLevel(string? folderKey, IEnumerable<SongListNode> rows)
-        {
-            FolderKey = folderKey;
-            Rows = rows.Select(SongSelectionCursorRule.StableIdentity).ToArray();
-        }
+        public string? FolderKey { get; init; }
 
-        /// <summary>The key of the folder this list sits in, or null at the top level.</summary>
-        public string? FolderKey { get; }
-
-        /// <summary>The rows' <see cref="SongSelectionCursorRule.StableIdentity"/>.</summary>
-        public IReadOnlyList<string?> Rows { get; }
+        public IReadOnlyList<SongListNode> Rows { get; init; } = Array.Empty<SongListNode>();
     }
 
     /// <summary>
@@ -73,7 +63,7 @@ namespace DTXMania.Game.Lib.Stage.SongSelection
                 start = $"box:{goneFolder}";
 
             var newRows = newLists[depth].Rows;
-            if (newRows.Contains(start))
+            if (newRows.Any(row => StringComparer.Ordinal.Equals(StableIdentity(row), start)))
                 return start;
 
             return RemainingRow(start, oldLists[depth].Rows, newRows);
@@ -85,14 +75,15 @@ namespace DTXMania.Game.Lib.Stage.SongSelection
         /// there on screen and have a null identity, so they never count.
         /// </summary>
         public static string? RemainingRow(
-            string? row, IReadOnlyList<string?> oldRows, IReadOnlyList<string?> newRows)
+            string? row, IReadOnlyList<SongListNode> oldRows, IReadOnlyList<SongListNode> newRows)
         {
-            int index = oldRows.ToList().IndexOf(row);
+            int index = oldRows.ToList().FindIndex(node => StringComparer.Ordinal.Equals(StableIdentity(node), row));
             if (row == null || index < 0)
                 return row;
 
-            var remaining = newRows.OfType<string>().ToHashSet(StringComparer.Ordinal);
+            var remaining = newRows.Select(StableIdentity).OfType<string>().ToHashSet(StringComparer.Ordinal);
             return oldRows.Skip(index).Concat(oldRows.Take(index).Reverse())
+                .Select(StableIdentity)
                 .OfType<string>()
                 .FirstOrDefault(remaining.Contains);
         }
