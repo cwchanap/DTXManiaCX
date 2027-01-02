@@ -3905,47 +3905,57 @@ namespace DTXMania.Game.Lib.Stage
 
         private void DrawTabBar(SpriteBatch spriteBatch)
         {
-            var theme = CurrentTheme;
+            DrawTabBar(
+                spriteBatch, CurrentTheme, AvailableTabs, _tabs.ActiveTab, _tabIcons, _tabFont ?? _font,
+                _whitePixel);
+        }
+
+        /// <summary>
+        /// Draws the tab strip: the skin's icon sheet when present, else the tab names
+        /// with their backing in the footer band. Also used by the graphics fixture.
+        /// </summary>
+        internal static void DrawTabBar(
+            SpriteBatch spriteBatch, ISkinTheme theme, IReadOnlyList<SongSelectionTab> tabs,
+            SongSelectionTab activeTab, ITexture? tabIcons, IFont? font, Texture2D? whitePixel)
+        {
             var origin = ResolveTabStripPosition(theme);
             float x = origin.X;
             float y = origin.Y;
-            var tabs = AvailableTabs;
-            if (_tabIcons != null)
+            if (tabIcons != null)
             {
                 for (int index = 0; index < tabs.Count; index++)
                 {
                     var tab = tabs[index];
-                    bool active = tab == _tabs.ActiveTab;
+                    bool active = tab == activeTab;
                     const int size = SongSelectionUILayout.Tabs.IconSize;
                     var target = new Rectangle((int)x, (int)y, size, size);
                     var source = NeonIconCells.IconSource(SongSelectionNeonLayout.Tabs.For(tab).Icon);
-                    _tabIcons.Draw(spriteBatch, target, source, active ? Color.White : Color.White * 0.6f,
+                    tabIcons.Draw(spriteBatch, target, source, active ? Color.White : Color.White * 0.6f,
                         0f, Vector2.Zero, SpriteEffects.None, 0f);
-                    if (active && _whitePixel != null)
-                        spriteBatch.Draw(_whitePixel, new Rectangle(target.X, target.Bottom, size, SongSelectionUILayout.Tabs.UnderlineHeight),
+                    if (active && whitePixel != null)
+                        spriteBatch.Draw(whitePixel, new Rectangle(target.X, target.Bottom, size, SongSelectionUILayout.Tabs.UnderlineHeight),
                             ResolveTabColor(true, theme));
                     x += SongSelectionUILayout.Tabs.IconPitch;
                 }
                 return;
             }
 
-            var font = _tabFont ?? _font;
             if (font == null)
                 return;
 
-            if (_whitePixel != null)
+            if (whitePixel != null)
             {
                 float textHeight = font.MeasureString(SongSelectionTab.AllSongs.DisplayLabel()).Y;
-                spriteBatch.Draw(
-                    _whitePixel,
-                    ResolveTabBackingBounds(origin, MeasureTabStripEndX(x), textHeight),
+                float endX = MeasureTabStripEndX(
+                    tabs, x, label => font.MeasureString(label).X, iconStrip: false);
+                spriteBatch.Draw(whitePixel, ResolveTabBackingBounds(origin, endX, textHeight),
                     SongSelectionUILayout.Tabs.BackingColor);
             }
 
             foreach (SongSelectionTab tab in tabs)
             {
                 string label = tab.DisplayLabel();
-                var color = ResolveTabColor(tab == _tabs.ActiveTab, theme);
+                var color = ResolveTabColor(tab == activeTab, theme);
 
                 font.DrawString(spriteBatch, label, new Vector2(x, y), color);
 

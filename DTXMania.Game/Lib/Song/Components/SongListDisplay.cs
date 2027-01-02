@@ -1657,7 +1657,7 @@ namespace DTXMania.Game.Lib.Song.Components
 
             var theme = CurrentTheme;
             textScale *= ResolveArtistNameScale(theme);
-            float maxTextWidth = SongSelectionUILayout.SongBars.ArtistNameAbsoluteRightEdge / Math.Max(textScale.X, 0.001f);
+            float maxTextWidth = ResolveArtistMaxScreenWidth(theme) / Math.Max(textScale.X, 0.001f);
             var displayArtistName = TextHelper.TruncateToWidth(artistName, maxTextWidth, font);
             var artistTextSize = font.MeasureString(displayArtistName);
             var artistPos = ResolveArtistNamePosition(artistTextSize.X * textScale.X, theme);
@@ -1686,7 +1686,7 @@ namespace DTXMania.Game.Lib.Song.Components
 
             var theme = CurrentTheme;
             textScale *= ResolveArtistNameScale(theme);
-            float maxTextWidth = SongSelectionUILayout.SongBars.ArtistNameAbsoluteRightEdge / Math.Max(textScale.X, 0.001f);
+            float maxTextWidth = ResolveArtistMaxScreenWidth(theme) / Math.Max(textScale.X, 0.001f);
             var displayArtistName = TextHelper.TruncateToWidth(artistName, maxTextWidth, font);
             var artistTextSize = font.MeasureString(displayArtistName);
             var artistPos = ResolveArtistNamePosition(artistTextSize.X * textScale.X, theme);
@@ -1695,6 +1695,37 @@ namespace DTXMania.Game.Lib.Song.Components
             font.DrawString(spriteBatch, displayArtistName, artistPos, artistColor,
                 0f, Vector2.Zero, textScale, SpriteEffects.None, 0f);
         }
+
+        /// <summary>
+        /// The Download line at the artist's Y for a not-downloaded Latest row: its face,
+        /// fitted text, scale and rendered width. Null for any other row or without a face.
+        /// </summary>
+        private (SpriteFont Face, string Text, float Scale, float Width)? ResolveLatestDownloadLine(
+            SongListNode? song, ISkinTheme theme)
+        {
+            if (song == null || !SongGroupBuilder.IsOnlineListRow(song) || song.OnlineSong is not { } online)
+                return null;
+
+            string download = LatestSongsText.DownloadLine(online.Bytes);
+            var face = DisplayText.SelectCoveringFont(download, _coverageCache, _artistFont, _songTitleFont)?.SpriteFont
+                ?? _font;
+            if (face == null)
+                return null;
+
+            float scale = ResolveArtistNameScale(theme);
+            float maxWidth = SongSelectionUILayout.CommentBar.CommentTextMaxWidth / Math.Max(scale, 0.001f);
+            string shown = TextHelper.TruncateToWidth(download, maxWidth, face) ?? download;
+            return (face, shown, scale, face.MeasureString(shown).X * scale);
+        }
+
+        /// <summary>
+        /// Room for the selected row's artist name. On a not-downloaded Latest row the
+        /// Download line shares its Y, so the artist keeps to the right of it (DTXCX-85).
+        /// </summary>
+        private float ResolveArtistMaxScreenWidth(ISkinTheme theme) =>
+            ResolveLatestDownloadLine(_restSong, theme) is { } download
+                ? SongSelectionUILayout.SongBars.Latest.ArtistMaxWidth(download.Width)
+                : SongSelectionUILayout.SongBars.ArtistNameAbsoluteRightEdge;
 
         /// <summary>
         /// Draw comment bar background and comment text for the currently selected song
@@ -1765,20 +1796,13 @@ namespace DTXMania.Game.Lib.Song.Components
                 return;
 
             var theme = CurrentTheme;
-            string download = LatestSongsText.DownloadLine(online.Bytes);
-            var face = DisplayText.SelectCoveringFont(download, _coverageCache, _artistFont, _songTitleFont)?.SpriteFont
-                ?? _font;
-            if (face != null)
+            if (ResolveLatestDownloadLine(song, theme) is { } download)
             {
-                var scale = new Vector2(ResolveArtistNameScale(theme));
-                float maxWidth = SongSelectionUILayout.CommentBar.CommentTextMaxWidth
-                                 / Math.Max(scale.X, 0.001f);
-                var shown = TextHelper.TruncateToWidth(download, maxWidth, face);
-                var position = new Vector2(
-                    SongSelectionUILayout.CommentBar.CommentTextPosition.X,
-                    ResolveArtistNamePosition(0f, theme).Y);
+                var bounds = SongSelectionUILayout.SongBars.Latest.DownloadLineBounds(download.Width);
+                var position = new Vector2(bounds.Left, ResolveArtistNamePosition(0f, theme).Y);
                 spriteBatch.DrawString(
-                    face, shown, position, Color.White, 0f, Vector2.Zero, scale, SpriteEffects.None, 0f);
+                    download.Face, download.Text, position, Color.White, 0f, Vector2.Zero,
+                    new Vector2(download.Scale), SpriteEffects.None, 0f);
             }
 
             DrawCommentBarCommentText(spriteBatch, LatestSongsText.AuthorDateLine(online.Author, online.Published));

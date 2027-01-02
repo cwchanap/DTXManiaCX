@@ -33,6 +33,7 @@ namespace DTXMania.Game.Lib.UI.Layout
         float TitleMaxWidth,
         Vector2 SecondLineLeft,
         float SecondLineMaxWidth,
+        Rectangle Bookmark,
         Rectangle StateIcon,
         Vector2 StateLabelCenter);
 
@@ -323,7 +324,11 @@ namespace DTXMania.Game.Lib.UI.Layout
                 bounds.Right - LatestColumnFromRight(selected, captions)
                 - (captions ? LatestColumnWidthCaptions : LatestColumnWidth) / 2f - 16f;
 
-            public static NeonLatestRowParts LatestParts(NeonRow row, bool captions)
+            private const int LatestBookmarkWidth = 19;
+            private const int LatestBookmarkHeight = 23;
+            private const int LatestBookmarkGap = 8;
+
+            public static NeonLatestRowParts LatestParts(NeonRow row, bool captions, bool bookmarked = false)
             {
                 var bounds = row.Bounds;
                 bool selected = row.Selected;
@@ -335,6 +340,12 @@ namespace DTXMania.Game.Lib.UI.Layout
                 var secondLineLeft = new Vector2(
                     bounds.X + (selected ? 96 : 77), bounds.Y + (selected ? 62.5f : 46.5f));
                 float textRight = LatestTextRight(bounds, selected, captions);
+                var bookmark = new Rectangle(
+                    (int)MathF.Round(textRight - LatestBookmarkWidth),
+                    bounds.Y + (selected ? 32 : 21),
+                    LatestBookmarkWidth, LatestBookmarkHeight);
+                if (bookmarked)
+                    textRight = bookmark.X - LatestBookmarkGap;
                 float columnCenter = bounds.Right - LatestColumnFromRight(selected, captions);
                 int iconSize = LatestStateIconSize(selected, captions);
                 float iconCenterY = bounds.Y + (selected ? (captions ? 36f : 44f) : (captions ? 26f : 33f));
@@ -346,16 +357,16 @@ namespace DTXMania.Game.Lib.UI.Layout
                 return new NeonLatestRowParts(
                     jacket, titleLeft, Math.Max(0f, textRight - titleLeft.X),
                     secondLineLeft, Math.Max(0f, textRight - secondLineLeft.X),
-                    icon, labelCenter);
+                    bookmark, icon, labelCenter);
             }
 
             /// <summary>Like <see cref="TitleMaxWidth"/>, for a Latest row's title.</summary>
-            public static int LatestTitleMaxWidth(bool selected, bool captions) =>
-                (int)MathF.Floor(LatestParts(LatestNarrowest(selected), captions).TitleMaxWidth);
+            public static int LatestTitleMaxWidth(bool selected, bool captions, bool bookmarked = false) =>
+                (int)MathF.Floor(LatestParts(LatestNarrowest(selected), captions, bookmarked).TitleMaxWidth);
 
             /// <summary>Like <see cref="TitleMaxWidth"/>, for a Latest row's date and artist line.</summary>
-            public static int LatestSecondLineMaxWidth(bool selected, bool captions) =>
-                (int)MathF.Floor(LatestParts(LatestNarrowest(selected), captions).SecondLineMaxWidth);
+            public static int LatestSecondLineMaxWidth(bool selected, bool captions, bool bookmarked = false) =>
+                (int)MathF.Floor(LatestParts(LatestNarrowest(selected), captions, bookmarked).SecondLineMaxWidth);
 
             private static NeonRow LatestNarrowest(bool selected) => new(
                 0, selected ? SelectedBounds : new Rectangle(0, 0, NarrowestRestingWidth, PlainHeight),

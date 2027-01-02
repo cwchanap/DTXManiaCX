@@ -135,6 +135,22 @@ public sealed class NeonLatestLookTests
         Assert.False(row.IsBookmarked);
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void RowModel_Latest_BookmarkOnlyWhenDownloaded(bool downloaded)
+    {
+        var song = Online("approvedtx-3", "Glass Harbor", "Night Ferry", "approvedtx", 2026, 12, 16);
+        var node = Row(song, downloaded);
+        node.DatabaseSong!.IsBookmarked = true;
+
+        var row = NeonRowModel.From(node, difficulty: 2);
+
+        Assert.True(row.IsLatest);
+        Assert.Equal(downloaded, row.IsDownloaded);
+        Assert.Equal(downloaded, row.IsBookmarked);
+    }
+
     [Fact]
     public void Content_LatestNotDownloaded_ShouldUseTheDownloadStripAndLeaveOutAuthorLine()
     {
@@ -368,6 +384,48 @@ public sealed class NeonLatestLookTests
             string shown = TextHelper.TruncateToWidth(artist, maxWidth, font.Object);
             Assert.True(font.Object.MeasureString(shown).X <= maxWidth + 0.01f);
         }
+    }
+
+    [Theory]
+    [InlineData("Night Ferry")]
+    [InlineData("80 chars")]
+    [InlineData("Japanese")]
+    public void NxLatest_ArtistAndDownloadLine_ShouldNotOverlap(string kind)
+    {
+        var font = new Mock<IFont>();
+        font.Setup(f => f.MeasureString(It.IsAny<string>())).Returns((string text) =>
+        {
+            float width = 0f;
+            foreach (char c in text)
+                width += c > 0x2E7F ? 12f : 8f;
+            return new Vector2(width, 16f);
+        });
+        string artist = kind switch
+        {
+            "80 chars" => new string('W', 80),
+            "Japanese" => new string('灯', 80),
+            _ => "Night Ferry"
+        };
+        const float scale = 1f;
+        string download = LatestSongsText.DownloadLine(11743232);
+        float downloadWidth = font.Object.MeasureString(download).X * scale;
+        var downloadBounds = SongSelectionUILayout.SongBars.Latest.DownloadLineBounds(downloadWidth);
+        float artistBudget = SongSelectionUILayout.SongBars.Latest.ArtistMaxWidth(downloadWidth);
+        string shownArtist = TextHelper.TruncateToWidth(artist, artistBudget / scale, font.Object)!;
+        float artistWidth = font.Object.MeasureString(shownArtist).X * scale;
+        var artistBounds = SongSelectionUILayout.SongBars.Latest.ArtistBounds(artistWidth);
+        var artistPosition = SongListDisplay.ResolveArtistNamePosition(artistWidth, SkinTheme.Empty);
+
+        Assert.True(artistWidth <= artistBudget + 0.001f);
+        Assert.True(downloadBounds.Right + SongSelectionUILayout.SongBars.Latest.CommentBandGap
+            <= artistBounds.Left + 0.001f,
+            $"{kind}: artist '{shownArtist}' starts at {artistBounds.Left}, download ends at {downloadBounds.Right}");
+        Assert.Equal(artistBounds.Left, artistPosition.X);
+        Assert.Equal(artistBounds.Right, artistPosition.X + artistWidth, 3);
+        Assert.True(artistBounds.Right <= SongSelectionUILayout.SongBars.ArtistNameAbsoluteRightEdge + 0.001f);
+        Assert.Equal(SongListDisplay.ResolveArtistNamePosition(0f, SkinTheme.Empty).Y, artistPosition.Y);
+        if (kind != "Night Ferry")
+            Assert.EndsWith("...", shownArtist);
     }
 
     [Fact]
