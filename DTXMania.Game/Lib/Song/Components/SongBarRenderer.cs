@@ -519,6 +519,9 @@ namespace DTXMania.Game.Lib.Song.Components
         /// <summary>A jacket load was started (or there is nothing to load).</summary>
         internal bool PreviewImageRequested { get; set; }
 
+        /// <summary>The list rest an online jacket request belongs to; -1 for none.</summary>
+        internal int OnlinePreviewRestVersion { get; set; } = -1;
+
         /// <summary>Ink width of the pooled title in render pixels; 0 before a successful render.</summary>
         internal float TitleInkWidth { get; set; }
 
