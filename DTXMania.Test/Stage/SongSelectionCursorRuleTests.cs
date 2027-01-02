@@ -32,11 +32,7 @@ public sealed class SongSelectionCursorRuleTests
     private static string Key(string name) =>
         SongPathIdentity.Normalize(System.IO.Path.Combine(Root, name));
 
-    private static CursorListLevel Level(string? key, params SongListNode[] rows) => new()
-    {
-        FolderKey = key,
-        Rows = rows,
-    };
+    private static CursorListLevel Level(string? key, params SongListNode[] rows) => new(key, rows);
 
     private static CursorListLevel Flat(params SongListNode[] rows) => Level(null, rows);
 

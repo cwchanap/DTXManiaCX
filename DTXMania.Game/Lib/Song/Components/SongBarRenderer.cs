@@ -129,12 +129,12 @@ namespace DTXMania.Game.Lib.Song.Components
         /// long titles compressed horizontally. Must run in the Update phase.
         /// <paramref name="font"/> is the per-bar display face the cache entry
         /// already chose for this title (null keeps the shared <see cref="SetFont"/>
-        /// font, the CJK-capable fallback). Returns false when no font is set or
+        /// font, the CJK-capable fallback). <paramref name="maxRenderWidth"/> is the ink
+        /// budget, or null for the shared one. Returns false when no font is set or
         /// there is nothing to draw.
         /// </summary>
         public bool RenderTitle(
-            SongListNode songNode, RenderTarget2D target, SpriteFont? font = null,
-            float titleLeftX = 0f, Rectangle? titleBand = null, Rectangle? counterBounds = null)
+            SongListNode songNode, RenderTarget2D target, SpriteFont? font = null, float? maxRenderWidth = null)
         {
             var face = font ?? _font;
             if (face == null || _spriteBatch == null || songNode == null || target == null)
@@ -153,16 +153,13 @@ namespace DTXMania.Game.Lib.Song.Components
                 // Measure text at native scale, then project to 2x to determine if compression is needed
                 var textSize = face.MeasureString(displayText);
                 var scaledTextWidth = textSize.X * renderScale;
-                bool latest = songNode.OnlineSong != null;
-                var maxRenderWidth = titleBand is { } band
-                    ? ResolveMaxTitleRenderWidth(theme, latest, titleLeftX, band, counterBounds)
-                    : ResolveMaxTitleRenderWidth(theme, latest);
+                float maxWidth = maxRenderWidth ?? ResolveMaxTitleRenderWidth(theme, songNode.OnlineSong != null);
 
                 // Calculate horizontal compression if text exceeds max width
                 float horizontalScale = renderScale;
-                if (scaledTextWidth > maxRenderWidth)
+                if (scaledTextWidth > maxWidth)
                 {
-                    horizontalScale = maxRenderWidth / textSize.X;
+                    horizontalScale = maxWidth / textSize.X;
                 }
 
                 var previousRenderTargets = _graphicsDevice.GetRenderTargets();
@@ -280,11 +277,6 @@ namespace DTXMania.Game.Lib.Song.Components
         #endregion
 
         #region Static Helpers
-
-        /// <summary>The colour scaled in RGB only (a CSS brightness filter), alpha kept.</summary>
-        internal static Color ScaleBrightness(Color color, float factor) => new(
-            (int)MathF.Round(color.R * factor), (int)MathF.Round(color.G * factor),
-            (int)MathF.Round(color.B * factor), color.A);
 
         /// <summary>
         /// Resolve a node's chart picture (#PREIMAGE) to an existing absolute path, or

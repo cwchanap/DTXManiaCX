@@ -1065,75 +1065,10 @@ public static class E2EFixtureBuilder
         double frequencyHz,
         double durationSeconds,
         double toneSeconds,
-        double amplitude = 0.2)
-    {
-        const int sampleRate = 48_000;
-        const short channelCount = 1;
-        const short bitsPerSample = 16;
-        var sampleCount = (int)(sampleRate * durationSeconds);
-        var toneSamples = (int)(sampleRate * toneSeconds);
-        var bytesPerSample = bitsPerSample / 8;
-        var dataLength = sampleCount * channelCount * bytesPerSample;
+        double amplitude = 0.2) =>
+        File.WriteAllBytes(
+            path, TestWaveWriter.CreateTone(frequencyHz, durationSeconds, toneSeconds, amplitude));
 
-        using var stream = File.Create(path);
-        using var writer = new BinaryWriter(stream, Encoding.ASCII, leaveOpen: false);
-        writer.Write(Encoding.ASCII.GetBytes("RIFF"));
-        writer.Write(36 + dataLength);
-        writer.Write(Encoding.ASCII.GetBytes("WAVE"));
-        writer.Write(Encoding.ASCII.GetBytes("fmt "));
-        writer.Write(16);
-        writer.Write((short)1);
-        writer.Write(channelCount);
-        writer.Write(sampleRate);
-        writer.Write(sampleRate * channelCount * bytesPerSample);
-        writer.Write((short)(channelCount * bytesPerSample));
-        writer.Write(bitsPerSample);
-        writer.Write(Encoding.ASCII.GetBytes("data"));
-        writer.Write(dataLength);
-
-        for (var sampleIndex = 0; sampleIndex < sampleCount; sampleIndex++)
-        {
-            var sample = sampleIndex < toneSamples
-                ? (short)Math.Round(
-                    Math.Sin(2.0 * Math.PI * frequencyHz * sampleIndex / sampleRate)
-                    * short.MaxValue * amplitude)
-                : (short)0;
-            writer.Write(sample);
-        }
-    }
-
-    private static void WriteDeterministicWave(string path)
-    {
-        const int sampleRate = 44_100;
-        const short channelCount = 1;
-        const short bitsPerSample = 16;
-        const double frequencyHz = 440.0;
-        const double durationSeconds = 1.0;
-        var sampleCount = (int)(sampleRate * durationSeconds);
-        var bytesPerSample = bitsPerSample / 8;
-        var dataLength = sampleCount * channelCount * bytesPerSample;
-
-        using var stream = File.Create(path);
-        using var writer = new BinaryWriter(stream, Encoding.ASCII, leaveOpen: false);
-        writer.Write(Encoding.ASCII.GetBytes("RIFF"));
-        writer.Write(36 + dataLength);
-        writer.Write(Encoding.ASCII.GetBytes("WAVE"));
-        writer.Write(Encoding.ASCII.GetBytes("fmt "));
-        writer.Write(16);
-        writer.Write((short)1);
-        writer.Write(channelCount);
-        writer.Write(sampleRate);
-        writer.Write(sampleRate * channelCount * bytesPerSample);
-        writer.Write((short)(channelCount * bytesPerSample));
-        writer.Write(bitsPerSample);
-        writer.Write(Encoding.ASCII.GetBytes("data"));
-        writer.Write(dataLength);
-
-        for (var sampleIndex = 0; sampleIndex < sampleCount; sampleIndex++)
-        {
-            var phase = 2.0 * Math.PI * frequencyHz * sampleIndex / sampleRate;
-            var sample = (short)Math.Round(Math.Sin(phase) * short.MaxValue * 0.20);
-            writer.Write(sample);
-        }
-    }
+    private static void WriteDeterministicWave(string path) =>
+        File.WriteAllBytes(path, TestWaveWriter.CreateTone(440, 1, 1, sampleRate: 44_100));
 }

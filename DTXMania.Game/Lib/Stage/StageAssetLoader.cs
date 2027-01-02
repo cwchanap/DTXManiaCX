@@ -75,24 +75,11 @@ namespace DTXMania.Game.Lib.Stage
             return scope.RunAsync<TextureWork>(
                 async token =>
                 {
-                    // A request that went stale in the queue is skipped before touching
-                    // the disk or the network.
-                    if (token.IsCancellationRequested || !isStillWanted())
-                        return TextureWork.DroppedWork;
-
-                    string? path;
-                    try
-                    {
-                        path = await resolvePath(token).ConfigureAwait(false);
-                    }
-                    catch (OperationCanceledException) when (token.IsCancellationRequested)
-                    {
-                        return TextureWork.DroppedWork;
-                    }
-
                     // Wait for the path before taking a decode slot: a hanging network
                     // fetch must not hold a slot a local picture needs.
-                    if (token.IsCancellationRequested || !isStillWanted())
+                    var (wanted, path) = await ResolveWantedPathAsync(resolvePath, isStillWanted, token)
+                        .ConfigureAwait(false);
+                    if (!wanted)
                         return TextureWork.DroppedWork;
 
                     if (string.IsNullOrEmpty(path))
@@ -167,22 +154,11 @@ namespace DTXMania.Game.Lib.Stage
             return scope.RunAsync<SoundWork>(
                 async token =>
                 {
-                    if (token.IsCancellationRequested || !isStillWanted())
-                        return SoundWork.DroppedWork;
-
-                    string? path;
-                    try
-                    {
-                        path = await resolvePath(token).ConfigureAwait(false);
-                    }
-                    catch (OperationCanceledException) when (token.IsCancellationRequested)
-                    {
-                        return SoundWork.DroppedWork;
-                    }
-
                     // The path wait happens before any decode work, so a slow network
                     // preview never starts an MP3 decode (FFmpeg) that would hold up others.
-                    if (token.IsCancellationRequested || !isStillWanted())
+                    var (wanted, path) = await ResolveWantedPathAsync(resolvePath, isStillWanted, token)
+                        .ConfigureAwait(false);
+                    if (!wanted)
                         return SoundWork.DroppedWork;
 
                     // A missing preview file is ordinary metadata drift, not a failure.
@@ -227,6 +203,30 @@ namespace DTXMania.Game.Lib.Stage
                         onLoaded(null);
                     }
                 });
+        }
+
+        /// <summary>
+        /// Resolves a request's path unless the request is stale: one that went stale in the
+        /// queue is skipped before touching the disk or the network, and one that went stale
+        /// or was cancelled during the wait is not wanted any more either.
+        /// </summary>
+        private static async Task<(bool Wanted, string? Path)> ResolveWantedPathAsync(
+            Func<CancellationToken, Task<string?>> resolvePath,
+            Func<bool> isStillWanted,
+            CancellationToken token)
+        {
+            if (token.IsCancellationRequested || !isStillWanted())
+                return (false, null);
+
+            try
+            {
+                var path = await resolvePath(token).ConfigureAwait(false);
+                return (!token.IsCancellationRequested && isStillWanted(), path);
+            }
+            catch (OperationCanceledException) when (token.IsCancellationRequested)
+            {
+                return (false, null);
+            }
         }
 
         private readonly record struct TextureWork(

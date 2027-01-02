@@ -66,22 +66,14 @@ namespace DTXMania.Game.Lib.Song
                 return null;
             }
 
-            // Prefer the chart set the node's slots were built from: the warm
-            // rebuild drops charts whose files no longer exist, which the
-            // entity's navigation collection still carries.
-            var allCharts = currentSong.ExistingCharts?.ToList()
-                ?? currentSong.DatabaseSong.Charts?.ToList();
-
-            if (allCharts == null || allCharts.Count == 0)
-            {
-                var fallbackChart = currentSong.DatabaseChart;
-                return fallbackChart; // Fallback to primary chart
-            }
+            // The chart set the node's slots were built from: the warm rebuild drops
+            // charts whose files no longer exist, which the entity's navigation
+            // collection still carries.
+            var slotCharts = SongGroupBuilder.AllSlotCharts(currentSong);
+            if (slotCharts.Count == 0)
+                return currentSong.DatabaseChart; // Fallback to primary chart
 
             // Map difficulty index to chart (0=easiest, higher=harder)
-            var slotCharts = SongGroupBuilder.IsOnlineListRow(currentSong)
-                ? SongGroupBuilder.SlotCharts(currentSong)
-                : allCharts.GetDifficultySlotCharts();
             return slotCharts[Math.Clamp(currentDifficulty, 0, slotCharts.Count - 1)];
         }
 
@@ -110,23 +102,10 @@ namespace DTXMania.Game.Lib.Song
             }
 
             var chart = node.GetCurrentDifficultyChart(difficultyCursor);
-            var charts = (IEnumerable<SongChart>?)node.ExistingCharts
-                ?? node.DatabaseSong?.Charts;
-            if (chart == null || charts == null)
+            if (chart == null)
                 return difficultyCursor;
 
-            IReadOnlyList<SongChart> slotCharts = SongGroupBuilder.IsOnlineListRow(node)
-                ? SongGroupBuilder.SlotCharts(node)
-                : charts.GetDifficultySlotCharts();
-            int slot = -1;
-            for (int index = 0; index < slotCharts.Count; index++)
-            {
-                if (ReferenceEquals(slotCharts[index], chart))
-                {
-                    slot = index;
-                    break;
-                }
-            }
+            int slot = SongGroupBuilder.AllSlotCharts(node).ToList().IndexOf(chart);
             return slot >= 0 ? slot : difficultyCursor;
         }
 

@@ -387,6 +387,11 @@ namespace DTXMania.Game.Lib.UI.Layout
             public const int UnselectedBarTitleOffsetX = 78;
             public const int UnselectedBarTitleOffsetY = 5;
 
+            /// <summary>A title's X on its bar; a Latest row's is shifted for the state icon.</summary>
+            public static int TitleOffsetX(bool selected, bool latest) => latest
+                ? Latest.TitleOffsetX(selected)
+                : selected ? SelectedBarTitleOffsetX : UnselectedBarTitleOffsetX;
+
             // Spacing and positioning within bars
             public const int PreviewImageMargin = 5;   // Margin around preview image
             public const int TextMarginWithImage = 10; // Text margin when preview image present

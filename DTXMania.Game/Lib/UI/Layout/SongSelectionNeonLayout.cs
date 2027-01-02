@@ -150,8 +150,8 @@ namespace DTXMania.Game.Lib.UI.Layout
         {
             /// <summary>
             /// The tabs in slot order from the left, each with its icon, its caption and its
-            /// heading over the list (All Songs has its filter there instead). A later tab is
-            /// one more entry.
+            /// heading over the list (All Songs has its filter there instead). In the order of
+            /// the enum; a later tab is one more entry.
             /// </summary>
             public static readonly IReadOnlyList<(SongSelectionTab Tab, NeonIcon Icon, string Caption, string Heading)>
                 Cells = new[]
@@ -175,7 +175,7 @@ namespace DTXMania.Game.Lib.UI.Layout
             private const float SlantDegrees = 14f;
 
             public static (SongSelectionTab Tab, NeonIcon Icon, string Caption, string Heading) For(
-                SongSelectionTab tab) => Cells.Single(cell => cell.Tab == tab);
+                SongSelectionTab tab) => Cells[(int)tab];
 
             /// <summary>The slots end at the right edge. Seven of them fit beside the hint switch.</summary>
             internal static Rectangle Slot(int index, int count) =>
@@ -891,7 +891,6 @@ namespace DTXMania.Game.Lib.UI.Layout
             public static readonly Point ArtPosition = new(0, 645);
 
             /// <summary>5_neon_confirm_pads.png, drawn over the bar; dimmed when confirm does nothing.</summary>
-            public static readonly Point ConfirmArtPosition = new(1005, 655);
             public static readonly Rectangle ConfirmBounds = new(1005, 655, 275, 65);
             public static readonly IReadOnlyList<int> ConfirmLanes = new[] { 8, 9 };
 
@@ -922,7 +921,6 @@ namespace DTXMania.Game.Lib.UI.Layout
             public static readonly Point ArtPosition = new(0, 651);
 
             /// <summary>5_neon_confirm_keys.png, drawn over the bar; dimmed when confirm does nothing.</summary>
-            public static readonly Point ConfirmArtPosition = new(1015, 661);
             public static readonly Rectangle ConfirmBounds = new(1015, 661, 265, 59);
             public static readonly Vector2 SongLeft = new(104, 691);
             public static readonly Vector2 DifficultyLeft = new(242, 691);

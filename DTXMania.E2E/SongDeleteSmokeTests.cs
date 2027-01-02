@@ -577,20 +577,6 @@ public sealed class SongDeleteSmokeTests
             E2EFixtureBuilder.DeleteKeeperChartFileName);
         Assert.True(File.Exists(chart), $"The keeper song's chart is missing: {chart}");
     }
-
-    private static Task<GameStateSnapshot> WaitSongSelectAsync(
-        JsonRpcGameClient client,
-        Func<GameStateSnapshot, bool> predicate,
-        TimeSpan timeout,
-        string description,
-        CancellationToken cancellationToken) =>
-        Eventually.UntilAsync(
-            t => client.GetGameStateAsync(t),
-            s => s.StageType == "SongSelect" && !s.IsTransitioning && predicate(s),
-            timeout,
-            TimeSpan.FromMilliseconds(50),
-            description,
-            cancellationToken);
 }
 
 /// <summary>Fast coverage for the silent-audio opt-in predicate.</summary>

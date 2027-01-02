@@ -102,7 +102,7 @@ namespace DTXMania.Game.Lib.Song
         /// authors stay as they are. Returns false only when a change was needed and could not
         /// be written; the file and current authors then stay as they were.
         /// </summary>
-        internal bool TryReplaceOnlineAuthors(IEnumerable<KeyValuePair<string, string>>? online)
+        internal bool TryReplaceOnlineAuthors(IReadOnlyDictionary<string, string>? online)
         {
             if (online is null)
                 return true;
@@ -110,10 +110,7 @@ namespace DTXMania.Game.Lib.Song
                 return false;
 
             var current = _current;
-            var updated = current.WithOnline(online);
-            if (updated.HasSameOnline(current))
-                return true;
-            return TrySave(updated);
+            return current.HasSameOnline(online) || TrySave(current.WithOnline(online));
         }
 
         // Written in the order the entries are added in.

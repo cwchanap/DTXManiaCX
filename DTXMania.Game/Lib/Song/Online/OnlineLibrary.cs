@@ -59,17 +59,6 @@ public sealed class OnlineLibrary : IDisposable
     /// <summary>The list, or null when the tab must not show. Read from the update thread.</summary>
     public OnlineSongList? Current => _current;
 
-    internal int ListNumber
-    {
-        get
-        {
-            lock (_gate)
-            {
-                return _listNumber;
-            }
-        }
-    }
-
     internal Task StartupCleanup => _startupCleanup;
 
     /// <summary>
@@ -82,13 +71,8 @@ public sealed class OnlineLibrary : IDisposable
         {
             if (_disposed)
                 return Task.CompletedTask;
-            if (_listRequest != null)
-                return _listRequest;
-
-            var completion = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-            _listRequest = completion.Task;
-            _ = Task.Run(() => RunListRequestAsync(completion));
-            return completion.Task;
+            // The request clears the field under the same lock, so only after this.
+            return _listRequest ??= Task.Run(RunListRequestAsync);
         }
     }
 
@@ -108,11 +92,7 @@ public sealed class OnlineLibrary : IDisposable
         ArgumentNullException.ThrowIfNull(song);
         ArgumentNullException.ThrowIfNull(isStillWanted);
 
-        if (kind == OnlineFileKind.Image && !song.HasImage)
-            return null;
-        if (kind == OnlineFileKind.Preview && !song.HasPreview)
-            return null;
-        if (kind != OnlineFileKind.Image && kind != OnlineFileKind.Preview)
+        if (!(kind == OnlineFileKind.Image ? song.HasImage : song.HasPreview))
             return null;
 
         var address = OnlineLibraryClient.ResolveAddress(_getConfiguredAddress());
@@ -134,51 +114,25 @@ public sealed class OnlineLibrary : IDisposable
         if (cancellationToken.IsCancellationRequested || !isStillWanted())
             return null;
 
-        FetchOperation? operation = null;
-        while (operation == null)
+        FetchOperation? operation;
+        lock (_gate)
         {
-            string? cached;
-            string? joinedPath = null;
-            lock (_gate)
+            if (_disposed)
+                return null;
+            if (_fetchedPaths.TryGetValue(key, out var fetchedPath))
             {
-                if (_disposed)
-                    return null;
-                if (_fetchedPaths.TryGetValue(key, out cached))
-                {
-                    joinedPath = cached;
-                }
-                else if (_inFlight.TryGetValue(key, out var existing))
-                {
-                    existing.Waiters.Add(new FetchWaiter(isStillWanted, cancellationToken));
-                    existing.WaiterVersion++;
-                    operation = existing;
-                }
-                else
-                {
-                    var created = new FetchOperation(key, address);
-                    created.Waiters.Add(new FetchWaiter(isStillWanted, cancellationToken));
-                    created.WaiterVersion++;
-                    _inFlight[key] = created;
-                    operation = created;
-                    _ = Task.Run(() => RunFetchOperationAsync(created));
-                }
+                if (File.Exists(fetchedPath))
+                    return fetchedPath;
+                _fetchedPaths.Remove(key);
             }
 
-            if (joinedPath != null)
+            if (!_inFlight.TryGetValue(key, out operation))
             {
-                if (File.Exists(joinedPath))
-                {
-                    if (cancellationToken.IsCancellationRequested || !isStillWanted())
-                        return null;
-                    return joinedPath;
-                }
-
-                lock (_gate)
-                {
-                    if (_fetchedPaths.TryGetValue(key, out var currentPath) && currentPath == joinedPath)
-                        _fetchedPaths.Remove(key);
-                }
+                var created = operation = new FetchOperation(key, address);
+                _inFlight[key] = created;
+                _ = Task.Run(() => RunFetchOperationAsync(created));
             }
+            operation.Waiters.Add(new FetchWaiter(isStillWanted, cancellationToken));
         }
 
         try
@@ -196,7 +150,7 @@ public sealed class OnlineLibrary : IDisposable
         }
     }
 
-    private async Task RunListRequestAsync(TaskCompletionSource completion)
+    private async Task RunListRequestAsync()
     {
         try
         {
@@ -231,7 +185,6 @@ public sealed class OnlineLibrary : IDisposable
             {
                 _listRequest = null;
             }
-            completion.TrySetResult();
         }
     }
 
@@ -261,10 +214,7 @@ public sealed class OnlineLibrary : IDisposable
                         _listNumber++;
                         _current = result.List;
                         foreach (var song in result.List.Songs)
-                        {
-                            _songListNumbers.Remove(song);
-                            _songListNumbers.Add(song, new SongListOrigin(_listNumber));
-                        }
+                            _songListNumbers.AddOrUpdate(song, new SongListOrigin(_listNumber));
                     }
                     break;
                 case OnlineListResultKind.NotModified:
@@ -351,12 +301,10 @@ public sealed class OnlineLibrary : IDisposable
         while (true)
         {
             FetchWaiter[] waiters;
-            int version;
             lock (_gate)
             {
                 if (_disposed)
                     return false;
-                version = operation.WaiterVersion;
                 waiters = operation.Waiters.ToArray();
             }
 
@@ -374,7 +322,8 @@ public sealed class OnlineLibrary : IDisposable
             {
                 if (wanted)
                     return true;
-                if (operation.WaiterVersion == version)
+                // Waiters are only ever added: the same count means nobody joined meanwhile.
+                if (operation.Waiters.Count == waiters.Length)
                 {
                     RemoveInFlight(operation);
                     return false;
@@ -471,15 +420,7 @@ public sealed class OnlineLibrary : IDisposable
 
     private readonly record struct FetchKey(int Number, string SongId, OnlineFileKind Kind);
 
-    private sealed class SongListOrigin
-    {
-        internal SongListOrigin(int number)
-        {
-            Number = number;
-        }
-
-        internal int Number { get; }
-    }
+    private sealed record SongListOrigin(int Number);
 
     private sealed record FetchWaiter(Func<bool> IsStillWanted, CancellationToken CancellationToken);
 
@@ -494,7 +435,6 @@ public sealed class OnlineLibrary : IDisposable
         internal FetchKey Key { get; }
         internal string Address { get; }
         internal List<FetchWaiter> Waiters { get; } = new();
-        internal int WaiterVersion { get; set; }
         internal TaskCompletionSource<string?> Completion { get; } =
             new(TaskCreationOptions.RunContinuationsAsynchronously);
     }

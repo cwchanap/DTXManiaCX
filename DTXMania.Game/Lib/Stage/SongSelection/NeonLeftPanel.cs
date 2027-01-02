@@ -342,7 +342,7 @@ namespace DTXMania.Game.Lib.Stage.SongSelection
 
         private void BuildRecord()
         {
-            if (_content.IsLatest && _content.IsNotDownloaded)
+            if (_content.IsNotDownloaded)
             {
                 _record = Array.Empty<NeonLabel?>();
                 _recordCaptions = Array.Empty<NeonLabel?>();
@@ -718,7 +718,7 @@ namespace DTXMania.Game.Lib.Stage.SongSelection
 
         private void DrawRecord(NeonCanvas canvas)
         {
-            if (_content.IsLatest && _content.IsNotDownloaded)
+            if (_content.IsNotDownloaded)
             {
                 DrawLatestRecord(canvas);
                 return;

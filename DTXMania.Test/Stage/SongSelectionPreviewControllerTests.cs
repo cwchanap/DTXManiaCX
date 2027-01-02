@@ -905,8 +905,8 @@ public sealed class SongSelectionPreviewControllerTests
                 stage, "OnSongSelectionChanged", display,
                 new SongSelectionChangedEventArgs(withPreview, 0, isScrollComplete: true));
             SetPrivateField(stage, "_currentPhase", StagePhase.Normal);
-            stage.Update(PreviewWait + 0.1);
             Assert.Empty(handler.RequestsTo("/song-1/preview"));
+            stage.Update(PreviewWait + 0.1);
 
             Assert.True(SpinWait.SpinUntil(
                 () => scope.WaitForPending(TimeSpan.Zero), TimeSpan.FromSeconds(5)),

@@ -149,7 +149,7 @@ public sealed class FakeLibraryServer : IDisposable
                 _images[song.Id] = TestPngWriter.CreatePng(
                     64, 64, (byte)(40 + index * 35), (byte)(120 + index * 20), 210);
             if (song.HasPreview)
-                _previews[song.Id] = CreateWave(330 + index * 110);
+                _previews[song.Id] = TestWaveWriter.CreateTone(330 + index * 110, 0.5, 0.5, sampleRate: 44_100);
         }
 
         _listener = new TcpListener(IPAddress.Loopback, 0);
@@ -565,41 +565,6 @@ public sealed class FakeLibraryServer : IDisposable
     {
         var hash = SHA256.HashData(json);
         return "\"" + Convert.ToHexString(hash.AsSpan(0, 12)).ToLowerInvariant() + "\"";
-    }
-
-    private static byte[] CreateWave(int frequencyHz)
-    {
-        const int sampleRate = 44_100;
-        const short channelCount = 1;
-        const short bitsPerSample = 16;
-        const double durationSeconds = 0.5;
-        var sampleCount = (int)(sampleRate * durationSeconds);
-        var bytesPerSample = bitsPerSample / 8;
-        var dataLength = sampleCount * channelCount * bytesPerSample;
-        using var stream = new MemoryStream(44 + dataLength);
-        using var writer = new BinaryWriter(stream, Encoding.ASCII, leaveOpen: true);
-        writer.Write(Encoding.ASCII.GetBytes("RIFF"));
-        writer.Write(36 + dataLength);
-        writer.Write(Encoding.ASCII.GetBytes("WAVE"));
-        writer.Write(Encoding.ASCII.GetBytes("fmt "));
-        writer.Write(16);
-        writer.Write((short)1);
-        writer.Write(channelCount);
-        writer.Write(sampleRate);
-        writer.Write(sampleRate * channelCount * bytesPerSample);
-        writer.Write((short)(channelCount * bytesPerSample));
-        writer.Write(bitsPerSample);
-        writer.Write(Encoding.ASCII.GetBytes("data"));
-        writer.Write(dataLength);
-        for (var sampleIndex = 0; sampleIndex < sampleCount; sampleIndex++)
-        {
-            var phase = 2.0 * Math.PI * frequencyHz * sampleIndex / sampleRate;
-            var sample = (short)Math.Round(Math.Sin(phase) * short.MaxValue * 0.2);
-            writer.Write(sample);
-        }
-
-        writer.Flush();
-        return stream.ToArray();
     }
 
     private static TaskCompletionSource NewAnswerSignal() =>

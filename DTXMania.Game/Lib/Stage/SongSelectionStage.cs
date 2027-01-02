@@ -190,14 +190,11 @@ namespace DTXMania.Game.Lib.Stage
         // null when the next refresh captures from the list on screen instead.
         private sealed record CursorListsBeforeRefresh(SongSelectionTab Tab, CursorListLevel[] Levels);
         private CursorListsBeforeRefresh? _cursorListsBeforeRefresh;
-        // By author's open-folder rows from just before the list's authors changed while
-        // another tab showed; used once when By author is next opened, so a folder or song
-        // that left hands the cursor to its neighbour and the folders rebuild only on use.
-        private CursorListLevel[]? _pendingByAuthorCursorLists;
-        // Latest songs' rows kept when they are discarded before Latest is listed again;
-        // used once when Latest is next opened, so a removed remembered song hands the
-        // cursor to its neighbour per the cursor rule.
-        private CursorListLevel[]? _pendingLatestCursorLists;
+        // Rows of a tab that went out of date before that tab is listed again: By author's
+        // open folder when the list's authors changed while another tab showed, and Latest
+        // songs' discarded rows. Used once when the tab is next listed, so a folder or song
+        // that left hands the cursor to its neighbour.
+        private readonly Dictionary<SongSelectionTab, CursorListLevel[]> _pendingCursorLists = new();
 
         // Quick Settings popup (bass drum x2, NX quick config)
         private QuickSettingsPopup? _quickSettingsPopup = null;
@@ -261,6 +258,7 @@ namespace DTXMania.Game.Lib.Stage
         private readonly Func<OnlineSongList?> _onlineListProvider;
         private OnlineSongList? _onlineList;
         private LatestSongsMatching? _onlineMatching;
+        private SongLibrarySnapshot? _onlineMatchingSnapshot;
         private List<SongListNode>? _latestRows;
 
         // Navigation sound functionality (same as TitleStage)
@@ -531,7 +529,6 @@ namespace DTXMania.Game.Lib.Stage
             // projecting the activation snapshot so reconciliation never renders rows of the
             // previous activation.
             _tabs.ResetForActivation();
-            DiscardLatestRows();
             // Each visit asks the library again; while a request runs, the last answer stays.
             _ = _game.OnlineLibrary?.RequestListAsync();
 
@@ -1055,7 +1052,7 @@ namespace DTXMania.Game.Lib.Stage
             if (_neonView == null)
             {
                 _nxAuthorWindow = new NxAuthorWindow(
-                    _whitePixel, uiFont, _songTitleFont, _iconSheet, ownsIcons: false);
+                    _whitePixel, uiFont, _songTitleFont, _iconSheet);
                 _mainPanel.AddChild(_nxAuthorWindow);
             }
 
@@ -1174,7 +1171,7 @@ namespace DTXMania.Game.Lib.Stage
             if (_latestRows is not { } oldRows)
                 return;
 
-            _pendingLatestCursorLists ??= new[] { new CursorListLevel { Rows = oldRows } };
+            _pendingCursorLists.TryAdd(SongSelectionTab.LatestSongs, new[] { new CursorListLevel(null, oldRows) });
             _latestRows = null;
         }
 
@@ -1212,9 +1209,7 @@ namespace DTXMania.Game.Lib.Stage
                 return;
             }
 
-            _onlineMatching = LatestSongsBuilder.Match(
-                current, _intake.AppliedSnapshot?.RootSongs ?? Array.Empty<SongListNode>());
-            DiscardLatestRows();
+            MatchOnlineList(current, _intake.AppliedSnapshot);
             CursorListsBeforeRefresh? byAuthorStash = null;
             if (_tabs.ActiveTab == SongSelectionTab.ByAuthor)
             {
@@ -1235,8 +1230,8 @@ namespace DTXMania.Game.Lib.Stage
         }
 
         /// <summary>
-        /// Rematches the taken-over list against a newly applied library and saves the list's
-        /// authors when the matching's authors changed. Called inside reconciliation before
+        /// Rematches the taken-over list against a newly applied library, unless it is the same
+        /// library as before, and saves the list's authors when they changed. Called inside reconciliation before
         /// the active tab is rebuilt, so rows and By author pick up the new answers.
         /// </summary>
         private void RematchOnlineList(SongLibrarySnapshot snapshot)
@@ -1248,10 +1243,26 @@ namespace DTXMania.Game.Lib.Stage
                 return;
             }
 
-            _onlineMatching = LatestSongsBuilder.Match(_onlineList, snapshot.RootSongs);
-            DiscardLatestRows();
+            if (!IsMatchedAgainst(_onlineList, snapshot))
+                MatchOnlineList(_onlineList, snapshot);
+            // Also for an unchanged matching: an earlier save may have failed.
             SaveOnlineListAuthors(_onlineMatching);
         }
+
+        private void MatchOnlineList(OnlineSongList list, SongLibrarySnapshot? snapshot)
+        {
+            _onlineMatching = LatestSongsBuilder.Match(
+                list, snapshot?.RootSongs ?? Array.Empty<SongListNode>());
+            _onlineMatchingSnapshot = snapshot;
+            DiscardLatestRows();
+        }
+
+        // A score-only publication and a new visit keep the hierarchy, and so the matching.
+        private bool IsMatchedAgainst(OnlineSongList list, SongLibrarySnapshot snapshot) =>
+            ReferenceEquals(_onlineMatching?.List, list)
+            && _onlineMatchingSnapshot is { } matched
+            && matched.HierarchyVersion == snapshot.HierarchyVersion
+            && matched.RootSongs.SequenceEqual(snapshot.RootSongs);
 
         /// <summary>
         /// Saves the list's authors on the update thread only when they differ, and marks
@@ -1267,7 +1278,7 @@ namespace DTXMania.Game.Lib.Stage
 
             var before = store.Current;
             if (!store.TryReplaceOnlineAuthors(matching.OnlineAuthors)
-                || before.HasSameOnline(store.Current))
+                || ReferenceEquals(before, store.Current))
             {
                 return false;
             }
@@ -1276,7 +1287,10 @@ namespace DTXMania.Game.Lib.Stage
             var browse = byAuthor.Browse;
             bool activeByAuthor = _tabs.ActiveTab == SongSelectionTab.ByAuthor;
             if (!activeByAuthor && !browse.NeedsRebuild && browse.CurrentList != null)
-                _pendingByAuthorCursorLists = BrowseCursorLists(browse);
+            {
+                if (BrowseCursorLists(browse) is { } lists)
+                    _pendingCursorLists[SongSelectionTab.ByAuthor] = lists;
+            }
             browse.RebuildLater(browse.CapturePath());
             return true;
         }
@@ -2535,39 +2549,10 @@ namespace DTXMania.Game.Lib.Stage
             // otherwise the rows on screen — but only when they are this tab's rows, and
             // not what a tab switch in this update is still showing of the outgoing tab.
             var oldLists = ConsumeStashedCursorLists()
-                ?? ConsumePendingByAuthorCursorLists()
-                ?? ConsumePendingLatestCursorLists()
+                ?? (_pendingCursorLists.Remove(_tabs.ActiveTab, out var pending) ? pending : null)
                 ?? (_listedTab == _tabs.ActiveTab ? CaptureDisplayCursorLists() : null);
             ListActiveTab();
             ApplyCursorRuleAfterRefresh(oldLists);
-        }
-
-        /// <summary>
-        /// By author's rows captured when the list's authors changed while another tab
-        /// showed; consumed once when By author is next listed.
-        /// </summary>
-        private CursorListLevel[]? ConsumePendingByAuthorCursorLists()
-        {
-            if (_tabs.ActiveTab != SongSelectionTab.ByAuthor)
-                return null;
-
-            var pending = _pendingByAuthorCursorLists;
-            _pendingByAuthorCursorLists = null;
-            return pending;
-        }
-
-        /// <summary>
-        /// Latest songs' rows discarded before Latest was listed again; consumed once
-        /// when Latest is next listed.
-        /// </summary>
-        private CursorListLevel[]? ConsumePendingLatestCursorLists()
-        {
-            if (_tabs.ActiveTab != SongSelectionTab.LatestSongs)
-                return null;
-
-            var pending = _pendingLatestCursorLists;
-            _pendingLatestCursorLists = null;
-            return pending;
         }
 
         /// <summary>The stashed pre-refresh rows, when the refresh is for their tab.</summary>
@@ -2633,7 +2618,7 @@ namespace DTXMania.Game.Lib.Stage
         private CursorListLevel[]? CaptureCursorLists()
         {
             if (VisibleFilteredView is { } filtered)
-                return new[] { new CursorListLevel { Rows = filtered.Select(result => result.Node).ToList() } };
+                return new[] { new CursorListLevel(null, filtered.Select(result => result.Node)) };
 
             return BrowseCursorLists();
         }
@@ -2661,17 +2646,15 @@ namespace DTXMania.Game.Lib.Stage
             var levels = new CursorListLevel[outerLists.Count + 1];
             for (int level = 0; level < levels.Length; level++)
             {
-                levels[level] = new CursorListLevel
-                {
-                    // Level 0 is the top list; the list at level sits in the folder
-                    // opened from the level above it (CapturePath, outermost first).
-                    // A path that could not be captured to the end leaves the deeper
-                    // keys null, so the rule treats those folders as untracked.
-                    FolderKey = level > 0 && level - 1 < keys.Count ? keys[level - 1] : null,
-                    Rows = level < outerLists.Count
+                // Level 0 is the top list; the list at level sits in the folder
+                // opened from the level above it (CapturePath, outermost first).
+                // A path that could not be captured to the end leaves the deeper
+                // keys null, so the rule treats those folders as untracked.
+                levels[level] = new CursorListLevel(
+                    level > 0 && level - 1 < keys.Count ? keys[level - 1] : null,
+                    level < outerLists.Count
                         ? outerLists[level].Children ?? new List<SongListNode>()
-                        : browse.CurrentList,
-                };
+                        : browse.CurrentList);
             }
             return levels;
         }
@@ -2680,7 +2663,7 @@ namespace DTXMania.Game.Lib.Stage
         private CursorListLevel[]? CaptureDisplayCursorLists() =>
             _songListDisplay == null
                 ? null
-                : new[] { new CursorListLevel { Rows = _songListDisplay.CurrentList.ToList() } };
+                : new[] { new CursorListLevel(null, _songListDisplay.CurrentList) };
 
         /// <summary>Lists the rows of the active tab with its remembered one selected.</summary>
         private void ListActiveTab()
@@ -4395,7 +4378,8 @@ namespace DTXMania.Game.Lib.Stage
         /// </summary>
         private static string? FindRemainingRow(
             string? row, List<SongListNode> oldRows, List<SongListNode> newRows) =>
-            SongSelectionCursorRule.RemainingRow(row, oldRows, newRows);
+            SongSelectionCursorRule.RemainingRow(
+                row, new CursorListLevel(null, oldRows).Rows, new CursorListLevel(null, newRows).Rows);
 
         #endregion
 
