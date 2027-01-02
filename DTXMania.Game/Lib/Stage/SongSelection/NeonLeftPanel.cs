@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 using DTXMania.Game.Lib.Resources;
+using DTXMania.Game.Lib.Song;
 using DTXMania.Game.Lib.Song.Components;
 using DTXMania.Game.Lib.UI.Layout;
 using Microsoft.Xna.Framework;
@@ -43,6 +44,10 @@ namespace DTXMania.Game.Lib.Stage.SongSelection
                     SongSelectionNeonLayout.Folder.BadgeCenter,
                     SongSelectionNeonLayout.Folder.BadgeRadius + spread))
                 .ToArray();
+        private static readonly IReadOnlyList<(Rectangle Bounds, float Coverage)> SongBadgeOuter = NeonShapes.Disc(
+            SongSelectionNeonLayout.SongBadge.Center, SongSelectionNeonLayout.SongBadge.FillRadius);
+        private static readonly IReadOnlyList<(Rectangle Bounds, float Coverage)> SongBadgeInner = NeonShapes.Disc(
+            SongSelectionNeonLayout.SongBadge.Center, SongSelectionNeonLayout.SongBadge.FillRadius * 0.66f);
 
         private static readonly NeonIcon[] SongFactIcons =
             SongSelectionNeonLayout.Facts.Cells.Select(cell => cell.Icon).ToArray();
@@ -94,6 +99,13 @@ namespace DTXMania.Game.Lib.Stage.SongSelection
         private NeonLabel? _speed;
         private NeonLabel? _rangeNote;
         private NeonLabel? _more;
+
+        // The not-downloaded strip of a Latest song (DTXCX-85).
+        private NeonLabel? _latestSize;
+        private NeonLabel? _latestSizeUnit;
+        private NeonLabel? _latestAuthor;
+        private NeonLabel? _latestDate;
+        private NeonLabel?[] _latestCaptions = Array.Empty<NeonLabel?>();
 
         public NeonLeftPanel(
             NeonViewArt art, NeonFontSet fonts, SongListDisplay list, PreviewImagePanel preview,
@@ -178,7 +190,7 @@ namespace DTXMania.Game.Lib.Stage.SongSelection
 
         private void BuildTitle()
         {
-            _author = _content.Author.Length == 0
+            _author = _content.Author.Length == 0 || _content.IsNotDownloaded
                 ? null
                 : _fonts.Label(
                     NeonFace.Bold12, _content.Author, SongSelectionNeonLayout.Featured.AuthorMaxWidth,
@@ -330,6 +342,16 @@ namespace DTXMania.Game.Lib.Stage.SongSelection
 
         private void BuildRecord()
         {
+            if (_content.IsLatest && _content.IsNotDownloaded)
+            {
+                _record = Array.Empty<NeonLabel?>();
+                _recordCaptions = Array.Empty<NeonLabel?>();
+                BuildLatestRecord();
+                return;
+            }
+
+            _latestCaptions = Array.Empty<NeonLabel?>();
+            _latestSize = _latestSizeUnit = _latestAuthor = _latestDate = null;
             var record = _content.Record;
             _record = record == null
                 ? Array.Empty<NeonLabel?>()
@@ -339,6 +361,22 @@ namespace DTXMania.Game.Lib.Stage.SongSelection
             _recordCaptions = SongSelectionNeonLayout.Record.Cells
                 .Select(cell => _fonts.Label(NeonFace.Caps10, cell.Caption))
                 .ToArray();
+        }
+
+        private void BuildLatestRecord()
+        {
+            var cells = SongSelectionNeonLayout.LatestRecord.Cells;
+            _latestCaptions = cells.Select(cell => _fonts.Label(NeonFace.Caps14, cell.Caption)).ToArray();
+            var (number, unit) = LatestSongsText.SplitSize(_content.LatestSize);
+            _latestSizeUnit = unit.Length == 0
+                ? null
+                : _fonts.Label(NeonFace.Bold15, unit, cells[0].MaxWidth);
+            int unitWidth = (int)MathF.Ceiling(_latestSizeUnit?.Size.X ?? 0f);
+            int gap = _latestSizeUnit == null ? 0 : 3;
+            _latestSize = _fonts.Label(
+                NeonFace.Oxanium23, number, Math.Max(1, cells[0].MaxWidth - unitWidth - gap));
+            _latestAuthor = _fonts.Label(NeonFace.Bold18, _content.Author, cells[1].MaxWidth);
+            _latestDate = _fonts.Label(NeonFace.Oxanium23, _content.LatestPublished, cells[2].MaxWidth);
         }
 
         private float SubtitleSpacing => _parts.SongDetails || _content.Folder != null ? ArtistSpacing : 0f;
@@ -419,6 +457,22 @@ namespace DTXMania.Game.Lib.Stage.SongSelection
                     NeonShapes.CoverSource(jacket.Width, jacket.Height, size, size), degrees, Color.White);
             }
             canvas.Image(TexturePath.NeonJacketFrame, SongSelectionNeonLayout.Jacket.FramePosition);
+            if (_content.IsLatest)
+                DrawSongBadge(canvas);
+        }
+
+        private void DrawSongBadge(NeonCanvas canvas)
+        {
+            bool downloaded = !_content.IsNotDownloaded;
+            DrawDisc(canvas, SongBadgeOuter, downloaded ? NeonPalette.BadgeOkEdge : NeonPalette.BadgeOnlineEdge);
+            DrawDisc(canvas, SongBadgeInner, downloaded ? NeonPalette.BadgeOkFill : NeonPalette.BadgeFill);
+            canvas.Image(
+                TexturePath.NeonBadge,
+                new Rectangle(
+                    SongSelectionNeonLayout.SongBadge.ArtPosition, SongSelectionNeonLayout.SongBadge.ArtSize),
+                downloaded ? NeonPalette.BadgeOkRing : NeonPalette.BadgeRing);
+            canvas.Icon(
+                downloaded ? NeonIcon.Confirm : NeonIcon.Cloud, SongSelectionNeonLayout.SongBadge.Icon, Color.White);
         }
 
         /// <summary>Four jackets in the frame of one, with the folder badge on its corner.</summary>
@@ -650,6 +704,12 @@ namespace DTXMania.Game.Lib.Stage.SongSelection
 
         private void DrawRecord(NeonCanvas canvas)
         {
+            if (_content.IsLatest && _content.IsNotDownloaded)
+            {
+                DrawLatestRecord(canvas);
+                return;
+            }
+
             if (_content.Record is not { } record)
                 return;
 
@@ -668,6 +728,41 @@ namespace DTXMania.Game.Lib.Stage.SongSelection
                         _recordCaptions[i], SongSelectionNeonLayout.Record.CaptionCenter(i),
                         NeonPalette.RecordCaption, NeonAlign.Center);
                 }
+            }
+        }
+
+        private void DrawLatestRecord(NeonCanvas canvas)
+        {
+            canvas.Image(TexturePath.NeonRecordLatest, SongSelectionNeonLayout.LatestRecord.ArtPosition);
+            canvas.Icon(NeonIcon.Cloud, SongSelectionNeonLayout.LatestRecord.Icon, Color.White);
+
+            var cells = SongSelectionNeonLayout.LatestRecord.Cells;
+            var valueAnchor = SongSelectionNeonLayout.LatestRecord.ValueAnchor(0, _captions);
+            float numberWidth = _latestSize?.Size.X ?? 0f;
+            float gap = _latestSizeUnit == null ? 0f : 3f;
+            float unitWidth = _latestSizeUnit?.Size.X ?? 0f;
+            float left = cells[0].ValueCenterX - (numberWidth + gap + unitWidth) / 2f;
+            canvas.SlantedText(_latestSize, new Vector2(left, valueAnchor.Y), NeonPalette.LatestRecordSize);
+            if (_latestSizeUnit != null)
+            {
+                canvas.SlantedText(
+                    _latestSizeUnit, new Vector2(left + numberWidth + gap, valueAnchor.Y),
+                    NeonPalette.LatestRecordUnit);
+            }
+            canvas.SlantedText(
+                _latestAuthor, SongSelectionNeonLayout.LatestRecord.ValueAnchor(1, _captions), Color.White,
+                NeonAlign.Center);
+            canvas.SlantedText(
+                _latestDate, SongSelectionNeonLayout.LatestRecord.ValueAnchor(2, _captions), Color.White,
+                NeonAlign.Center);
+            if (!_captions)
+                return;
+
+            for (int i = 0; i < _latestCaptions.Length; i++)
+            {
+                canvas.SlantedText(
+                    _latestCaptions[i], SongSelectionNeonLayout.LatestRecord.CaptionAnchor(i),
+                    NeonPalette.RecordCaption, NeonAlign.Center);
             }
         }
     }

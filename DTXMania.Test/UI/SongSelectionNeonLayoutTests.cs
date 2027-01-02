@@ -786,6 +786,123 @@ namespace DTXMania.Test.UI
                 Assert.Contains(Layout.DrumGuide.KitPads, pad => pad.Lane == row.Lane));
         }
 
+        [Theory]
+        [InlineData(true, false, 253, 255, 32)]
+        [InlineData(true, true, 241, 243, 26)]
+        [InlineData(false, false, 258, 258, 27)]
+        [InlineData(false, true, 246, 246, 24)]
+        public void LatestRowParts_ShouldLeaveRoomForTheStateColumn(
+            bool selected, bool captions, int titleWidth, int lineWidth, int iconSize)
+        {
+            var row = Layout.Rows.Resolve(300, 9, atRest: true)[selected ? 3 : 1];
+            var parts = Layout.Rows.LatestParts(row, captions);
+
+            Assert.Equal(titleWidth, Layout.Rows.LatestTitleMaxWidth(selected, captions));
+            Assert.Equal(selected ? titleWidth : titleWidth + 11, (int)MathF.Floor(parts.TitleMaxWidth));
+            Assert.Equal(lineWidth, Layout.Rows.LatestSecondLineMaxWidth(selected, captions));
+            Assert.Equal(selected ? lineWidth : lineWidth + 11, (int)MathF.Floor(parts.SecondLineMaxWidth));
+            Assert.Equal(iconSize, parts.StateIcon.Width);
+            Assert.Equal(iconSize, parts.StateIcon.Height);
+            Assert.Equal(new Vector2(row.Bounds.X + (selected ? 98 : 77), row.Bounds.Y + (selected ? 32.5f : 22.5f)),
+                parts.TitleLeft);
+            Assert.Equal(new Vector2(row.Bounds.X + (selected ? 96 : 77), row.Bounds.Y + (selected ? 62.5f : 46.5f)),
+                parts.SecondLineLeft);
+        }
+
+        [Theory]
+        [InlineData(true, false)]
+        [InlineData(true, true)]
+        [InlineData(false, false)]
+        [InlineData(false, true)]
+        public void LatestRowParts_ShouldStayInTheRowWithTheStateIconAndLabel(bool selected, bool captions)
+        {
+            var row = Layout.Rows.Resolve(300, 9, atRest: true)[selected ? 3 : 1];
+            var parts = Layout.Rows.LatestParts(row, captions);
+            var plain = Layout.Rows.Parts(row, captions, bookmarked: false);
+            float columnFromRight = Layout.Rows.LatestColumnFromRight(selected, captions);
+            int columnWidth = captions ? Layout.Rows.LatestColumnWidthCaptions : Layout.Rows.LatestColumnWidth;
+
+            Assert.True(row.Bounds.Contains(parts.Jacket));
+            Assert.True(row.Bounds.Contains(parts.StateIcon));
+            Assert.True(row.Bounds.Contains(parts.StateLabelCenter.ToPoint()));
+            Assert.True(parts.TitleLeft.X > parts.Jacket.Right);
+            Assert.True(parts.TitleLeft.X + parts.TitleMaxWidth <= row.Bounds.Right - columnFromRight - columnWidth / 2f - 16f);
+            Assert.True(parts.SecondLineLeft.X + parts.SecondLineMaxWidth <= row.Bounds.Right - columnFromRight - columnWidth / 2f - 16f);
+            Assert.True(parts.StateIcon.Right < plain.LevelRight.X);
+            Assert.InRange(parts.StateIcon.Center.X, row.Bounds.Right - columnFromRight - 1, row.Bounds.Right - columnFromRight + 1);
+            Assert.InRange(parts.StateLabelCenter.X, row.Bounds.Right - columnFromRight - 0.01f, row.Bounds.Right - columnFromRight + 0.01f);
+        }
+
+        [Fact]
+        public void LatestStateColumn_ShouldWidenAndShiftLeftWithCaptions()
+        {
+            var row = Layout.Rows.Resolve(300, 9, atRest: true)[3];
+            var off = Layout.Rows.LatestParts(row, captions: false);
+            var on = Layout.Rows.LatestParts(row, captions: true);
+
+            Assert.Equal(6f, off.StateIcon.Center.X - on.StateIcon.Center.X);
+            Assert.True(off.TitleMaxWidth > on.TitleMaxWidth);
+            Assert.True(on.StateIcon.Size.X < off.StateIcon.Size.X);
+            Assert.True(on.StateIcon.Bottom < on.StateLabelCenter.Y);
+        }
+
+        [Fact]
+        public void LatestRecord_Cells_ShouldSitInsideTheStripAndItsArt()
+        {
+            Assert.Equal(3, Layout.LatestRecord.Cells.Count);
+            Assert.Equal(new[] { "SIZE", "CHARTS BY", "PUBLISHED" },
+                Layout.LatestRecord.Cells.Select(cell => cell.Caption));
+            var strip = Layout.LatestRecord.Strip;
+            var art = new Rectangle(Layout.LatestRecord.ArtPosition, new Point(650, 130));
+            Assert.True(art.Contains(strip));
+            Assert.True(strip.Contains(Layout.LatestRecord.Icon));
+            foreach (int captions in new[] { 0, 1 })
+            {
+                for (int cell = 0; cell < Layout.LatestRecord.Cells.Count; cell++)
+                {
+                    var entry = Layout.LatestRecord.Cells[cell];
+                    var value = Layout.LatestRecord.ValueAnchor(cell, captions == 1);
+                    var caption = Layout.LatestRecord.CaptionAnchor(cell);
+                    Assert.InRange(value.Y, strip.Top, strip.Bottom);
+                    Assert.InRange(caption.Y, strip.Top, strip.Bottom);
+                    Assert.InRange(value.X - entry.MaxWidth / 2f, strip.Left, strip.Right);
+                    Assert.InRange(value.X + entry.MaxWidth / 2f, strip.Left, strip.Right);
+                    Assert.InRange(caption.X, strip.Left, strip.Right);
+                    Assert.True(entry.MaxWidth > 0);
+                }
+            }
+        }
+
+        [Fact]
+        public void SongBadge_ShouldSitOnTheBigPictureCornerWithItsIconInsideTheRing()
+        {
+            var art = new Rectangle(
+                Layout.SongBadge.ArtPosition, new Point(Layout.SongBadge.ArtSize.X, Layout.SongBadge.ArtSize.Y));
+            var icon = Layout.SongBadge.Icon;
+            var center = Layout.SongBadge.Center;
+
+            Assert.True(art.Contains((int)center.X, (int)center.Y));
+            Assert.True(art.Contains((int)(center.X - Layout.SongBadge.RingRadius), (int)center.Y));
+            Assert.True(art.Contains((int)(center.X + Layout.SongBadge.RingRadius), (int)center.Y));
+            Assert.Equal(0f, Vector2.Distance(center, new Vector2(icon.Center.X, icon.Center.Y)));
+            Assert.True(Vector2.Distance(center, new Vector2(icon.Left, icon.Top)) < Layout.SongBadge.RingRadius);
+        }
+
+        [Fact]
+        public void ConfirmFrames_ShouldCoverTheirOldPlatesAndTheConfirmControls()
+        {
+            Assert.Equal(Layout.PadFooter.ConfirmBounds, Layout.ConfirmBounds(keyboardHints: false));
+            Assert.Equal(Layout.KeyFooter.ConfirmBounds, Layout.ConfirmBounds(keyboardHints: true));
+            Assert.Equal(Layout.PadFooter.ConfirmBounds.Location, Layout.PadFooter.ConfirmArtPosition);
+            Assert.Equal(Layout.KeyFooter.ConfirmBounds.Location, Layout.KeyFooter.ConfirmArtPosition);
+            Assert.True(Layout.PadFooter.ConfirmBounds.Contains(
+                Layout.PadFooter.Icons.Single(icon => icon.Icon == NeonIcon.Confirm).Bounds));
+            Assert.True(Layout.PadFooter.ConfirmBounds.Contains(1191, 700));
+            Assert.True(Layout.KeyFooter.ConfirmBounds.Contains(Layout.KeyFooter.EnterCenter.ToPoint()));
+            Assert.True(Layout.KeyFooter.ConfirmBounds.Contains(Layout.KeyFooter.SelectLeft.ToPoint()));
+            Assert.InRange(Layout.ConfirmDim, 0f, 1f);
+        }
+
         private static void AssertDisjointOnScreen(IEnumerable<Rectangle> rectangles)
         {
             var list = rectangles.ToList();

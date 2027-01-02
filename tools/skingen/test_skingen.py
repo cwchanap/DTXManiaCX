@@ -122,6 +122,19 @@ class NeonSongSelectArtTests(unittest.TestCase):
             with self.subTest(side=side):
                 self.assertEqual(alpha.crop(box).getextrema()[1], 0)
 
+    def test_confirm_plates_moved_out_of_the_footers(self):
+        pads = self.built["Graphics/5_neon_footer_pads.png"]
+        keys = self.built["Graphics/5_neon_footer_keys.png"]
+        confirm_pads = self.built["Graphics/5_neon_confirm_pads.png"]
+        confirm_keys = self.built["Graphics/5_neon_confirm_keys.png"]
+
+        self.assertEqual((275, 65), confirm_pads.size)
+        self.assertEqual((265, 59), confirm_keys.size)
+        self.assertGreater(confirm_pads.getpixel((95, 45))[2], 220)
+        self.assertGreater(confirm_keys.getpixel((100, 30))[2], 220)
+        self.assertLess(pads.getpixel((1100, 700 - 645))[2], 100)
+        self.assertLess(keys.getpixel((1115, 691 - 651))[2], 100)
+
     def test_rank_originals_are_the_supplied_256px_badges(self):
         for rank in neon_song_select.RANKS:
             path = os.path.join(neon_song_select.RANK_DIR, "rank-%s.png" % rank)

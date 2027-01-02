@@ -770,6 +770,35 @@ public sealed class SongSelectionStageNeonTests : IDisposable
         skin.AssertNothingHeld();
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void UiIcons_OnNxSkins_ShouldLoadOnceAndShareBetweenRowsWindowAndIconStrip(bool arcadeIcons)
+    {
+        var skin = new NeonSkinMock();
+        var screen = new Screen(skin, neon: false);
+        _screens.Add(screen);
+        if (!arcadeIcons)
+            skin.Resources.SetupGet(r => r.CurrentTheme).Returns(SkinTheme.Empty);
+
+        screen.Activate();
+
+        skin.Resources.Verify(
+            r => r.TryLoadTexture(TexturePath.UiIcons, out It.Ref<ITexture>.IsAny), Times.Once);
+        var sheet = screen.Field<ITexture>("_iconSheet");
+        Assert.NotNull(sheet);
+        Assert.Same(sheet, screen.List.Icons);
+        Assert.Same(sheet, GetPrivateField<ITexture>(
+            screen.Field<NxAuthorWindow>("_nxAuthorWindow")!, "_icons"));
+        if (arcadeIcons)
+            Assert.Same(sheet, screen.Field<ITexture>("_tabIcons"));
+        else
+            Assert.Null(screen.Field<ITexture>("_tabIcons"));
+
+        screen.Stage.Deactivate();
+        skin.AssertNothingHeld();
+    }
+
     [Fact]
     public void AuthorWindow_OnNxSkins_ShouldOpenWithoutAReadableIconSheet()
     {

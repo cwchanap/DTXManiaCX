@@ -152,6 +152,12 @@ namespace DTXMania.Game.Lib.Song.Components
                 var textSize = face.MeasureString(displayText);
                 var scaledTextWidth = textSize.X * renderScale;
                 var maxRenderWidth = ResolveMaxTitleRenderWidth(theme);
+                if (songNode.OnlineSong != null)
+                {
+                    // Latest rows move their title right for the check or cloud icon.
+                    maxRenderWidth = Math.Max(0f,
+                        maxRenderWidth - SongSelectionUILayout.SongBars.Latest.TitleShift * renderScale);
+                }
 
                 // Calculate horizontal compression if text exceeds max width
                 float horizontalScale = renderScale;
@@ -248,6 +254,11 @@ namespace DTXMania.Game.Lib.Song.Components
         #endregion
 
         #region Static Helpers
+
+        /// <summary>The colour scaled in RGB only (a CSS brightness filter), alpha kept.</summary>
+        internal static Color ScaleBrightness(Color color, float factor) => new(
+            (int)MathF.Round(color.R * factor), (int)MathF.Round(color.G * factor),
+            (int)MathF.Round(color.B * factor), color.A);
 
         /// <summary>
         /// Resolve a node's chart picture (#PREIMAGE) to an existing absolute path, or

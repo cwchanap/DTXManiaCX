@@ -66,6 +66,7 @@ namespace DTXMania.Game.Lib.Stage
         // DTXManiaNX Background Graphics (Phase 3) - Main background now handled by BaseStage
         private ITexture? _headerPanelTexture;
         private ITexture? _footerPanelTexture;
+        private ITexture? _iconSheet;
         private ITexture? _tabIcons;
         private SongListNode? _selectedSong;
         private int _currentDifficulty = 0;
@@ -463,7 +464,8 @@ namespace DTXMania.Game.Lib.Stage
                 _headerPanelTexture = null;
                 _footerPanelTexture?.RemoveReference();
                 _footerPanelTexture = null;
-                _tabIcons?.RemoveReference();
+                _iconSheet?.RemoveReference();
+                _iconSheet = null;
                 _tabIcons = null;
                 _whitePixelResource?.RemoveReference();
                 _whitePixelResource = null;
@@ -640,7 +642,8 @@ namespace DTXMania.Game.Lib.Stage
             _headerPanelTexture?.RemoveReference();
             _footerPanelTexture?.RemoveReference();
 
-            _tabIcons?.RemoveReference();
+            _iconSheet?.RemoveReference();
+            _iconSheet = null;
             _tabIcons = null;
 
             // HPA-1165: drop the corner-tab control loaded by this activation.
@@ -789,8 +792,11 @@ namespace DTXMania.Game.Lib.Stage
 
         private void LoadUIGraphics()
         {
+            // One ui_icons.png load per activation, shared by the Chart author window, the
+            // Latest rows and (with Arcade.Icons) the tab icon strip (DTXCX-85).
+            _iconSheet = LoadIconSheet();
             if (CurrentTheme.GetBool("Arcade.Icons", false))
-                _tabIcons = LoadIconSheet();
+                _tabIcons = _iconSheet;
 
             try
             {
@@ -880,7 +886,8 @@ namespace DTXMania.Game.Lib.Stage
                 SongTitleFont = _songTitleFont,
                 WhitePixel = _whitePixel,
                 AssetLoader = _assetLoader,
-                OnlineLibrary = _game.OnlineLibrary
+                OnlineLibrary = _game.OnlineLibrary,
+                Icons = _iconSheet
             };            // Initialize Phase 2 enhanced rendering
             try
             {
@@ -1047,7 +1054,8 @@ namespace DTXMania.Game.Lib.Stage
             _nxAuthorWindow = null;
             if (_neonView == null)
             {
-                _nxAuthorWindow = new NxAuthorWindow(_whitePixel, uiFont, _songTitleFont, LoadIconSheet());
+                _nxAuthorWindow = new NxAuthorWindow(
+                    _whitePixel, uiFont, _songTitleFont, _iconSheet, ownsIcons: false);
                 _mainPanel.AddChild(_nxAuthorWindow);
             }
 
@@ -3220,7 +3228,7 @@ namespace DTXMania.Game.Lib.Stage
                 _tabs.ActiveTab, _keyboardHints, _captions, _guideOpen, IsOverlayOpen,
                 SummarizeFilter(_filterCriteria), ResolveCurrentStatusMessage().Message,
                 string.IsNullOrEmpty(playSpeed) ? null : playSpeed, AvailableTabs,
-                _openFolder, _authorWindow));
+                _openFolder, _authorWindow, SongGroupBuilder.IsOnlineListRow(_selectedSong)));
         }
 
         /// <summary>
@@ -3839,13 +3847,25 @@ namespace DTXMania.Game.Lib.Stage
         /// <summary>Right edge of the tab strip's last label, measured in the tab font.</summary>
         private float MeasureTabStripEndX(float startX)
         {
-            var tabs = AvailableTabs;
             if (_tabIcons != null)
-                return startX + tabs.Count * SongSelectionUILayout.Tabs.IconPitch - SongSelectionUILayout.Tabs.Spacing;
-
+                return MeasureTabStripEndX(AvailableTabs, startX, _ => 0f, iconStrip: true);
             var font = _tabFont ?? _font;
             if (font == null)
                 return startX;
+            return MeasureTabStripEndX(
+                AvailableTabs, startX, label => font.MeasureString(label).X, iconStrip: false);
+        }
+
+        /// <summary>
+        /// Right edge of the tab strip's last label: the icon strip's fixed pitch, or the
+        /// text strip's labels with one tab gap between them (DTXCX-85: seven names fit
+        /// in the footer band with the playback caption).
+        /// </summary>
+        internal static float MeasureTabStripEndX(
+            IReadOnlyList<SongSelectionTab> tabs, float startX, Func<string, float> measure, bool iconStrip)
+        {
+            if (iconStrip)
+                return startX + tabs.Count * SongSelectionUILayout.Tabs.IconPitch - SongSelectionUILayout.Tabs.Spacing;
 
             float x = startX;
             bool first = true;
@@ -3853,7 +3873,7 @@ namespace DTXMania.Game.Lib.Stage
             {
                 if (!first)
                     x += SongSelectionUILayout.Tabs.Spacing;
-                x += font.MeasureString(tab.DisplayLabel()).X;
+                x += measure(tab.DisplayLabel());
                 first = false;
             }
             return x;

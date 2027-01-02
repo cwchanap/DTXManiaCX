@@ -70,8 +70,10 @@ file is usually larger than its shape.
 | `background.png` | 1280x720 | full screen |
 | `song_plate.png` | 364x283 | dark plate behind a song's title, facts and graph; songs only |
 | `header.png` | 1280x112 | wordmark, mode label and rule |
-| `footer_pads.png` | 1280x75 | drum hint bar without pad pictures or icons |
-| `footer_keys.png` | 1280x69 | keyboard hint bar with its four arrow keys |
+| `footer_pads.png` | 1280x75 | drum hint bar and non-confirm pads; the confirm plate is drawn over it |
+| `footer_keys.png` | 1280x69 | keyboard hint bar with its four arrow keys; the confirm plate is drawn over it |
+| `confirm_pads.png` | 275x65 | the pads footer's confirm plate: strike panel, ride and right cymbal caps, dividers; drawn at (1005, 655) over the bar, dimmed when the song is not downloaded |
+| `confirm_keys.png` | 265x59 | the keys footer's confirm plate: SELECT plate, ENTER key outline and arrow; drawn at (1015, 661) over the bar, dimmed when the song is not downloaded |
 | `keycap.png` | 27x28 | the other keys; 8 px ends, stretch the middle |
 | `help.png`, `help_on.png` | 50x50 | help button, off and on; the "?" is text |
 | `switch_pads.png`, `switch_keys.png` | 135x52 | drum/keyboard hint switch; the drum picture is drawn live |
@@ -79,6 +81,11 @@ file is usually larger than its shape.
 | `tab_active.png` | 148x100 | the highlight, drawn on top of the active slot's `tab.png` |
 | `row.png` | 505x65 | song row; 70 px left and 160 px right ends, stretch the middle |
 | `row_selected.png` | 610x140 | selected row with its cursor; draw rows top to bottom |
+| `row_downloaded.png` | 505x65 | Latest songs row of a downloaded song: solid, green left edge and light green tint; same ends as `row.png` |
+| `row_online.png` | 505x65 | Latest songs row of a song not downloaded: see-through, thin outline; same ends as `row.png` |
+| `row_selected_online.png` | 610x140 | selected Latest songs row of a song not downloaded: dark blue glass; drawn in the selected art's place |
+| `record_latest.png` | 650x130 | record strip of a Latest song not downloaded: cloud hexagon, three columns; the strip box is 650x79 at (31, 567) inside the art at (31, 540) |
+| `badge.png` | 140x140 | white ring and glow of the round check or cloud on the big picture's corner; the game tints it cyan or green and draws the fill and icon |
 | `jacket_ring.png` | 356x356 | under the jacket |
 | `jacket_frame.png` | 389x389 | over the jacket, which is drawn tilted |
 | `title_swoosh.png` | 256x24 | under the featured title, stretched to its width |
@@ -90,6 +97,9 @@ file is usually larger than its shape.
 | `card_pointer.png` | 52x37 | marker above the selected card |
 | `record.png` | 650x79 | personal best strip |
 | `rank_<rank>.png`, `rank_empty.png` | 96x96 | rank badge; ranks `ss`, `s`, `a` to `e` |
+
+Latest songs rows, the download strip, the badge and the two confirm plates are drawn
+from the mockup's CSS in `tools/skingen/neon_song_select.py`.
 
 `<tier>` is `basic`, `advanced`, `extreme`, `master` or `encore`.
 

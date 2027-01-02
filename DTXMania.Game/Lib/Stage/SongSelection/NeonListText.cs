@@ -16,7 +16,8 @@ namespace DTXMania.Game.Lib.Stage.SongSelection
     /// </summary>
     internal readonly record struct NeonRowModel(
         string Title, string Artist, bool IsSong, bool IsBookmarked, int Tier, string Level, string Tag,
-        int? FolderSongs = null)
+        int? FolderSongs = null, bool IsLatest = false, bool IsDownloaded = false,
+        string SecondLine = "", string StateLabel = "")
     {
         /// <summary>A song shows the chart that <paramref name="difficulty"/> would start on it.</summary>
         /// <param name="brushTitle">The title is drawn in the brush font, as on the selected plate.</param>
@@ -36,8 +37,17 @@ namespace DTXMania.Game.Lib.Stage.SongSelection
             if (brushTitle)
                 (title, artist) = MoveRecentSpeed(node, title, artist);
 
+            bool isLatest = node.OnlineSong != null;
+            bool isDownloaded = isLatest && !SongGroupBuilder.IsOnlineListRow(node);
+            var online = node.OnlineSong;
             var row = new NeonRowModel(
-                title, artist, true, SongBookmarkIndicator.ShouldShow(node), 0, "", "");
+                title, artist, true,
+                SongBookmarkIndicator.ShouldShow(node) && !SongGroupBuilder.IsOnlineListRow(node),
+                0, "", "",
+                IsLatest: isLatest,
+                IsDownloaded: isDownloaded,
+                SecondLine: online == null ? "" : LatestSongsText.RowSecondLine(online.Published, artist),
+                StateLabel: isLatest ? LatestSongsText.StateLabel(isDownloaded) : "");
 
             var chart = node.GetCurrentDifficultyChart(difficulty);
             if (chart == null)

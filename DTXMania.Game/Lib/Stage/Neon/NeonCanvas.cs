@@ -37,6 +37,9 @@ namespace DTXMania.Game.Lib.Stage.Neon
         public void Image(string path, Rectangle destination, float alpha = 1f) =>
             Image(_art[path], destination, null, Color.White * alpha);
 
+        public void Image(string path, Rectangle destination, Color color) =>
+            Image(_art[path], destination, null, color);
+
         public void Image(ITexture texture, Rectangle destination, Rectangle? source, Color color) =>
             texture.Draw(Pass(false), destination, source, color, 0f, Vector2.Zero, SpriteEffects.None, 0f);
 
@@ -81,10 +84,10 @@ namespace DTXMania.Game.Lib.Stage.Neon
         public void Icon(NeonIcon icon, Rectangle destination, Color color) => Image(
             _art[TexturePath.UiIcons], destination, NeonIconCells.IconSource(icon), color);
 
-        public void Pad(int lane, Rectangle box)
+        public void Pad(int lane, Rectangle box, float alpha = 1f)
         {
             var source = _art.PadSource(lane);
-            Image(_art[TexturePath.PadCaps], NeonShapes.FitPad(source.Size, box), source, Color.White);
+            Image(_art[TexturePath.PadCaps], NeonShapes.FitPad(source.Size, box), source, Color.White * alpha);
         }
 
         public void Fill(Rectangle bounds, Color color) => Image(_art.White, bounds, null, color);

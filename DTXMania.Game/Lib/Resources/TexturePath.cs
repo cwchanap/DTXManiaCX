@@ -684,6 +684,12 @@ namespace DTXMania.Game.Lib.Resources
         public const string NeonTabActive = "Graphics/5_neon_tab_active.png";
         public const string NeonRow = "Graphics/5_neon_row.png";
         public const string NeonRowSelected = "Graphics/5_neon_row_selected.png";
+        public const string NeonRowDownloaded = "Graphics/5_neon_row_downloaded.png";
+        public const string NeonRowOnline = "Graphics/5_neon_row_online.png";
+        public const string NeonRowSelectedOnline = "Graphics/5_neon_row_selected_online.png";
+        public const string NeonConfirmPads = "Graphics/5_neon_confirm_pads.png";
+        public const string NeonConfirmKeys = "Graphics/5_neon_confirm_keys.png";
+        public const string NeonBadge = "Graphics/5_neon_badge.png";
         public const string NeonJacketRing = "Graphics/5_neon_jacket_ring.png";
         public const string NeonJacketFrame = "Graphics/5_neon_jacket_frame.png";
         public const string NeonTitleSwoosh = "Graphics/5_neon_title_swoosh.png";
@@ -702,6 +708,7 @@ namespace DTXMania.Game.Lib.Resources
         public const string NeonCardSingle = "Graphics/5_neon_card_single.png";
         public const string NeonCardPointer = "Graphics/5_neon_card_pointer.png";
         public const string NeonRecord = "Graphics/5_neon_record.png";
+        public const string NeonRecordLatest = "Graphics/5_neon_record_latest.png";
         public const string NeonRankEmpty = "Graphics/5_neon_rank_empty.png";
         public const string NeonRankSS = "Graphics/5_neon_rank_ss.png";
         public const string NeonRankS = "Graphics/5_neon_rank_s.png";
@@ -1051,6 +1058,12 @@ namespace DTXMania.Game.Lib.Resources
                 NeonTabActive,
                 NeonRow,
                 NeonRowSelected,
+                NeonRowDownloaded,
+                NeonRowOnline,
+                NeonRowSelectedOnline,
+                NeonConfirmPads,
+                NeonConfirmKeys,
+                NeonBadge,
                 NeonJacketRing,
                 NeonJacketFrame,
                 NeonTitleSwoosh,
@@ -1069,6 +1082,7 @@ namespace DTXMania.Game.Lib.Resources
                 NeonCardSingle,
                 NeonCardPointer,
                 NeonRecord,
+                NeonRecordLatest,
                 NeonRankEmpty,
                 NeonRankSS,
                 NeonRankS,

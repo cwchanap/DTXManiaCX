@@ -216,16 +216,14 @@ def footer_pads(lane_colors: Sequence[Color]) -> Image.Image:
     art.paint(art.gradient(bar, 108, FOOTER_BAR), art.rect(*bar))
     neon_line(art, 655)
 
-    # The light strike panel that holds both ride pads and the confirm icon.
-    art.paint(art.gradient((1005, 655, 275, 65), 112, FOOTER_STRIKE),
-              art.polygon([(1030, 655), (1280, 655), (1280, 720), (1005, 720)]))
+    # The light strike panel (the confirm plate) is its own file, drawn over the bar;
+    # only the pads outside it are baked into the bar.
     for x, lane, on_strike in FOOTER_CAPS:
-        pad_cap(art, x, lane_colors[lane], on_strike)
+        if not on_strike:
+            pad_cap(art, x, lane_colors[lane], on_strike)
 
     for x in (137, 379, 528, 661, 816):
         art.paint("#42528c", art.polygon(slanted_bar(x, 674, 1, 27, 9)))
-    art.paint("#165787", art.polygon(slanted_bar(1110, 674, 2, 28, 15)))
-    art.paint("#16689175", art.rect(1191, 665, 1, 46))
 
     # Up and down chevrons next to the toms (ui_icons.png has none).
     for left, color, path in (
@@ -234,6 +232,20 @@ def footer_pads(lane_colors: Sequence[Color]) -> Image.Image:
         chevron = art.layer()
         stroke(art, chevron, [(left + x * 1.25, 672.5 + y * 1.25) for x, y in path], 4.25, color)
         art.add(drop_shadow(chevron, "#1580fa98", sigma=5))
+    return art.finish()
+
+
+def confirm_pads(lane_colors: Sequence[Color]) -> Image.Image:
+    """The pads footer's confirm plate: strike panel, ride and cymbal caps, dividers."""
+    art = Art(1005, 655, 275, 65)
+    art.paint(
+        art.gradient((1005, 655, 275, 65), 112, FOOTER_STRIKE),
+        art.polygon([(1030, 655), (1280, 655), (1280, 720), (1005, 720)]))
+    for x, lane, on_strike in FOOTER_CAPS:
+        if on_strike:
+            pad_cap(art, x, lane_colors[lane], on_strike)
+    art.paint("#165787", art.polygon(slanted_bar(1110, 674, 2, 28, 15)))
+    art.paint("#16689175", art.rect(1191, 665, 1, 46))
     return art.finish()
 
 
@@ -250,7 +262,22 @@ def footer_keys() -> Image.Image:
     art.paint(art.gradient(bar, 95, [(0, "#0e1749"), (1, "#080b2aec")]), art.rect(*bar))
     neon_line(art, 661)
 
-    # The SELECT button: plate, ENTER key outline and arrow. The words are text.
+    # The SELECT plate is its own file, drawn over the bar; the words are text.
+    # The four arrow keys never move; TAB, B and search keys are placed by the game.
+    for x, path in (
+            (32, ((5, 15), (12, 8), (19, 15))), (68, ((5, 9), (12, 16), (19, 9))),
+            (170, ((15, 5), (8, 12), (15, 19))), (206, ((9, 5), (16, 12), (9, 19)))):
+        _keycap(art, x, 678, 30)
+        glyph = art.layer()
+        stroke(art, glyph, [(x + 7 + px * 2 / 3, 683 + py * 2 / 3) for px, py in path],
+               1.3, "white")
+        art.add(glyph)
+    return art.finish()
+
+
+def confirm_keys() -> Image.Image:
+    """The keys footer's confirm plate: SELECT plate, ENTER key outline and arrow."""
+    art = Art(1015, 661, 265, 59)
     art.paint(art.gradient((1015, 661, 265, 59), 115, [
         (0, "#60a8ff"), (.13, "#60a8ff"), (.14, "#efffff"), (.27, "#56ffff"), (.78, "#19d1ff"),
         (.78, "#0ca7ff"), (.83, "#0ca7ff"), (.83, "#19ddff"), (.86, "#19ddff"),
@@ -261,16 +288,6 @@ def footer_keys() -> Image.Image:
     stroke(art, arrow, [(1224 + x * 23 / 24, 679 + y * 23 / 24)
                         for x, y in ((9, 5), (16, 12), (9, 19))], 1.82, "#08103a")
     art.add(arrow)
-
-    # The four arrow keys never move; TAB, B and search keys are placed by the game.
-    for x, path in (
-            (32, ((5, 15), (12, 8), (19, 15))), (68, ((5, 9), (12, 16), (19, 9))),
-            (170, ((15, 5), (8, 12), (15, 19))), (206, ((9, 5), (16, 12), (9, 19)))):
-        _keycap(art, x, 678, 30)
-        glyph = art.layer()
-        stroke(art, glyph, [(x + 7 + px * 2 / 3, 683 + py * 2 / 3) for px, py in path],
-               1.3, "white")
-        art.add(glyph)
     return art.finish()
 
 
@@ -387,6 +404,61 @@ def row_selected() -> Image.Image:
         (.80, "transparent"), (.802, "#040b34"), (1.02, "#003484")]), inner, plate)
     art.paint(art.stripes(box, 0, [("transparent", 2), ("#fff2", 1)]), inner, plate)
     art.paint(inset_shadow(art.rect(*box), "#00ceff", sigma=5), inner, plate)
+    art.paint("#073682", art.ring(x + 10, y + 8, 70, 70, 0, 1), plate)
+
+    cursor = art.layer()
+    art.paint("white", art.polygon([(689, 364), (711, 381.5), (689, 399), (694.5, 381.5)]),
+              cursor)
+    plate.alpha_composite(drop_shadow(cursor, "#00beff", sigma=7))
+    art.add(drop_shadow(plate, "#009bffbb", sigma=10))
+    return art.finish()
+
+
+def row_downloaded() -> Image.Image:
+    """A downloaded Latest row: solid, green edge, light green tint (DTXCX-85)."""
+    art = Art(0, 0, 505, 65)
+    outer = art.polygon(chamfered(0, 0, 505, 65, 10, 12))
+    art.paint(art.gradient((0, 0, 505, 65), 112, [(0, "#7dffb4"), (.36, "#3aa58e"), (1, "#6a86d8")]),
+              outer)
+    box = (1, 1, 503, 63)
+    inner = art.polygon(chamfered(*box, 10, 12))
+    art.paint(art.gradient(box, 105, [(0, "#28407c"), (.48, "#18204d"), (1, "#2a2f66")]), inner)
+    art.paint(art.gradient(box, 98, [(0, "#1ff08a3d"), (.46, "transparent")]), inner)
+    art.paint("#43f58f", ImageChops.multiply(inner, art.rect(1, 1, 5, 63)))
+    art.paint("#aac7ff88", art.ring(6, 5, 55, 55, 0, 1))
+    return art.finish()
+
+
+def row_online() -> Image.Image:
+    """A not-downloaded Latest row: see-through with a thin outline (DTXCX-85)."""
+    art = Art(0, 0, 505, 65)
+    outer = art.polygon(chamfered(0, 0, 505, 65, 10, 12))
+    box = (1, 1, 503, 63)
+    inner = art.polygon(chamfered(*box, 10, 12))
+    frame = ImageChops.subtract(outer, inner)
+    art.paint(art.gradient((0, 0, 505, 65), 112, [
+        (0, "#6f9be080"), (.39, "#5067b480"), (1, "#5a62b880")]), frame)
+    art.paint(art.gradient(box, 100, [(0, "#0d14406b"), (1, "#0a0f336b")]), inner)
+    art.paint("#8fb0e866", art.ring(6, 5, 55, 55, 0, 1))
+    return art.finish()
+
+
+def row_selected_online() -> Image.Image:
+    """The selected Latest row of a song not downloaded: dark blue glass (DTXCX-85)."""
+    art = Art(659, 311, 610, 140)
+    x, y, w, h = 705, 338, 537, 86
+    plate = art.layer()
+    art.paint(art.gradient((x, y, w, h), 120, [(0, "#a5ffff"), (.22, "white"), (.68, "#28dfff"),
+                                               (1, "white")]),
+              art.polygon(chamfered(x, y, w, h, 10, 12)), plate)
+    box = (x + 3, y + 3, w - 6, h - 6)
+    inner = art.polygon(chamfered(*box, 10, 12))
+    art.paint(art.gradient(box, 156, [(0, "#0c3f8c"), (.42, "#0b2260"), (.67, "#0d3f8a"),
+                                      (1, "#0b3179")]), inner, plate)
+    art.paint(art.gradient(box, 110, [
+        (.67, "#ffffff00"), (.672, "#fff1"), (.71, "#fff1"), (.712, "transparent"),
+        (.80, "transparent"), (.802, "#040b34"), (1.02, "#003484")]), inner, plate)
+    art.paint(inset_shadow(art.rect(*box), "#19d4ff99", sigma=7), inner, plate)
     art.paint("#073682", art.ring(x + 10, y + 8, 70, 70, 0, 1), plate)
 
     cursor = art.layer()
@@ -610,6 +682,55 @@ def record() -> Image.Image:
     return art.finish()
 
 
+def record_latest() -> Image.Image:
+    """The record strip of a Latest song that is not downloaded: cloud hexagon, size,
+    chart author and date. Its hexagon spans beyond the 650x79 strip box (DTXCX-85)."""
+    art = Art(31, 540, 650, 130)
+    box = (31, 567, 650, 79)
+    strip = art.rect(*box)
+    art.paint(art.gradient(box, 100, [(0, "#1f3b86"), (.24, "#0c1747"), (.78, "#07112fe6"),
+                                      (1, "#23306f")]), strip)
+    art.paint("#6183db", art.rect(31, 567, 650, 1))
+    art.paint("#5767c2", art.rect(31, 645, 650, 1))
+    for x in (275, 466):
+        art.paint("#35498a", art.rect(x, 587, 1, 39))
+    hatch = (664, 567, 17, 79)
+    art.paint(art.stripes(hatch, 126, [("transparent", 6), ("#758af186", 4)]), art.rect(*hatch))
+
+    # The cloud hexagon (#dl .badge), whose 92x94 box is centred on the strip.
+    badge_outer = (41, 562.5, 80, 88)
+    badge_inner = (46, 567.5, 70, 78)
+
+    def hexagon(bounds):
+        bx, by, bw, bh = bounds
+        return [(bx + bw * .5, by), (bx + bw * .96, by + bh * .24),
+                (bx + bw * .96, by + bh * .76), (bx + bw * .5, by + bh),
+                (bx + bw * .04, by + bh * .76), (bx + bw * .04, by + bh * .24)]
+
+    badge = art.layer()
+    art.paint(art.gradient(badge_outer, 130, [
+        (0, "#7ff6ff"), (.26, "#e8ffff"), (.5, "#1b9dff"), (.78, "#9ffbff"), (1, "#2a55ff")]),
+        art.polygon(hexagon(badge_outer)), badge)
+    art.paint(art.gradient(badge_inner, 140, [
+        (0, "#12307e"), (.55, "#0b1240"), (1, "#132a74")]),
+        art.polygon(hexagon(badge_inner)), badge)
+    art.add(drop_shadow(badge, "#21c8ffaa", sigma=9))
+    return art.finish()
+
+
+def badge() -> Image.Image:
+    """The round ring and glow on the big picture's corner, white so the game can tint
+    it cyan or green; the fill and icon are drawn by the game (DTXCX-85)."""
+    art = Art(224, 258, 140, 140)
+    cx, cy = 294, 328
+    outer = art.rounded(cx - 39, cy - 39, 78, 78, 39)
+    inner = art.rounded(cx - 36, cy - 36, 72, 72, 36)
+    ring = ImageChops.subtract(outer, inner)
+    art.add(box_shadow(outer, "#ffffff", sigma=9))
+    art.paint("white", ring)
+    return art.finish()
+
+
 def rank_empty() -> Image.Image:
     """The ring shown where a chart has no rank, in a 96x96 badge box."""
     art = Art(0, 0, 96, 96)
@@ -649,6 +770,11 @@ def pieces(lane_colors: Sequence[Color]) -> List[Tuple[str, Callable[[], Image.I
         ("tab_active.png", lambda: tab(True)),
         ("row.png", row),
         ("row_selected.png", row_selected),
+        ("row_downloaded.png", row_downloaded),
+        ("row_online.png", row_online),
+        ("row_selected_online.png", row_selected_online),
+        ("confirm_pads.png", lambda: confirm_pads(lane_colors)),
+        ("confirm_keys.png", confirm_keys),
         ("jacket_ring.png", jacket_ring),
         ("jacket_frame.png", jacket_frame),
         ("title_swoosh.png", title_swoosh),
@@ -657,6 +783,8 @@ def pieces(lane_colors: Sequence[Color]) -> List[Tuple[str, Callable[[], Image.I
         ("card_single.png", card_single),
         ("card_pointer.png", card_pointer),
         ("record.png", record),
+        ("record_latest.png", record_latest),
+        ("badge.png", badge),
         ("rank_empty.png", rank_empty),
     ]
     for name, color in TIERS:
