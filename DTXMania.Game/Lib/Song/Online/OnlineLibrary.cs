@@ -16,13 +16,23 @@ namespace DTXMania.Game.Lib.Song.Online;
 /// </summary>
 public sealed class OnlineLibrary : IDisposable
 {
+    /// <summary>
+    /// Launch-only kill switch for the online song library. Truthy values are
+    /// <c>1</c>, <c>true</c> and <c>yes</c>; every other value keeps the configured address.
+    /// </summary>
+    public const string DisableEnvironmentVariable = "DTXMANIA_DISABLE_ONLINE_LIBRARY";
+
     internal const int MaxConcurrentFetches = 4;
+    private const int MaxConcurrentImageFetches = 3;
+    private const int MaxConcurrentPreviewFetches = MaxConcurrentFetches - MaxConcurrentImageFetches;
 
     private readonly OnlineLibraryClient _client;
     private readonly Func<string?> _getConfiguredAddress;
     private readonly string _previewFolder;
     private readonly ILogger _logger;
-    private readonly SemaphoreSlim _fetchSlots = new(MaxConcurrentFetches, MaxConcurrentFetches);
+    private readonly SemaphoreSlim _imageFetchSlots = new(MaxConcurrentImageFetches, MaxConcurrentImageFetches);
+    private readonly SemaphoreSlim _previewFetchSlots = new(MaxConcurrentPreviewFetches, MaxConcurrentPreviewFetches);
+    private readonly bool _disabledByEnvironment = IsDisabledByEnvironment();
     private readonly CancellationTokenSource _disposeSource = new();
     private readonly object _gate = new();
     private readonly Dictionary<(OnlineSong Song, OnlineFileKind Kind), Task<string?>> _fetches = new();
@@ -70,9 +80,10 @@ public sealed class OnlineLibrary : IDisposable
 
     /// <summary>
     /// Fetches one preview file. The same file is fetched once per list for any number
-    /// of callers. At most four downloads run; a caller whose turn comes after it stopped
-    /// wanting the file leaves without a request. A download that already runs uses the
-    /// library token, so it finishes and keeps its file after the caller leaves.
+    /// of callers. At most three picture downloads and one sound download run; a caller
+    /// whose turn comes after it stopped wanting the file leaves without a request. A
+    /// download that already runs uses the library token, so it finishes and keeps its
+    /// file after the caller leaves.
     /// </summary>
     public async Task<string?> FetchFileAsync(
         OnlineSong song,
@@ -86,7 +97,7 @@ public sealed class OnlineLibrary : IDisposable
         if (!(kind == OnlineFileKind.Image ? song.HasImage : song.HasPreview))
             return null;
 
-        var address = OnlineLibraryClient.ResolveAddress(_getConfiguredAddress());
+        var address = ResolveConfiguredAddress();
         if (address == null)
             return null;
 
@@ -108,11 +119,12 @@ public sealed class OnlineLibrary : IDisposable
         if (cached != null)
             return await WaitForFetchAsync(cached, isStillWanted, cancellationToken).ConfigureAwait(false);
 
+        var fetchSlots = FetchSlots(kind);
         var slotAcquired = false;
         var slotTransferred = false;
         try
         {
-            await _fetchSlots.WaitAsync(cancellationToken).ConfigureAwait(false);
+            await fetchSlots.WaitAsync(cancellationToken).ConfigureAwait(false);
             slotAcquired = true;
             if (cancellationToken.IsCancellationRequested || !isStillWanted())
                 return null;
@@ -149,8 +161,24 @@ public sealed class OnlineLibrary : IDisposable
         finally
         {
             if (slotAcquired && !slotTransferred)
-                _fetchSlots.Release();
+                fetchSlots.Release();
         }
+    }
+
+    private SemaphoreSlim FetchSlots(OnlineFileKind kind) =>
+        kind == OnlineFileKind.Image ? _imageFetchSlots : _previewFetchSlots;
+
+    private string? ResolveConfiguredAddress() =>
+        _disabledByEnvironment
+            ? null
+            : OnlineLibraryClient.ResolveAddress(_getConfiguredAddress());
+
+    private static bool IsDisabledByEnvironment()
+    {
+        var raw = Environment.GetEnvironmentVariable(DisableEnvironmentVariable);
+        return string.Equals(raw, "1", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(raw, "true", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(raw, "yes", StringComparison.OrdinalIgnoreCase);
     }
 
     private static async Task<string?> WaitForFetchAsync(
@@ -179,7 +207,7 @@ public sealed class OnlineLibrary : IDisposable
     {
         try
         {
-            var address = OnlineLibraryClient.ResolveAddress(_getConfiguredAddress());
+            var address = ResolveConfiguredAddress();
             if (address == null)
             {
                 SetCurrent(null);
@@ -298,7 +326,7 @@ public sealed class OnlineLibrary : IDisposable
         }
         finally
         {
-            _fetchSlots.Release();
+            FetchSlots(key.Kind).Release();
         }
 
         if (result == null && path != null)

@@ -2,6 +2,7 @@ using System.Text;
 using DTXMania.Automation.Process;
 using DTXMania.E2E.Fixtures;
 using DTXMania.Game.Lib.Config;
+using DTXMania.Game.Lib.Song.Online;
 
 namespace DTXMania.E2E;
 
@@ -68,7 +69,11 @@ public sealed class NoDatabaseStartupSmokeTests
                 E2EGameLaunch.ResolveRepoRoot(),
                 E2EGameProject.ResolveLaunchTarget(),
                 appDataRoot,
-                Guid.NewGuid().ToString("N")));
+                Guid.NewGuid().ToString("N"),
+                new Dictionary<string, string?>
+                {
+                    [OnlineLibrary.DisableEnvironmentVariable] = "1"
+                }));
 
             // Bounded-wait for the game-created database: the snapshot is
             // written transactionally during startup, so a successful

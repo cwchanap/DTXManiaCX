@@ -158,21 +158,21 @@ public sealed class SongListDisplayOnlinePictureTests : IDisposable
 
         var firstRest = loader.TextureRequests.Take(13).ToArray();
         Assert.Equal(13, firstRest.Length);
-        var resolutions = firstRest.Take(5)
+        var resolutions = firstRest.Take(4)
             .Select(request => request.ResolvePathAsync(CancellationToken.None))
             .ToArray();
         await WaitUntilAsync(
-            () => handler.Requests.Count(request => request.Url.EndsWith("/image", StringComparison.Ordinal)) == 4);
+            () => handler.Requests.Count(request => request.Url.EndsWith("/image", StringComparison.Ordinal)) == 3);
 
         display.MoveNext();
         Assert.True(display.IsScrolling);
-        Assert.False(firstRest[4].IsStillWanted());
+        Assert.False(firstRest[3].IsStillWanted());
 
         releaseImages.SetResult();
         var paths = await Task.WhenAll(resolutions).WaitAsync(TimeSpan.FromSeconds(2));
         Assert.All(paths, path => Assert.Null(path));
         Assert.Equal(
-            4,
+            3,
             handler.Requests.Count(request => request.Url.EndsWith("/image", StringComparison.Ordinal)));
 
         display.Update(1.0);

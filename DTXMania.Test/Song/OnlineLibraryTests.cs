@@ -473,7 +473,7 @@ public sealed class OnlineLibraryTests : IDisposable
     }
 
     [Fact]
-    public async Task FetchFile_RunsFourAtATime()
+    public async Task FetchFile_RunsThreeImagesAtATime()
     {
         var (library, handler, _) = CreateLibrary();
         var songs = Enumerable.Range(0, 5).Select(index => $"song-{index}").ToArray();
@@ -491,7 +491,7 @@ public sealed class OnlineLibraryTests : IDisposable
             var nowActive = System.Threading.Interlocked.Increment(ref active);
             lock (maxLock)
                 maxActive = Math.Max(maxActive, nowActive);
-            if (System.Threading.Interlocked.Increment(ref imageRequests) == 4)
+            if (System.Threading.Interlocked.Increment(ref imageRequests) == 3)
                 started.TrySetResult();
             try
             {
@@ -510,22 +510,90 @@ public sealed class OnlineLibraryTests : IDisposable
         await started.Task.WaitAsync(TimeSpan.FromSeconds(2));
         await Task.Delay(50);
 
-        Assert.Equal(4, handler.Requests.Count(request => request.Url.EndsWith("/image", StringComparison.Ordinal)));
-        Assert.Equal(4, maxActive);
+        Assert.Equal(3, handler.Requests.Count(request => request.Url.EndsWith("/image", StringComparison.Ordinal)));
+        Assert.Equal(3, maxActive);
 
         release.SetResult();
         var paths = await Task.WhenAll(fetches).WaitAsync(TimeSpan.FromSeconds(2));
 
         Assert.All(paths, path => Assert.NotNull(path));
         Assert.Equal(5, handler.Requests.Count(request => request.Url.EndsWith("/image", StringComparison.Ordinal)));
-        Assert.Equal(4, maxActive);
+        Assert.Equal(3, maxActive);
+    }
+
+    [Fact]
+    public async Task FetchFile_WhenImagesFillTheirSlots_ShouldStillStartPreview()
+    {
+        var (library, handler, _) = CreateLibrary();
+        var songs = Enumerable.Range(0, 5).Select(index => $"song-{index}").ToArray();
+        var imagesStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var previewStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var releaseImages = new TaskCompletionSource<HttpResponseMessage>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var imageRequests = 0;
+        handler.Respond = async (request, _, _) =>
+        {
+            if (IsListRequest(request))
+                return JsonResponse(ListJson(songs.Select(id => SongJson(id)).ToArray()));
+            if (request.RequestUri!.AbsolutePath.EndsWith("/preview", StringComparison.Ordinal))
+            {
+                previewStarted.TrySetResult();
+                return BytesResponse(new byte[] { 1, 2, 3 }, "audio/wav");
+            }
+
+            if (System.Threading.Interlocked.Increment(ref imageRequests) == 3)
+                imagesStarted.TrySetResult();
+            return await releaseImages.Task;
+        };
+        await library.RequestListAsync();
+        var list = library.Current!.Songs;
+
+        var imageFetches = list.Take(4)
+            .Select(song => library.FetchFileAsync(song, OnlineFileKind.Image, () => true))
+            .ToArray();
+        await imagesStarted.Task.WaitAsync(TimeSpan.FromSeconds(2));
+        var preview = library.FetchFileAsync(list[4], OnlineFileKind.Preview, () => true);
+
+        try
+        {
+            await previewStarted.Task.WaitAsync(TimeSpan.FromSeconds(2));
+            Assert.Equal(3, handler.Requests.Count(request => request.Url.EndsWith("/image", StringComparison.Ordinal)));
+            releaseImages.TrySetResult(BytesResponse(new byte[] { 1, 2, 3 }, "image/png"));
+
+            Assert.NotNull(await preview.WaitAsync(TimeSpan.FromSeconds(2)));
+            await Task.WhenAll(imageFetches).WaitAsync(TimeSpan.FromSeconds(2));
+            Assert.Equal(4, handler.Requests.Count(request => request.Url.EndsWith("/image", StringComparison.Ordinal)));
+        }
+        finally
+        {
+            releaseImages.TrySetResult(BytesResponse(new byte[] { 1, 2, 3 }, "image/png"));
+        }
+    }
+
+    [Fact]
+    public async Task RequestList_WhenEnvironmentDisablesLibrary_ShouldSendNothing()
+    {
+        var previous = Environment.GetEnvironmentVariable(OnlineLibrary.DisableEnvironmentVariable);
+        try
+        {
+            Environment.SetEnvironmentVariable(OnlineLibrary.DisableEnvironmentVariable, "1");
+            var (library, handler, _) = CreateLibrary();
+
+            await library.RequestListAsync();
+
+            Assert.Null(library.Current);
+            Assert.Empty(handler.Requests);
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable(OnlineLibrary.DisableEnvironmentVariable, previous);
+        }
     }
 
     [Fact]
     public async Task FetchFile_ThatIsNoLongerWantedWhenItsTurnComes_ShouldBeSkipped()
     {
         var (library, handler, _) = CreateLibrary();
-        var songs = Enumerable.Range(0, 5).Select(index => $"song-{index}").ToArray();
+        var songs = Enumerable.Range(0, 4).Select(index => $"song-{index}").ToArray();
         var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var imageRequests = 0;
@@ -533,7 +601,7 @@ public sealed class OnlineLibraryTests : IDisposable
         {
             if (IsListRequest(request))
                 return JsonResponse(ListJson(songs.Select(id => SongJson(id)).ToArray()));
-            if (System.Threading.Interlocked.Increment(ref imageRequests) == 4)
+            if (System.Threading.Interlocked.Increment(ref imageRequests) == 3)
                 started.TrySetResult();
             await release.Task.WaitAsync(TimeSpan.FromSeconds(5));
             return BytesResponse(new byte[] { 1 }, "image/png");
@@ -541,25 +609,25 @@ public sealed class OnlineLibraryTests : IDisposable
         await library.RequestListAsync();
         var list = library.Current!.Songs;
 
-        var blockers = list.Take(4)
+        var blockers = list.Take(3)
             .Select(song => library.FetchFileAsync(song, OnlineFileKind.Image, () => true))
             .ToArray();
         await started.Task.WaitAsync(TimeSpan.FromSeconds(2));
 
         var wanted = true;
-        var skipped = library.FetchFileAsync(list[4], OnlineFileKind.Image, () => wanted);
+        var skipped = library.FetchFileAsync(list[3], OnlineFileKind.Image, () => wanted);
         await Task.Delay(50);
         wanted = false;
         release.SetResult();
 
         await Task.WhenAll(blockers).WaitAsync(TimeSpan.FromSeconds(2));
         Assert.Null(await skipped.WaitAsync(TimeSpan.FromSeconds(2)));
-        Assert.DoesNotContain(handler.Requests, request => request.Url.Contains("song-4", StringComparison.Ordinal));
+        Assert.DoesNotContain(handler.Requests, request => request.Url.Contains("song-3", StringComparison.Ordinal));
 
         wanted = true;
-        var later = await library.FetchFileAsync(list[4], OnlineFileKind.Image, () => wanted);
+        var later = await library.FetchFileAsync(list[3], OnlineFileKind.Image, () => wanted);
         Assert.NotNull(later);
-        Assert.Contains(handler.Requests, request => request.Url.EndsWith("/song-4/image", StringComparison.Ordinal));
+        Assert.Contains(handler.Requests, request => request.Url.EndsWith("/song-3/image", StringComparison.Ordinal));
     }
 
     [Fact]
@@ -612,12 +680,12 @@ public sealed class OnlineLibraryTests : IDisposable
         Assert.Null(await fetch.WaitAsync(TimeSpan.FromSeconds(2)));
 
         release.SetResult(BytesResponse(payload, "image/png"));
-        await WaitUntilAsync(() => Directory.GetFiles(folder, "*.png").Length == 1);
-        var path = Assert.Single(Directory.GetFiles(folder, "*.png"));
-        Assert.Equal(payload, File.ReadAllBytes(path));
 
         var again = await library.FetchFileAsync(song, OnlineFileKind.Image, () => true);
+        Assert.NotNull(again);
+        var path = Assert.Single(Directory.GetFiles(folder, "*.png"));
         Assert.Equal(path, again);
+        Assert.Equal(payload, File.ReadAllBytes(path));
         Assert.Equal(1, handler.Requests.Count(request => request.Url.EndsWith("/image", StringComparison.Ordinal)));
     }
 

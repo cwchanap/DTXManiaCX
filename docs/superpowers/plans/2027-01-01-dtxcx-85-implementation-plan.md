@@ -12,14 +12,14 @@ Write each task's tests first. Tasks are in order; each ends with a green unit s
 ### Task 1: The library connection
 
 - [ ] `OnlineSong` and `OnlineSongList`, `OnlineLibraryClient`, `OnlineLibrary` (spec sections 2 and 3), created by the game and reached through `IStageGame`. First request at game start, none in offline render.
-- [ ] The `LibraryUrl` setting. `E2EFixtureBuilder` and `RecordingSandbox` write it empty.
+- [ ] The `LibraryUrl` setting. `E2EFixtureBuilder` and `RecordingSandbox` write it empty; `DTXMANIA_DISABLE_ONLINE_LIBRARY` disables the library where a launch cannot seed `config.db`.
 - [ ] The preview folder in `AppPaths`, emptied at start, and fetching files into it (spec section 6).
 - [ ] Tests, with a fake HTTP handler:
   - A valid list gives a list; so does an empty one. 401, 403, 500, a redirect to a login page that would answer 200, an HTML page with 200, broken JSON, JSON without `songs`, no connection and no answer in time give none.
   - 304 keeps the same object. It also brings the list back after a refused request. 304 without an earlier list gives none.
   - Newest first, with two songs of one day; BPM with decimals; levels 73 and 735; lane order; a song without id or charts is left out.
   - Two requests at once send one. The last answer stays while one runs. An empty address sends nothing.
-  - Files: ending by content type, a type the game cannot decode, fetched once per list for two callers, four at a time, a skipped request that is no longer wanted, a failed one that works the next time, a fetch that runs to its end and keeps its file after its caller gave up, no half-written file under the final name, and the folder is empty after a restart.
+  - Files: ending by content type, a type the game cannot decode, fetched once per list for two callers, up to three pictures at a time with one sound slot kept free, a skipped request that is no longer wanted, a failed one that works the next time, a fetch that runs to its end and keeps its file after its caller gave up, no half-written file under the final name, and the folder is empty after a restart.
   - A changed list with the same song id while its old picture is still being fetched: the new one is fetched too, and stays the one in use when the old answer comes last. After a 304 nothing is fetched again.
 
 ### Task 2: Finding local songs, rows and authors
@@ -62,7 +62,8 @@ Write each task's tests first. Tasks are in order; each ends with a green unit s
   - Four fetches that hang do not hold up local pictures.
   - A fetch that already runs still puts its file into the folder after the player scrolled away or left song select, and the late picture or sound is dropped and released.
   - Nothing is asked for while the list moves. After it stops, only the rows in the visible 13-row window and the selected song, also for a row that came into the cache while the list moved. Local rows ask as before.
-  - Four fetches held back and a fifth online row waiting: scrolling starts before a slot gets free. Nothing is asked for it, and the row is armed again at the next rest. A failed row does not ask at every rest; it asks again only after its bar left the cache and came back.
+  - Three picture fetches held back and a fourth online row waiting: scrolling starts before a picture slot gets free. Nothing is asked for it, and the row is armed again at the next rest. A failed row does not ask at every rest; it asks again only after its bar left the cache and came back.
+  - The selected song's sound starts while a full window of pictures is still waiting.
   - The sound of a song that is not downloaded, from the selection through the real loader: it plays once, in a loop, and stops when the selection moves on.
   - Silence for a song without a preview, and the default picture for one without an image or with a broken one.
   - Local songs: the picture named in the chart, then preview, jacket and banner, then the default. A named file that is missing falls through. One whose name differs only in upper and lower case is found.
