@@ -92,9 +92,6 @@ public sealed class SongSelectCornerTabsSmokeTests
                 $"settled SongSelect showing '{E2EFixtureBuilder.SongTitle}' on tab '{expectedTab}'",
                 token);
 
-        Task CaptureCompletedScreenshotAsync(string fileName, CancellationToken token) =>
-            CaptureCompletedFrameAsync(currentClient!, currentFixture!, fileName, token);
-
         async Task ClickAndExpectTabAsync(int x, string expectedTab, CancellationToken token)
         {
             await currentClient!.ClickAsync(x, TabClickY, token);
@@ -107,8 +104,7 @@ public sealed class SongSelectCornerTabsSmokeTests
             // Two completed captures before the next input: the first can catch
             // a draw already under way, the second follows another update, so
             // the next press can never share one update with this input.
-            await CaptureCompletedScreenshotAsync($"{artifactPrefix}-a.png", token);
-            await CaptureCompletedScreenshotAsync($"{artifactPrefix}-b.png", token);
+            await DrawTwiceAsync(currentClient!, currentFixture!, artifactPrefix, token);
         }
 
         // Hold Tab until telemetry observes the switch (see PressKeyUntilAsync).
@@ -125,9 +121,7 @@ public sealed class SongSelectCornerTabsSmokeTests
         {
             await currentClient!.SendMidiNoteAsync(
                 FloorTomNote, velocity: 100, TimeSpan.FromMilliseconds(20), token);
-            await WaitTabAsync(expectedTab, token);
-            await CaptureCompletedScreenshotAsync($"{artifactPrefix}-a.png", token);
-            await CaptureCompletedScreenshotAsync($"{artifactPrefix}-b.png", token);
+            await AwaitTabBarrierAsync(expectedTab, artifactPrefix, token);
         }
 
         async Task LaunchAndEnterSongSelectAsync(

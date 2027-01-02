@@ -129,7 +129,6 @@ namespace DTXMania.Game.Lib.Stage.SongSelection
         {
             int difficulty = _list.CurrentDifficulty;
             bool bookmarked = SongBookmarkIndicator.ShouldShow(node);
-            bool isLatest = node.OnlineSong != null;
             if (_texts.TryGetValue((node, selected), out var text)
                 && text.Difficulty == difficulty && text.Captions == _captions && text.Bookmarked == bookmarked)
                 return text;
@@ -137,7 +136,7 @@ namespace DTXMania.Game.Lib.Stage.SongSelection
             var model = NeonRowModel.From(node, difficulty, brushTitle: selected);
             int titleWidth = node.Group != null
                 ? SongSelectionNeonLayout.Rows.FolderTitleMaxWidth(selected)
-                : isLatest
+                : model.IsLatest
                     ? SongSelectionNeonLayout.Rows.LatestTitleMaxWidth(selected, _captions, model.IsBookmarked)
                     : SongSelectionNeonLayout.Rows.TitleMaxWidth(selected, model.IsBookmarked);
             var theme = _resources.CurrentTheme ?? SkinTheme.Empty;
@@ -151,21 +150,21 @@ namespace DTXMania.Game.Lib.Stage.SongSelection
                 Title = _fonts.Label(
                     selected ? NeonFace.Marker23 : NeonFace.Bold18, model.Title, titleWidth,
                     selected ? SelectedTitleSpacing : 0f),
-                Artist = selected && !isLatest
+                Artist = selected && !model.IsLatest
                     ? _fonts.Label(NeonFace.Medium13, model.Artist, titleWidth)
                     : null,
-                SecondLine = isLatest
+                SecondLine = model.IsLatest
                     ? _fonts.Label(
                         NeonFace.Medium13, model.SecondLine,
                         SongSelectionNeonLayout.Rows.LatestSecondLineMaxWidth(
                             selected, _captions, model.IsBookmarked))
                     : null,
-                StateLabel = isLatest && _captions
+                StateLabel = model.IsLatest && _captions
                     ? _fonts.Label(NeonFace.Caps13, model.StateLabel)
                     : null,
                 Level = _fonts.Label(selected ? NeonFace.Oxanium23 : NeonFace.Oxanium18, model.Level),
                 Tag = _captions ? _fonts.Label(NeonFace.Bold11, model.Tag) : null,
-                TitleColor = isLatest
+                TitleColor = model.IsLatest
                     ? LatestTitleColor(selected, model.IsDownloaded)
                     : TitleColor(node, selected, theme)
             };
@@ -226,7 +225,7 @@ namespace DTXMania.Game.Lib.Stage.SongSelection
         private void DrawRow(NeonCanvas canvas, NeonRow row, SongListNode node, RowText text)
         {
             var model = text.Model;
-            bool latest = text.Model.IsLatest;
+            bool latest = model.IsLatest;
             var parts = SongSelectionNeonLayout.Rows.Parts(row, _captions, model.IsBookmarked && !latest);
             var latestParts = latest
                 ? SongSelectionNeonLayout.Rows.LatestParts(row, _captions, model.IsBookmarked)
@@ -239,13 +238,13 @@ namespace DTXMania.Game.Lib.Stage.SongSelection
             if (row.Selected)
             {
                 canvas.Image(
-                    latest && !text.Model.IsDownloaded ? TexturePath.NeonRowSelectedOnline : TexturePath.NeonRowSelected,
+                    latest && !model.IsDownloaded ? TexturePath.NeonRowSelectedOnline : TexturePath.NeonRowSelected,
                     SongSelectionNeonLayout.Rows.SelectedArtPosition);
             }
             else if (latest)
             {
                 canvas.Sliced(
-                    text.Model.IsDownloaded ? TexturePath.NeonRowDownloaded : TexturePath.NeonRowOnline,
+                    model.IsDownloaded ? TexturePath.NeonRowDownloaded : TexturePath.NeonRowOnline,
                     row.Bounds, 70, 160, alpha);
             }
             else
@@ -253,7 +252,7 @@ namespace DTXMania.Game.Lib.Stage.SongSelection
                 canvas.Sliced(TexturePath.NeonRow, row.Bounds, 70, 160, alpha);
             }
 
-            float pictureBrightness = latest && !row.Selected && !text.Model.IsDownloaded ? 0.56f : 1f;
+            float pictureBrightness = latest && !row.Selected && !model.IsDownloaded ? 0.56f : 1f;
             if (folder is { } folderParts)
                 DrawFolder(canvas, node, folderParts, parts.Jacket, row.Selected, text, alpha);
             else

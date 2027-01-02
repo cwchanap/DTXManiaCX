@@ -119,9 +119,11 @@ namespace DTXMania.Game.Lib.Song
         /// <summary>The charts song select offers for the song, in slot order.</summary>
         internal static IReadOnlyList<SongChart> SlotCharts(SongListNode song)
         {
-            // A not-downloaded list row keeps every list chart; a level folder's entry was
-            // made from slot charts.
-            if (IsOnlineListRow(song) || song is { ViewSource: not null, ExistingCharts: not null })
+            // A level folder's entry and a downloaded row were made from slot charts.
+            if (song is { ViewSource: not null, ExistingCharts: { } slotCharts })
+                return slotCharts;
+            // A not-downloaded list row keeps every list chart.
+            if (IsOnlineListRow(song))
                 return AllSlotCharts(song);
 
             return AllSlotCharts(song).Take(song.Scores?.Length ?? 5).ToList();
@@ -133,8 +135,9 @@ namespace DTXMania.Game.Lib.Song
         /// </summary>
         internal static IReadOnlyList<SongChart> AllSlotCharts(SongListNode song)
         {
-            var charts = (IEnumerable<SongChart>?)song.ExistingCharts ?? song.DatabaseSong?.Charts ?? [];
-            return IsOnlineListRow(song) ? charts.ToList() : charts.GetDifficultySlotCharts();
+            return IsOnlineListRow(song)
+                ? song.OfferedCharts.ToList()
+                : song.OfferedCharts.GetDifficultySlotCharts();
         }
 
         internal static string FormatRange(int min, int max) =>

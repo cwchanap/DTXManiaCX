@@ -97,28 +97,21 @@ public sealed class NeonDrumMappingSmokeTests
     {
         await client.ChangeStageAsync("DrumConfig", token);
         await WaitForSettledStageAsync(client, "DrumConfig", TimeSpan.FromSeconds(45), token);
-        await DrawTwiceAsync(client, fixture, token);
+        await DrawTwiceAsync(client, fixture, "neon-drum-last", token);
     }
 
     private static async Task KeyAsync(
         JsonRpcGameClient client, E2EFixture fixture, string key, CancellationToken token)
     {
         await client.SendKeyAsync(key, TimeSpan.FromMilliseconds(50), token);
-        await DrawTwiceAsync(client, fixture, token);
+        await DrawTwiceAsync(client, fixture, "neon-drum-last", token);
     }
 
     private static async Task HitAsync(
         JsonRpcGameClient client, E2EFixture fixture, int note, CancellationToken token)
     {
         await client.SendMidiNoteAsync(note, velocity: 100, TimeSpan.FromMilliseconds(20), token);
-        await DrawTwiceAsync(client, fixture, token);
-    }
-
-    /// <summary>The page has no telemetry of its own, so two frames prove that an input was processed.</summary>
-    private static async Task DrawTwiceAsync(JsonRpcGameClient client, E2EFixture fixture, CancellationToken token)
-    {
-        await CaptureCompletedFrameAsync(client, fixture, "neon-drum-last.png", token);
-        await CaptureCompletedFrameAsync(client, fixture, "neon-drum-last.png", token);
+        await DrawTwiceAsync(client, fixture, "neon-drum-last", token);
     }
 
     private static void AssertBound(E2EFixture fixture, string button, int lane) =>

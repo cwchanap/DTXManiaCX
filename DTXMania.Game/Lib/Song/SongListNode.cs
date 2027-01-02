@@ -179,6 +179,10 @@ namespace DTXMania.Game.Lib.Song
         /// </summary>
         internal SongChart[]? ExistingCharts { get; set; }
 
+        /// <summary><see cref="ExistingCharts"/>, or every chart of the song while that set is unknown.</summary>
+        internal IEnumerable<SongChart> OfferedCharts =>
+            ExistingCharts ?? (IEnumerable<SongChart>?)DatabaseSong?.Charts ?? [];
+
         /// <summary>
         /// Set on the folders of the By level, By artist and By author tabs; null for a folder on disk.
         /// </summary>

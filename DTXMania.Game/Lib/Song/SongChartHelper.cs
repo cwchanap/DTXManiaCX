@@ -93,20 +93,15 @@ namespace DTXMania.Game.Lib.Song
             this SongListNode? node,
             int difficultyCursor)
         {
-            var scoreSlotCount = node?.Scores?.Length ?? 0;
-            if (node == null ||
+            if (node?.DatabaseSong == null ||
                 difficultyCursor < 0 ||
-                difficultyCursor >= scoreSlotCount)
+                difficultyCursor >= (node.Scores?.Length ?? 0))
             {
                 return difficultyCursor;
             }
 
-            var chart = node.GetCurrentDifficultyChart(difficultyCursor);
-            if (chart == null)
-                return difficultyCursor;
-
-            int slot = SongGroupBuilder.AllSlotCharts(node).ToList().IndexOf(chart);
-            return slot >= 0 ? slot : difficultyCursor;
+            int chartCount = SongGroupBuilder.AllSlotCharts(node).Count;
+            return chartCount > 0 ? Math.Min(difficultyCursor, chartCount - 1) : difficultyCursor;
         }
 
         /// <summary>

@@ -1,11 +1,9 @@
 using System.Text;
 using DTXMania.Automation.JsonRpc;
-using DTXMania.Automation.Support;
 using DTXMania.Automation.Telemetry;
 using DTXMania.E2E.Fixtures;
 using DTXMania.E2E.Support;
 using DTXMania.Game.Lib.Song;
-using DTXMania.Game.Lib.UI.Layout;
 using static DTXMania.E2E.Support.E2EStageHelpers;
 
 namespace DTXMania.E2E;

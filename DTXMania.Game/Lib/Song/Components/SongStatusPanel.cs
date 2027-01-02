@@ -2260,12 +2260,11 @@ namespace DTXMania.Game.Lib.Song.Components
 
             // Same filtered set as GetCurrentDifficultyChart: the grid must not
             // list charts the warm rebuild dropped with their missing files.
-            var allCharts = _currentSong?.ExistingCharts?.ToList()
-                ?? _currentSong?.DatabaseSong?.Charts?.ToList();
-            if (allCharts == null)
+            if (_currentSong == null)
                 return chartLevels;
 
-            var drumSlotCharts = SongGroupBuilder.AllSlotCharts(_currentSong!);
+            var allCharts = _currentSong.OfferedCharts.ToList();
+            var drumSlotCharts = SongGroupBuilder.AllSlotCharts(_currentSong);
 
             foreach (var chart in allCharts)
             {

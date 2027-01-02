@@ -256,9 +256,10 @@ namespace DTXMania.Game.Lib.Stage
         // on rest, its matching against the applied library, and the Latest songs rows made
         // from that matching when the tab is opened. Update-thread owned.
         private readonly Func<OnlineSongList?> _onlineListProvider;
-        private OnlineSongList? _onlineList;
         private LatestSongsMatching? _onlineMatching;
-        private SongLibrarySnapshot? _onlineMatchingSnapshot;
+        private OnlineSongList? OnlineList => _onlineMatching?.List;
+        // The hierarchy generation the list was matched against; null before a library is applied.
+        private long? _matchedHierarchyVersion;
         private List<SongListNode>? _latestRows;
 
         // Navigation sound functionality (same as TitleStage)
@@ -1193,13 +1194,12 @@ namespace DTXMania.Game.Lib.Stage
         private void UpdateOnlineListTakeover(bool isListMoving)
         {
             var current = _onlineListProvider();
-            if (ReferenceEquals(current, _onlineList))
+            if (ReferenceEquals(current, OnlineList))
                 return;
             if (isListMoving || IsOverlayOpen
                 || _game.StageManager?.IsTransitioning == true || StageManager?.IsTransitioning == true)
                 return;
 
-            _onlineList = current;
             _tabs.SetLatestSongsAvailable(current != null);
             if (current == null)
             {
@@ -1236,15 +1236,15 @@ namespace DTXMania.Game.Lib.Stage
         /// </summary>
         private void RematchOnlineList(SongLibrarySnapshot snapshot)
         {
-            if (_onlineList == null)
+            if (OnlineList is not { } list)
             {
-                _onlineMatching = null;
                 DiscardLatestRows();
                 return;
             }
 
-            if (!IsMatchedAgainst(_onlineList, snapshot))
-                MatchOnlineList(_onlineList, snapshot);
+            // A score-only publication and a new visit keep the hierarchy, and so the matching.
+            if (_matchedHierarchyVersion != snapshot.HierarchyVersion)
+                MatchOnlineList(list, snapshot);
             // Also for an unchanged matching: an earlier save may have failed.
             SaveOnlineListAuthors(_onlineMatching);
         }
@@ -1253,16 +1253,9 @@ namespace DTXMania.Game.Lib.Stage
         {
             _onlineMatching = LatestSongsBuilder.Match(
                 list, snapshot?.RootSongs ?? Array.Empty<SongListNode>());
-            _onlineMatchingSnapshot = snapshot;
+            _matchedHierarchyVersion = snapshot?.HierarchyVersion;
             DiscardLatestRows();
         }
-
-        // A score-only publication and a new visit keep the hierarchy, and so the matching.
-        private bool IsMatchedAgainst(OnlineSongList list, SongLibrarySnapshot snapshot) =>
-            ReferenceEquals(_onlineMatching?.List, list)
-            && _onlineMatchingSnapshot is { } matched
-            && matched.HierarchyVersion == snapshot.HierarchyVersion
-            && matched.RootSongs.SequenceEqual(snapshot.RootSongs);
 
         /// <summary>
         /// Saves the list's authors on the update thread only when they differ, and marks
@@ -1285,11 +1278,12 @@ namespace DTXMania.Game.Lib.Stage
 
             var byAuthor = _builtTabs[SongSelectionTab.ByAuthor];
             var browse = byAuthor.Browse;
-            bool activeByAuthor = _tabs.ActiveTab == SongSelectionTab.ByAuthor;
-            if (!activeByAuthor && !browse.NeedsRebuild && browse.CurrentList != null)
+            if (_tabs.ActiveTab != SongSelectionTab.ByAuthor
+                && !browse.NeedsRebuild
+                && browse.CurrentList != null
+                && BrowseCursorLists(browse) is { } lists)
             {
-                if (BrowseCursorLists(browse) is { } lists)
-                    _pendingCursorLists[SongSelectionTab.ByAuthor] = lists;
+                _pendingCursorLists[SongSelectionTab.ByAuthor] = lists;
             }
             browse.RebuildLater(browse.CapturePath());
             return true;
@@ -1765,9 +1759,7 @@ namespace DTXMania.Game.Lib.Stage
             // Prefer the filtered chart set the node's slots were built from:
             // DatabaseSong.Charts still carries rows whose files were dropped
             // as missing, so it could match a chart that cannot be played.
-            var nodeCharts = node.ExistingCharts
-                ?? (IEnumerable<SongChart>?)node.DatabaseSong?.Charts;
-            foreach (var chart in nodeCharts ?? Enumerable.Empty<SongChart>())
+            foreach (var chart in node.OfferedCharts)
             {
                 if (chart != null && seen.Add(chart))
                     yield return chart;
@@ -3748,7 +3740,7 @@ namespace DTXMania.Game.Lib.Stage
 
             if (_tabs.ActiveTab == SongSelectionTab.LatestSongs)
             {
-                return _onlineList != null && EnsureLatestRows().Count == 0
+                return OnlineList != null && EnsureLatestRows().Count == 0
                     ? ("No songs yet", false)
                     : (null, false);
             }
@@ -4358,10 +4350,10 @@ namespace DTXMania.Game.Lib.Stage
             if (oldRows != null)
             {
                 _rememberedRows[SongSelectionTab.ByAuthor] = GetBrowse(byAuthor).IsInFolder
-                    ? FindRemainingRow(
+                    ? SongSelectionCursorRule.RemainingRow(
                         _rememberedRows.GetValueOrDefault(SongSelectionTab.ByAuthor),
-                        oldRows,
-                        byAuthor.Browse.CurrentList!)
+                        oldRows.Select(SongSelectionCursorRule.StableIdentity).ToArray(),
+                        byAuthor.Browse.CurrentList!.Select(SongSelectionCursorRule.StableIdentity).ToArray())
                     // The folder is gone. Its last songs went to this author.
                     : GetStableSelectionIdentity(byAuthor.Browse.CurrentList!.FirstOrDefault(folder =>
                         folder.Group?.Key == SongGroupBuilder.AuthorKey(window.Highlighted.Name)));
@@ -4371,15 +4363,6 @@ namespace DTXMania.Game.Lib.Stage
                 ListActiveTab();
             InvalidateLatestRows();
         }
-
-        /// <summary>
-        /// The row itself if it is still there, else the next one that is, else the one before.
-        /// The Back and Random rows are always there.
-        /// </summary>
-        private static string? FindRemainingRow(
-            string? row, List<SongListNode> oldRows, List<SongListNode> newRows) =>
-            SongSelectionCursorRule.RemainingRow(
-                row, new CursorListLevel(null, oldRows).Rows, new CursorListLevel(null, newRows).Rows);
 
         #endregion
 
@@ -4939,7 +4922,7 @@ namespace DTXMania.Game.Lib.Stage
             telemetry.PreparedPreviewElapsedMs = _previewController.PlayedMs;
             telemetry.PreparedPreviewDurationMs = _previewController.PreparedDurationMs;
             telemetry.SelectedPreviewImageReady = _previewImagePanel?.IsPreviewImageSettled ?? true;
-            telemetry.LatestSongCount = _onlineList?.Songs.Count;
+            telemetry.LatestSongCount = OnlineList?.Songs.Count;
             telemetry.SelectedSongDownloaded = _tabs.ActiveTab == SongSelectionTab.LatestSongs
                 && selected?.OnlineSong != null
                     ? !SongGroupBuilder.IsOnlineListRow(selected)
