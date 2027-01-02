@@ -366,17 +366,31 @@ namespace DTXMania.Game.Lib.Stage.SongSelection
         private void BuildLatestRecord()
         {
             var cells = SongSelectionNeonLayout.LatestRecord.Cells;
-            _latestCaptions = cells.Select(cell => _fonts.Label(NeonFace.Caps14, cell.Caption)).ToArray();
+            float valueScale = _captions
+                ? SongSelectionNeonLayout.LatestRecord.ValueHintsScale
+                : SongSelectionNeonLayout.LatestRecord.ValueScale;
+            _latestCaptions = cells
+                .Select(cell => _fonts.Label(
+                    NeonFace.Caps14, cell.Caption, scale: SongSelectionNeonLayout.LatestRecord.CaptionScale))
+                .ToArray();
             var (number, unit) = LatestSongsText.SplitSize(_content.LatestSize);
             _latestSizeUnit = unit.Length == 0
                 ? null
-                : _fonts.Label(NeonFace.Bold15, unit, cells[0].MaxWidth);
+                : _fonts.Label(
+                    NeonFace.Bold15, unit, cells[0].MaxWidth,
+                    scale: SongSelectionNeonLayout.LatestRecord.UnitScale);
             int unitWidth = (int)MathF.Ceiling(_latestSizeUnit?.Size.X ?? 0f);
             int gap = _latestSizeUnit == null ? 0 : 3;
             _latestSize = _fonts.Label(
-                NeonFace.Oxanium23, number, Math.Max(1, cells[0].MaxWidth - unitWidth - gap));
-            _latestAuthor = _fonts.Label(NeonFace.Bold18, _content.Author, cells[1].MaxWidth);
-            _latestDate = _fonts.Label(NeonFace.Oxanium23, _content.LatestPublished, cells[2].MaxWidth);
+                NeonFace.Oxanium23, number, Math.Max(1, cells[0].MaxWidth - unitWidth - gap),
+                scale: valueScale);
+            _latestAuthor = _fonts.Label(
+                NeonFace.Bold18, _content.Author, cells[1].MaxWidth,
+                scale: _captions
+                    ? SongSelectionNeonLayout.LatestRecord.AuthorHintsScale
+                    : SongSelectionNeonLayout.LatestRecord.AuthorScale);
+            _latestDate = _fonts.Label(
+                NeonFace.Oxanium23, _content.LatestPublished, cells[2].MaxWidth, scale: valueScale);
         }
 
         private float SubtitleSpacing => _parts.SongDetails || _content.Folder != null ? ArtistSpacing : 0f;

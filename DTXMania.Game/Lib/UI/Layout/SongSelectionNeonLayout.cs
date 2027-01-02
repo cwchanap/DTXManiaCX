@@ -827,6 +827,15 @@ namespace DTXMania.Game.Lib.UI.Layout
                 new LatestRecordCell("PUBLISHED", 567f, 574.5f, 160)
             };
 
+            // Mockup sizes against the baked faces: Oxanium 25px (23px with hints),
+            // Kanit 15px unit, Kanit 22px author (20px with hints), Saira 14px captions.
+            public const float ValueScale = 0.76f;
+            public const float ValueHintsScale = 0.70f;
+            public const float UnitScale = 0.72f;
+            public const float AuthorScale = 0.87f;
+            public const float AuthorHintsScale = 0.80f;
+            public const float CaptionScale = 0.72f;
+
             public static Vector2 ValueAnchor(int cell, bool captions) =>
                 new(Cells[cell].ValueCenterX, captions ? 597.5f : 606.5f);
 

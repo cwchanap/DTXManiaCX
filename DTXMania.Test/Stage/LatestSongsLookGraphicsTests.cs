@@ -144,6 +144,77 @@ public sealed class LatestSongsLookGraphicsTests
 
     private static float Luminance(Color color) => color.R + color.G + color.B;
 
+    private static Rectangle RequireInk(Color[] pixels, Rectangle area, Func<Color, bool> match, string name)
+    {
+        int left = int.MaxValue, top = int.MaxValue, right = -1, bottom = -1;
+        for (int y = Math.Max(0, area.Top); y < Math.Min(720, area.Bottom); y++)
+            for (int x = Math.Max(0, area.Left); x < Math.Min(1280, area.Right); x++)
+            {
+                if (!match(NeonRig.At(pixels, x, y)))
+                    continue;
+                left = Math.Min(left, x);
+                top = Math.Min(top, y);
+                right = Math.Max(right, x);
+                bottom = Math.Max(bottom, y);
+            }
+        Assert.True(right >= left, $"{name} ink missing");
+        return new Rectangle(left, top, right - left + 1, bottom - top + 1);
+    }
+
+    private static void AssertInkSize(Rectangle ink, int width, int height, string name)
+    {
+        Assert.InRange(ink.Width, width - 3, width + 3);
+        Assert.InRange(ink.Height, height - 3, height + 3);
+    }
+
+    private static void AssertInkPosition(Rectangle ink, Rectangle reference, string name)
+    {
+        Assert.InRange(ink.Left, reference.Left - 3, reference.Left + 3);
+        Assert.InRange(ink.Right, reference.Right - 3, reference.Right + 3);
+        Assert.InRange(ink.Top, reference.Top - 3, reference.Top + 3);
+        Assert.InRange(ink.Bottom, reference.Bottom - 3, reference.Bottom + 3);
+    }
+
+    private static void AssertLatestRecordTypography(Color[] pixels, bool captions)
+    {
+        bool Text(Color c) => c.B > 170 && c.G > 140;
+        var cells = SongSelectionNeonLayout.LatestRecord.Cells;
+        int valueTop = captions ? 582 : 590, valueBottom = captions ? 614 : 622;
+        var size = RequireInk(pixels, new Rectangle(150, valueTop, 116, valueBottom - valueTop), Text, "size");
+        var author = RequireInk(pixels, new Rectangle(292, valueTop, 166, valueBottom - valueTop), Text, "author");
+        var date = RequireInk(pixels, new Rectangle(480, valueTop, 180, valueBottom - valueTop), Text, "date");
+
+        AssertInkPosition(date, captions ? new Rectangle(508, 590, 118, 16) : new Rectangle(502, 598, 129, 18), "date");
+        AssertInkSize(size, captions ? 68 : 72, captions ? 16 : 18, "size");
+        AssertInkSize(author, captions ? 110 : 121, captions ? 18 : 20, "author");
+        Assert.InRange(
+            size.Left + size.Width / 2f, cells[0].ValueCenterX - 3, cells[0].ValueCenterX + 3);
+        Assert.InRange(
+            author.Left + author.Width / 2f, cells[1].ValueCenterX - 3, cells[1].ValueCenterX + 3);
+        if (captions)
+        {
+            AssertInkPosition(size, new Rectangle(173, 590, 68, 16), "size");
+            // The author keeps its column centre; its Kanit metrics sit slightly higher than
+            // the mockup's line box, so only the horizontal extent is compared here.
+            Assert.InRange(author.Left, 320 - 3, 320 + 3);
+            Assert.InRange(author.Right, 430 - 3, 430 + 3);
+        }
+
+        if (!captions)
+            return;
+
+        int[] expectedWidths = { 24, 62, 62 };
+        for (int i = 0; i < cells.Count; i++)
+        {
+            float center = cells[i].CaptionCenterX;
+            var area = new Rectangle((int)center - 52, 615, 104, 24);
+            var caption = RequireInk(pixels, area, Text, $"caption {i}");
+            AssertInkSize(caption, expectedWidths[i], 10, $"caption {i}");
+            Assert.InRange(caption.Left + caption.Width / 2f, center - 3, center + 3);
+            Assert.InRange(caption.Top, 621 - 3, 621 + 3);
+        }
+    }
+
     [GraphicsFact]
     public void Draw_LatestNotDownloaded_ShouldShowGlassRowBadgeDimConfirmAndCloud()
     {
@@ -177,6 +248,8 @@ public sealed class LatestSongsLookGraphicsTests
         Assert.True(redEdge.G > 200 && redEdge.R < 150, $"downloaded edge was {redEdge}");
         var cometEdge = NeonRig.At(pixels, comet.Bounds.X + 2, comet.Bounds.Center.Y);
         Assert.False(cometEdge.G > 200 && cometEdge.G > cometEdge.R + 30, $"ghost edge was {cometEdge}");
+
+        AssertLatestRecordTypography(pixels, captions: false);
     }
 
     [GraphicsFact]
@@ -203,6 +276,8 @@ public sealed class LatestSongsLookGraphicsTests
         // Key footer confirm plate dimmed.
         var confirm = NeonRig.At(pixels, 1115, 691);
         Assert.True(confirm.B < 180, $"dimmed key confirm was {confirm}");
+
+        AssertLatestRecordTypography(pixels, captions: true);
     }
 
     [GraphicsFact]
@@ -294,12 +369,14 @@ public sealed class LatestSongsLookGraphicsTests
             using var shared = new RenderTarget2D(rig.Device, 512, 512);
             // Index 3 Comet Parade (not downloaded), 4 Red Line Runner (downloaded) and
             // 5 Glass Harbor (not downloaded, selected); the rest are fillers. Dates
-            // keep that order after the list is sorted newest first.
+            // keep that order after the list is sorted newest first. Index 11 sits at the
+            // item counter's height and carries an 80-character title so the title/counter
+            // gap is checked on screen.
             var songs = Enumerable.Range(0, 13)
                 .Select(i => i is 3 or 4 or 5
                     ? Online(i == 3 ? 0 : i == 4 ? 1 : 2, glassDownloaded: false)
                     : new OnlineSong(
-                        $"filler-{i}", $"Filler {i}", "Filler Artist", "filler",
+                        $"filler-{i}", i == 11 ? new string('W', 80) : $"Filler {i}", "Filler Artist", "filler",
                         new DateOnly(2026, 12, i < 3 ? 27 - i : 1), 134, 200, 11743232, false, false,
                         new[] { new OnlineChart("EXTREME", 610, 48213) }))
                 .ToList();
@@ -403,6 +480,36 @@ public sealed class LatestSongsLookGraphicsTests
                 var full = NeonRig.At(pixels, plainBounds.X + 400, plainBounds.Y + 42);
                 Assert.True(Luminance(full) > Luminance(dim) + 20,
                     $"downloaded bar {full} should be brighter than dimmed bar {dim}");
+
+                // Row 11's 80-character title crosses the item counter vertically; its ink
+                // must stop at the counter's reserved gap without hiding the title.
+                Assert.Equal(80, listRows[11].Title.Length);
+                string counterText = "6/13";
+                var counterSize = spriteFont.MeasureString(counterText);
+                var counter = SongSelectionUILayout.ItemCounter.TextBounds(counterSize.X, counterSize.Y);
+                int titleHeight = (int)(SongSelectionUILayout.SongBars.TitleTextureHeight
+                    * SongSelectionUILayout.SongBars.TitleDisplayScale);
+                int titleTop = SongListDisplay.GetBarY(11)
+                    + SongSelectionUILayout.SongBars.UnselectedBarTitleOffsetY
+                    + (SongSelectionUILayout.SongBars.BarHeight
+                        - SongSelectionUILayout.SongBars.UnselectedBarTitleOffsetY - titleHeight) / 2;
+                Assert.True(titleTop < counter.Bottom && titleTop + titleHeight > counter.Top,
+                    $"row 11 band {titleTop}..{titleTop + titleHeight} should cross counter {counter}");
+                var gapColumn = new Rectangle(
+                    counter.Left - SongSelectionUILayout.ItemCounter.TitleGap + 2, titleTop,
+                    SongSelectionUILayout.ItemCounter.TitleGap - 4, titleHeight);
+                Assert.True(Count(pixels, gapColumn, c => c.R > 180 && c.G > 180 && c.B > 180) == 0,
+                    "the long unselected title should stop before the item counter");
+                var titleArea = new Rectangle(
+                    SongSelectionUILayout.SongBars.UnselectedBarX
+                        + SongSelectionUILayout.SongBars.Latest.TitleOffsetX(selected: false),
+                    titleTop,
+                    counter.Left - SongSelectionUILayout.ItemCounter.TitleGap
+                        - (SongSelectionUILayout.SongBars.UnselectedBarX
+                            + SongSelectionUILayout.SongBars.Latest.TitleOffsetX(selected: false)),
+                    titleHeight);
+                Assert.True(Count(pixels, titleArea, c => c.R > 140 && c.G > 140 && c.B > 140) > 20,
+                    "the long unselected title ink should still be drawn before the counter");
             }
         }
         finally

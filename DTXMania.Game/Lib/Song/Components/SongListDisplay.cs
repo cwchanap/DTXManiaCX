@@ -817,6 +817,43 @@ namespace DTXMania.Game.Lib.Song.Components
 
         #region Private Methods
 
+        private string CurrentItemCounterText()
+        {
+            if (_currentList == null || _currentList.Count == 0)
+                return string.Empty;
+
+            // Calculate actual display index (1-based, wrapping)
+            int actualIndex = ((_selectedIndex % _currentList.Count) + _currentList.Count) % _currentList.Count;
+            return $"{actualIndex + 1}/{_currentList.Count}";
+        }
+
+        /// <summary>
+        /// The screen area the currently drawn item counter occupies: its bitmap cells
+        /// when the skin supplies them, else the measured text it draws.
+        /// </summary>
+        private Rectangle? ResolveItemCounterBounds()
+        {
+            string counterText = CurrentItemCounterText();
+            if (counterText.Length == 0)
+                return null;
+
+            if (_itemNumbersTexture != null)
+                return SongSelectionUILayout.ItemCounter.DigitBounds(counterText.Length);
+
+            if (_font == null)
+                return null;
+
+            try
+            {
+                var size = _font.MeasureString(counterText);
+                return SongSelectionUILayout.ItemCounter.TextBounds(size.X, size.Y);
+            }
+            catch (Exception)
+            {
+                return null;
+            }
+        }
+
         /// <summary>
         /// Draw item counter "currentIndex/totalCount" at NX-authentic position (1260, 620)
         /// </summary>
@@ -825,9 +862,7 @@ namespace DTXMania.Game.Lib.Song.Components
             if (_currentList == null || _currentList.Count == 0)
                 return;
 
-            // Calculate actual display index (1-based, wrapping)
-            int actualIndex = ((_selectedIndex % _currentList.Count) + _currentList.Count) % _currentList.Count;
-            var counterText = $"{actualIndex + 1}/{_currentList.Count}";
+            var counterText = CurrentItemCounterText();
 
             // NX tアイテム数の描画: 16x16 digits drawn right to left from x = 1260.
             if (_itemNumbersTexture != null)
@@ -1253,11 +1288,13 @@ namespace DTXMania.Game.Lib.Song.Components
                     var textX = itemBounds.X + titleOffsetX;
                     var textY = itemBounds.Y + titleBaseY + (itemBounds.Height - titleBaseY - titleFace.LineSpacing) / 2;
                     var textPosition = new Vector2(textX, textY);
-                    // Same screen-edge budget the pooled title texture
-                    // compresses against, applied per position: shrink X only,
-                    // never truncate the title.
+                    // Same title budget as the pooled path, including the item counter
+                    // when this row's title band crosses it: shrink X only, never truncate.
+                    var titleBand = new Rectangle(textX, textY, 0, titleFace.LineSpacing);
                     var textScale = new Vector2(
-                        ResolveDirectTitleScaleX(titleFace, barInfo.TitleString, textX), 1f);
+                        ResolveDirectTitleScaleX(
+                            titleFace, barInfo.TitleString, textX, titleBand, ResolveItemCounterBounds()),
+                        1f);
 
                     // Draw shadow first with perspective
                     var shadowPosition = textPosition + DTXManiaVisualTheme.FontEffects.SongTextShadowOffset;
@@ -1406,25 +1443,31 @@ namespace DTXMania.Game.Lib.Song.Components
             if (_font != null)
             {
                 var titleFace = titleFont?.SpriteFont ?? _font;
-                // Same screen-edge budget the pooled and enhanced paths
-                // compress against, applied at this bar's actual title
-                // origin; X squeezes only, Y keeps the perspective scale.
+                // Same title budget the pooled and enhanced paths compress against,
+                // including the item counter when this row's band crosses it; X
+                // squeezes only, Y keeps the perspective scale.
+                var titleBand = new Rectangle(
+                    (int)textPos.X, (int)textPos.Y, 0,
+                    (int)MathF.Ceiling(titleFace.LineSpacing * textScale.Y));
                 var compressX = ResolveBasicTitleCompressX(
-                    titleFace.MeasureString(text).X, textScale.X, textPos.X);
+                    titleFace.MeasureString(text).X, textScale.X, textPos.X,
+                    titleBand, ResolveItemCounterBounds());
                 spriteBatch.DrawString(titleFace, text, textPos, textColor, 0f, Vector2.Zero,
                     new Vector2(textScale.X * compressX, textScale.Y), SpriteEffects.None, 0f);
             }
             else if (_managedFont != null)
             {
                 // Use managed font's drawing method with scaling (if supported)
-                DrawBasicTitleManaged(spriteBatch, titleFont ?? _managedFont, text, textPos, textColor);
+                DrawBasicTitleManaged(spriteBatch, titleFont ?? _managedFont, text, textPos, textColor,
+                    counterBounds: ResolveItemCounterBounds());
             }
             else if (titleFont != null)
             {
                 // Both shared UI fonts failed to load but a covering title
                 // face did: draw the title on it rather than the placeholder
                 // rectangle.
-                DrawBasicTitleManaged(spriteBatch, titleFont, text, textPos, textColor);
+                DrawBasicTitleManaged(spriteBatch, titleFont, text, textPos, textColor,
+                    counterBounds: ResolveItemCounterBounds());
             }
             else
             {
@@ -1474,9 +1517,14 @@ namespace DTXMania.Game.Lib.Song.Components
         /// an uncompressed title keeps the plain 4-argument draw. These faces
         /// draw unscaled today, so the squeeze lands on X at scale 1.
         /// </summary>
-        private static void DrawBasicTitleManaged(SpriteBatch spriteBatch, IFont face, string text, Vector2 textPos, Color textColor)
+        private static void DrawBasicTitleManaged(
+            SpriteBatch spriteBatch, IFont face, string text, Vector2 textPos, Color textColor,
+            Rectangle? titleBand = null, Rectangle? counterBounds = null)
         {
-            var compressX = ResolveBasicTitleCompressX(face.MeasureString(text).X, 1f, textPos.X);
+            titleBand ??= new Rectangle(
+                (int)textPos.X, (int)textPos.Y, 0, (int)MathF.Ceiling(face.LineSpacing));
+            var compressX = ResolveBasicTitleCompressX(
+                face.MeasureString(text).X, 1f, textPos.X, titleBand, counterBounds);
             if (compressX < 1f)
             {
                 face.DrawString(spriteBatch, text, textPos, textColor, 0f, Vector2.Zero,
@@ -1585,10 +1633,12 @@ namespace DTXMania.Game.Lib.Song.Components
         /// ink stays on-screen — the pooled path applies the same budget at
         /// 2x render.
         /// </summary>
-        internal static float ResolveDirectTitleScaleX(SpriteFont face, string text, float titleLeftX)
+        internal static float ResolveDirectTitleScaleX(
+            SpriteFont face, string text, float titleLeftX,
+            Rectangle? titleBand = null, Rectangle? counterBounds = null)
         {
             float nativeWidth = face.MeasureString(text).X;
-            float budget = SongSelectionUILayout.SongBars.TitleWidthBudgetToScreenEdge(titleLeftX);
+            float budget = ResolveTitleBudget(titleLeftX, titleBand, counterBounds);
             return budget > 0f && nativeWidth > budget ? budget / nativeWidth : 1f;
         }
 
@@ -1601,12 +1651,21 @@ namespace DTXMania.Game.Lib.Song.Components
         /// budget the pooled texture and the enhanced-path fallback
         /// compress against. Y scale is the caller's to preserve.
         /// </summary>
-        internal static float ResolveBasicTitleCompressX(float nativeWidth, float drawScaleX, float titleLeftX)
+        internal static float ResolveBasicTitleCompressX(
+            float nativeWidth, float drawScaleX, float titleLeftX,
+            Rectangle? titleBand = null, Rectangle? counterBounds = null)
         {
             float drawnWidth = nativeWidth * drawScaleX;
-            float budget = SongSelectionUILayout.SongBars.TitleWidthBudgetToScreenEdge(titleLeftX);
+            float budget = ResolveTitleBudget(titleLeftX, titleBand, counterBounds);
             return budget > 0f && drawnWidth > budget ? budget / drawnWidth : 1f;
         }
+
+        private static float ResolveTitleBudget(
+            float titleLeftX, Rectangle? titleBand, Rectangle? counterBounds) =>
+            titleBand is { } band && counterBounds is { } counter
+                ? SongSelectionUILayout.SongBars.TitleWidthBudgetToScreenEdge(
+                    titleLeftX, band.Top, band.Height, counter)
+                : SongSelectionUILayout.SongBars.TitleWidthBudgetToScreenEdge(titleLeftX);
 
         /// <summary>
         /// Colour laid over the whole list area before the bars: "SongSelect.ListBackdrop"
@@ -1995,6 +2054,13 @@ namespace DTXMania.Game.Lib.Song.Components
             }
 
             bool atRest = IsScrollComplete;
+            var barTheme = CurrentTheme;
+            int barSelectedX = ResolveSelectedBarX(barTheme);
+            int barUnselectedX = ResolveUnselectedBarX(barTheme);
+            int barHeight = (int)_itemHeight;
+            int baseRow = centerSongIndex;
+            float scrollFraction = (_currentScrollCounter - baseRow * SCROLL_UNIT) / (float)SCROLL_UNIT;
+            Rectangle? counterBounds = ResolveItemCounterBounds();
 
             // 3. Fill: visible bars first, then the margin under a small budget.
             for (int barIndex = 0; barIndex < VISIBLE_ITEMS; barIndex++)
@@ -2002,7 +2068,14 @@ namespace DTXMania.Game.Lib.Song.Components
                 if (!TryResolveVisibleSongIndex(centerSongIndex, barIndex, count, out int songIndex))
                     continue;
 
-                var barInfo = GetOrCreateBarInfo(_currentList[songIndex], renderTitle: true);
+                bool isCenter = atRest && barIndex == CENTER_INDEX;
+                float row = barIndex - scrollFraction;
+                var itemBounds = new Rectangle(
+                    isCenter ? barSelectedX : barUnselectedX,
+                    isCenter ? SELECTED_BAR_Y : GetBarY(row),
+                    BAR_WIDTH, barHeight);
+                var barInfo = GetOrCreateBarInfoAtRow(
+                    _currentList[songIndex], renderTitle: true, itemBounds, isCenter, counterBounds);
                 if (barInfo != null)
                     RequestPreviewImage(barInfo, atRest);
             }
@@ -2068,13 +2141,30 @@ namespace DTXMania.Game.Lib.Song.Components
 
         private static int WrapIndex(int index, int count) => ((index % count) + count) % count;
 
+        /// <summary>The vertical band a pooled title texture occupies for a row.</summary>
+        private static Rectangle PooledTitleBand(Rectangle itemBounds, bool isCenter)
+        {
+            int titleBaseY = isCenter ? 0 : SongSelectionUILayout.SongBars.UnselectedBarTitleOffsetY;
+            int displayHeight = (int)(SongSelectionUILayout.SongBars.TitleTextureHeight
+                * SongSelectionUILayout.SongBars.TitleDisplayScale);
+            int textY = itemBounds.Y + titleBaseY
+                + (itemBounds.Height - titleBaseY - displayHeight) / 2;
+            return new Rectangle(itemBounds.X, textY, 0, displayHeight);
+        }
+
+        private SongBarInfo? GetOrCreateBarInfo(SongListNode node, bool renderTitle) =>
+            GetOrCreateBarInfoAtRow(node, renderTitle, itemBounds: null, isCenter: false, counterBounds: null);
+
         /// <summary>
         /// Returns the node's cache entry, creating it when missing. With
         /// <paramref name="renderTitle"/> the title is drawn into a pooled render
-        /// target (Update phase only). The clear lamp follows the current
-        /// difficulty and speed profile.
+        /// target (Update phase only) using the row placement when <paramref name="itemBounds"/>
+        /// is given, so a title band crossing the item counter reserves its width and is
+        /// re-rendered when its placement or budget changes. The clear lamp follows the
+        /// current difficulty and speed profile.
         /// </summary>
-        private SongBarInfo? GetOrCreateBarInfo(SongListNode node, bool renderTitle)
+        private SongBarInfo? GetOrCreateBarInfoAtRow(
+            SongListNode node, bool renderTitle, Rectangle? itemBounds, bool isCenter, Rectangle? counterBounds)
         {
             if (node == null)
                 return null;
@@ -2096,16 +2186,54 @@ namespace DTXMania.Game.Lib.Song.Components
                 _barCache[node] = barInfo;
             }
 
-            if (renderTitle && RenderTitleTextures && !barInfo.TitleRenderAttempted
-                && _barRenderer != null && _font != null)
+            if (renderTitle && RenderTitleTextures && _barRenderer != null && _font != null)
             {
-                barInfo.TitleRenderAttempted = true;
-                var target = RentTitleTarget();
-                if (target?.Texture is RenderTarget2D renderTarget
-                    && _barRenderer.RenderTitle(node, renderTarget, barInfo.TitleFace?.SpriteFont))
-                    barInfo.TitleTexture = target;
-                else if (target != null)
-                    _titleTargetPool.Push(target);
+                bool latest = node.OnlineSong != null;
+                float titleLeftX = 0f;
+                Rectangle? titleBand = null;
+                if (itemBounds is { } bounds)
+                {
+                    int titleOffsetX = latest
+                        ? SongSelectionUILayout.SongBars.Latest.TitleOffsetX(isCenter)
+                        : (isCenter
+                            ? SongSelectionUILayout.SongBars.SelectedBarTitleOffsetX
+                            : SongSelectionUILayout.SongBars.UnselectedBarTitleOffsetX);
+                    titleLeftX = bounds.X + titleOffsetX;
+                    titleBand = PooledTitleBand(bounds, isCenter);
+                }
+
+                float requiredRenderWidth = titleBand is { } band
+                    ? SongBarRenderer.ResolveMaxTitleRenderWidth(
+                        CurrentTheme, latest, titleLeftX, band, counterBounds)
+                    : SongBarRenderer.ResolveMaxTitleRenderWidth(CurrentTheme, latest);
+                bool needsRender = !barInfo.TitleRenderAttempted
+                    || MathF.Abs(barInfo.TitleRenderWidth - requiredRenderWidth) > 0.01f;
+                if (needsRender)
+                {
+                    barInfo.TitleRenderAttempted = true;
+                    var renderTarget = barInfo.TitleTexture?.Texture as RenderTarget2D;
+                    ITexture? rented = null;
+                    if (renderTarget == null)
+                    {
+                        rented = RentTitleTarget();
+                        renderTarget = rented?.Texture as RenderTarget2D;
+                    }
+
+                    if (renderTarget != null && _barRenderer.RenderTitle(
+                            node, renderTarget, barInfo.TitleFace?.SpriteFont,
+                            titleLeftX, titleBand, counterBounds))
+                    {
+                        if (rented != null)
+                            barInfo.TitleTexture = rented;
+                    }
+                    else if (rented != null)
+                    {
+                        _titleTargetPool.Push(rented);
+                    }
+                    // Remember the budget even after a failed render so it is not
+                    // retried every frame until the row or its budget changes.
+                    barInfo.TitleRenderWidth = requiredRenderWidth;
+                }
             }
 
             if (_barRenderer != null

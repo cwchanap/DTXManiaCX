@@ -132,7 +132,9 @@ namespace DTXMania.Game.Lib.Song.Components
         /// font, the CJK-capable fallback). Returns false when no font is set or
         /// there is nothing to draw.
         /// </summary>
-        public bool RenderTitle(SongListNode songNode, RenderTarget2D target, SpriteFont? font = null)
+        public bool RenderTitle(
+            SongListNode songNode, RenderTarget2D target, SpriteFont? font = null,
+            float titleLeftX = 0f, Rectangle? titleBand = null, Rectangle? counterBounds = null)
         {
             var face = font ?? _font;
             if (face == null || _spriteBatch == null || songNode == null || target == null)
@@ -151,13 +153,10 @@ namespace DTXMania.Game.Lib.Song.Components
                 // Measure text at native scale, then project to 2x to determine if compression is needed
                 var textSize = face.MeasureString(displayText);
                 var scaledTextWidth = textSize.X * renderScale;
-                var maxRenderWidth = ResolveMaxTitleRenderWidth(theme);
-                if (songNode.OnlineSong != null)
-                {
-                    // Latest rows move their title right for the check or cloud icon.
-                    maxRenderWidth = Math.Max(0f,
-                        maxRenderWidth - SongSelectionUILayout.SongBars.Latest.TitleShift * renderScale);
-                }
+                bool latest = songNode.OnlineSong != null;
+                var maxRenderWidth = titleBand is { } band
+                    ? ResolveMaxTitleRenderWidth(theme, latest, titleLeftX, band, counterBounds)
+                    : ResolveMaxTitleRenderWidth(theme, latest);
 
                 // Calculate horizontal compression if text exceeds max width
                 float horizontalScale = renderScale;
@@ -234,6 +233,33 @@ namespace DTXMania.Game.Lib.Song.Components
             return visibleBudget > 0f
                 ? Math.Min(textureCapacity, visibleBudget * SongSelectionUILayout.SongBars.TitleRenderScale)
                 : textureCapacity;
+        }
+
+        /// <summary>The shared title budget for a node, after the Latest rows' shift.</summary>
+        internal static float ResolveMaxTitleRenderWidth(ISkinTheme theme, bool latest)
+        {
+            float width = ResolveMaxTitleRenderWidth(theme);
+            return latest
+                ? Math.Max(0f, width - SongSelectionUILayout.SongBars.Latest.TitleShift
+                    * SongSelectionUILayout.SongBars.TitleRenderScale)
+                : width;
+        }
+
+        /// <summary>
+        /// Title render budget for a row at <paramref name="titleBand"/>: the shared budget,
+        /// tightened by the item counter's occupied bounds when the band crosses the counter.
+        /// </summary>
+        internal static float ResolveMaxTitleRenderWidth(
+            ISkinTheme theme, bool latest, float titleLeftX, Rectangle titleBand, Rectangle? counterBounds)
+        {
+            float width = ResolveMaxTitleRenderWidth(theme, latest);
+            if (counterBounds is { Width: > 0, Height: > 0 } counter)
+            {
+                float displayBudget = SongSelectionUILayout.SongBars.TitleWidthBudgetToScreenEdge(
+                    titleLeftX, titleBand.Top, titleBand.Height, counter);
+                width = Math.Min(width, displayBudget * SongSelectionUILayout.SongBars.TitleRenderScale);
+            }
+            return Math.Max(0f, width);
         }
 
         /// <summary>
@@ -562,6 +588,9 @@ namespace DTXMania.Game.Lib.Song.Components
         /// its direct-text fallback until it leaves the cache.
         /// </summary>
         internal bool TitleRenderAttempted { get; set; }
+
+        /// <summary>Render-pixel width the current pooled title was fitted to (see ResolveMaxTitleRenderWidth).</summary>
+        internal float TitleRenderWidth { get; set; } = -1f;
 
         private volatile bool _released;
 

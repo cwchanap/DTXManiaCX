@@ -5,6 +5,7 @@ using DTXMania.Game.Lib.Resources;
 using DTXMania.Game.Lib.Song.Components;
 using DTXMania.Game.Lib.UI.Layout;
 using DTXMania.Test.Helpers;
+using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
 using Xunit;
 
@@ -235,6 +236,95 @@ namespace DTXMania.Test.UI
 
             Assert.Equal(1f,
                 SongListDisplay.ResolveBasicTitleCompressX(700f, 1f, titleLeftX));
+        }
+
+        private static float UnselectedLatestTitleX =>
+            SongSelectionUILayout.SongBars.UnselectedBarX
+            + SongSelectionUILayout.SongBars.Latest.TitleOffsetX(selected: false);
+
+        private static Rectangle PooledTitleBandForRow(int row)
+        {
+            int titleHeight = (int)(SongSelectionUILayout.SongBars.TitleTextureHeight
+                * SongSelectionUILayout.SongBars.TitleDisplayScale);
+            int top = SongListDisplay.GetBarY(row)
+                + SongSelectionUILayout.SongBars.UnselectedBarTitleOffsetY
+                + (SongSelectionUILayout.SongBars.BarHeight
+                    - SongSelectionUILayout.SongBars.UnselectedBarTitleOffsetY - titleHeight) / 2;
+            return new Rectangle(0, top, 0, titleHeight);
+        }
+
+        [Fact]
+        public void ItemCounterBounds_ShouldCoverTheTextAndBitmapCounters()
+        {
+            Assert.Equal(new Rectangle(1204, 620, 56, 23),
+                SongSelectionUILayout.ItemCounter.TextBounds(56f, 23f));
+            Assert.Equal(new Rectangle(1180, 620, 96, 16),
+                SongSelectionUILayout.ItemCounter.DigitBounds(6));
+        }
+
+        [Fact]
+        public void TitleBudget_ShouldReserveTheItemCounterOnlyForARowWhoseBandCrossesIt()
+        {
+            var counter = SongSelectionUILayout.ItemCounter.TextBounds(56f, 23f);
+            var row10 = PooledTitleBandForRow(10);
+            var row11 = PooledTitleBandForRow(11);
+            float edgeBudget = SongSelectionUILayout.SongBars.TitleWidthBudgetToScreenEdge(UnselectedLatestTitleX);
+            float counterBudget = counter.Left - SongSelectionUILayout.ItemCounter.TitleGap
+                - (UnselectedLatestTitleX
+                    + SongSelectionUILayout.SongBars.TextPositionX * SongSelectionUILayout.SongBars.TitleDisplayScale);
+
+            // Premise: the row above leaves the counter below its band; the next row's band crosses it.
+            Assert.True(row10.Bottom <= counter.Top, $"row10 band {row10} should clear counter {counter}");
+            Assert.True(row11.Bottom > counter.Top && row11.Top < counter.Bottom,
+                $"row11 band {row11} should cross counter {counter}");
+
+            Assert.Equal(edgeBudget, SongSelectionUILayout.SongBars.TitleWidthBudgetToScreenEdge(
+                UnselectedLatestTitleX, row10.Top, row10.Height, counter), 3);
+            Assert.Equal(counterBudget, SongSelectionUILayout.SongBars.TitleWidthBudgetToScreenEdge(
+                UnselectedLatestTitleX, row11.Top, row11.Height, counter), 3);
+            Assert.True(counterBudget < edgeBudget);
+
+            float baseline = SongBarRenderer.ResolveMaxTitleRenderWidth(SkinTheme.Empty, latest: true);
+            Assert.Equal(baseline, SongBarRenderer.ResolveMaxTitleRenderWidth(
+                SkinTheme.Empty, latest: true, UnselectedLatestTitleX, row10, counter), 3);
+            Assert.Equal(counterBudget * SongSelectionUILayout.SongBars.TitleRenderScale,
+                SongBarRenderer.ResolveMaxTitleRenderWidth(
+                    SkinTheme.Empty, latest: true, UnselectedLatestTitleX, row11, counter), 3);
+
+            // Plain rows intersecting the counter reserve it too, and keep the shared budget otherwise.
+            float plainTitleX = SongSelectionUILayout.SongBars.UnselectedBarX
+                + SongSelectionUILayout.SongBars.UnselectedBarTitleOffsetX;
+            float plainCounterBudget = counter.Left - SongSelectionUILayout.ItemCounter.TitleGap
+                - (plainTitleX
+                    + SongSelectionUILayout.SongBars.TextPositionX * SongSelectionUILayout.SongBars.TitleDisplayScale);
+            Assert.Equal(plainCounterBudget, SongSelectionUILayout.SongBars.TitleWidthBudgetToScreenEdge(
+                plainTitleX, row11.Top, row11.Height, counter), 3);
+            Assert.Equal(plainCounterBudget * SongSelectionUILayout.SongBars.TitleRenderScale,
+                SongBarRenderer.ResolveMaxTitleRenderWidth(
+                    SkinTheme.Empty, latest: false, plainTitleX, row11, counter), 3);
+        }
+
+        [Fact]
+        public void DirectAndBasicTitleCompression_RowCrossingCounter_ShouldUseTheCounterBudget()
+        {
+            var font = LoadSpriteFont("Orbitron-18");
+            var counter = SongSelectionUILayout.ItemCounter.TextBounds(56f, 23f);
+            var row11 = PooledTitleBandForRow(11);
+            var clearBand = PooledTitleBandForRow(10);
+            float nativeWidth = font.MeasureString(WideTitle).X;
+            float clearBudget = SongSelectionUILayout.SongBars.TitleWidthBudgetToScreenEdge(
+                UnselectedLatestTitleX, clearBand.Top, clearBand.Height, counter);
+            float counterBudget = SongSelectionUILayout.SongBars.TitleWidthBudgetToScreenEdge(
+                UnselectedLatestTitleX, row11.Top, row11.Height, counter);
+
+            Assert.Equal(clearBudget, SongListDisplay.ResolveDirectTitleScaleX(
+                font, WideTitle, UnselectedLatestTitleX, clearBand, counter) * nativeWidth, 3);
+            Assert.Equal(counterBudget, SongListDisplay.ResolveDirectTitleScaleX(
+                font, WideTitle, UnselectedLatestTitleX, row11, counter) * nativeWidth, 3);
+            Assert.Equal(clearBudget, SongListDisplay.ResolveBasicTitleCompressX(
+                nativeWidth, 1f, UnselectedLatestTitleX, clearBand, counter) * nativeWidth, 3);
+            Assert.Equal(counterBudget, SongListDisplay.ResolveBasicTitleCompressX(
+                nativeWidth, 1f, UnselectedLatestTitleX, row11, counter) * nativeWidth, 3);
         }
     }
 }

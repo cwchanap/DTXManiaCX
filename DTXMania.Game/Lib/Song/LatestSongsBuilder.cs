@@ -64,9 +64,9 @@ internal static class LatestSongsBuilder
 
     /// <summary>
     /// Same as <see cref="Match(OnlineSongList, IEnumerable{SongListNode})"/> and reports
-    /// how many local chart candidates were compared by BPM (one per online chart whose
-    /// same-size, same-level bucket has a chart in the BPM range); tests use it to guard
-    /// additive matching work.
+    /// how many candidate comparisons and range-tree visits the BPM-range lookups made
+    /// (binary search steps and tree nodes included); tests use it to guard against a
+    /// linear scan through a same-size bucket.
     /// </summary>
     internal static LatestSongsMatching Match(
         OnlineSongList list,
@@ -220,15 +220,13 @@ internal static class LatestSongsBuilder
             if (_charts.Count == 1)
             {
                 var only = _charts[0];
-                if (!IsWithinBpmTolerance(only.Chart.Bpm, bpm))
-                    return null;
                 checks++;
-                return only;
+                return IsWithinBpmTolerance(only.Chart.Bpm, bpm) ? only : null;
             }
 
-            int split = LowerBound(bpm);
-            int left = FirstWithin(0, split, bpm);
-            int right = FirstOutsideWithin(split, _charts.Count, bpm);
+            int split = LowerBound(bpm, ref checks);
+            int left = FirstWithin(0, split, bpm, ref checks);
+            int right = FirstOutsideWithin(split, _charts.Count, bpm, ref checks);
             if (left >= right)
                 return null;
 
@@ -238,25 +236,28 @@ internal static class LatestSongsBuilder
             while (start < end)
             {
                 if ((start & 1) == 1)
+                {
+                    checks++;
                     best = EarliestIndex(best, _tree[start++]);
+                }
                 if ((end & 1) == 1)
+                {
+                    checks++;
                     best = EarliestIndex(best, _tree[--end]);
+                }
                 start >>= 1;
                 end >>= 1;
             }
-            if (best < 0)
-                return null;
-
-            checks++;
-            return _charts[best];
+            return best < 0 ? null : _charts[best];
         }
 
-        private int LowerBound(double bpm)
+        private int LowerBound(double bpm, ref int checks)
         {
             int start = 0;
             int end = _charts.Count;
             while (start < end)
             {
+                checks++;
                 int middle = start + (end - start) / 2;
                 if (_charts[middle].Chart.Bpm.CompareTo(bpm) < 0)
                     start = middle + 1;
@@ -267,10 +268,11 @@ internal static class LatestSongsBuilder
         }
 
         // On the left of bpm, IsWithinBpmTolerance is false then true.
-        private int FirstWithin(int start, int end, double bpm)
+        private int FirstWithin(int start, int end, double bpm, ref int checks)
         {
             while (start < end)
             {
+                checks++;
                 int middle = start + (end - start) / 2;
                 if (IsWithinBpmTolerance(_charts[middle].Chart.Bpm, bpm))
                     end = middle;
@@ -281,10 +283,11 @@ internal static class LatestSongsBuilder
         }
 
         // On the right of bpm, IsWithinBpmTolerance is true then false.
-        private int FirstOutsideWithin(int start, int end, double bpm)
+        private int FirstOutsideWithin(int start, int end, double bpm, ref int checks)
         {
             while (start < end)
             {
+                checks++;
                 int middle = start + (end - start) / 2;
                 if (IsWithinBpmTolerance(_charts[middle].Chart.Bpm, bpm))
                     start = middle + 1;
