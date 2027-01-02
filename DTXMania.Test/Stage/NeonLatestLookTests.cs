@@ -380,9 +380,12 @@ public sealed class NeonLatestLookTests
         var author = fonts.Label(
             NeonFace.Bold18, "approvedtx", cells[1].MaxWidth, scale: authorScale)!.Value;
         var authorBox = SlantedInk(author, SongSelectionNeonLayout.LatestRecord.ValueAnchor(1, captions), NeonAlign.Center);
+        // Full ink bounds of the Kanit faces at the mockup's CSS size (22 px, 20 px with hints,
+        // plus the mockup's 0.2 px letter spacing); the pixel-capture reference trims the
+        // antialiased edge by about 2 px.
         var authorReference = captions
-            ? new Rectangle(320, 593, 110, 18)
-            : new Rectangle(311, 600, 121, 20);
+            ? new Rectangle(320, 593, 112, 18)
+            : new Rectangle(311, 600, 123, 20);
         Assert.InRange(authorBox.Width, authorReference.Width - 3, authorReference.Width + 3);
         Assert.InRange(authorBox.Height, authorReference.Height - 3, authorReference.Height + 3);
         Assert.InRange(authorBox.Left + authorBox.Width / 2f, cells[1].ValueCenterX - 3, cells[1].ValueCenterX + 3);
