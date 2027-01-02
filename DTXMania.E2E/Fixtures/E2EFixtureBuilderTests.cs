@@ -155,6 +155,79 @@ public sealed class E2EFixtureBuilderTests
     }
 
     [Fact]
+    public void Build_WithLibraryUrl_ShouldSeedItAndKeepDefaultEmpty()
+    {
+        var defaultRoot = Path.Combine(Path.GetTempPath(), "dtx-e2e-fixture-" + Guid.NewGuid().ToString("N"));
+        var libraryRoot = Path.Combine(Path.GetTempPath(), "dtx-e2e-fixture-" + Guid.NewGuid().ToString("N"));
+        const string libraryUrl = "http://127.0.0.1:18123";
+
+        try
+        {
+            var defaultFixture = E2EFixtureBuilder.Build(
+                defaultRoot,
+                Directory.GetCurrentDirectory(),
+                apiPort: 18080);
+            Assert.Equal("", new SqliteConfigStore(defaultFixture.ConfigDatabasePath).Load()["LibraryUrl"]);
+
+            var libraryFixture = E2EFixtureBuilder.Build(
+                libraryRoot,
+                Directory.GetCurrentDirectory(),
+                apiPort: 18080,
+                libraryUrl: libraryUrl);
+            Assert.Equal(
+                libraryUrl,
+                new SqliteConfigStore(libraryFixture.ConfigDatabasePath).Load()["LibraryUrl"]);
+        }
+        finally
+        {
+            SqliteConnection.ClearAllPools();
+            if (Directory.Exists(defaultRoot))
+                Directory.Delete(defaultRoot, recursive: true);
+            if (Directory.Exists(libraryRoot))
+                Directory.Delete(libraryRoot, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void BuildNeonSongSelectFixture_WithLibraryUrl_ShouldSeedItAndKeepDefaultEmpty()
+    {
+        var defaultRoot = Path.Combine(Path.GetTempPath(), "dtx-e2e-fixture-" + Guid.NewGuid().ToString("N"));
+        var libraryRoot = Path.Combine(Path.GetTempPath(), "dtx-e2e-fixture-" + Guid.NewGuid().ToString("N"));
+        const string libraryUrl = "http://127.0.0.1:18124";
+
+        try
+        {
+            var defaultFixture = E2EFixtureBuilder.BuildNeonSongSelectFixture(
+                defaultRoot,
+                Directory.GetCurrentDirectory(),
+                apiPort: 18080,
+                useBundledDefaultSkin: true);
+            Assert.Equal("", new SqliteConfigStore(defaultFixture.ConfigDatabasePath).Load()["LibraryUrl"]);
+
+            var libraryFixture = E2EFixtureBuilder.BuildNeonSongSelectFixture(
+                libraryRoot,
+                Directory.GetCurrentDirectory(),
+                apiPort: 18080,
+                useBundledDefaultSkin: true,
+                libraryUrl: libraryUrl);
+            Assert.Equal(
+                libraryUrl,
+                new SqliteConfigStore(libraryFixture.ConfigDatabasePath).Load()["LibraryUrl"]);
+            var configManager = new ConfigManager(libraryFixture.ConfigDatabasePath);
+            configManager.LoadConfig();
+            Assert.Equal(libraryUrl, configManager.Config.LibraryUrl);
+        }
+        finally
+        {
+            SqliteConnection.ClearAllPools();
+            if (Directory.Exists(defaultRoot))
+                Directory.Delete(defaultRoot, recursive: true);
+            if (Directory.Exists(libraryRoot))
+                Directory.Delete(libraryRoot, recursive: true);
+        }
+    }
+
+    [Fact]
     public void Build_WithNoFailDisabled_ShouldSeedNoFailFalse()
     {
         var root = Path.Combine(Path.GetTempPath(), "dtx-e2e-fixture-" + Guid.NewGuid().ToString("N"));

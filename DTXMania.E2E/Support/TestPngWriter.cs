@@ -17,7 +17,12 @@ internal static class TestPngWriter
     public static void WritePng(string path, int width, int height, byte r, byte g, byte b)
     {
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-        using var stream = File.Create(path);
+        File.WriteAllBytes(path, CreatePng(width, height, r, g, b));
+    }
+
+    internal static byte[] CreatePng(int width, int height, byte r, byte g, byte b)
+    {
+        using var stream = new MemoryStream();
         stream.Write(PngSignature, 0, PngSignature.Length);
 
         // IHDR: bit depth 8, colour type 2 (truecolour), no interlace.
@@ -49,6 +54,7 @@ internal static class TestPngWriter
 
         WriteChunk(stream, "IDAT"u8, compressed.ToArray());
         WriteChunk(stream, "IEND"u8, ReadOnlySpan<byte>.Empty);
+        return stream.ToArray();
     }
 
     private static void WriteChunk(Stream stream, ReadOnlySpan<byte> type, ReadOnlySpan<byte> data)
