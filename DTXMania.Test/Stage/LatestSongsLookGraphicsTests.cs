@@ -466,6 +466,8 @@ public sealed class LatestSongsLookGraphicsTests
                 Assert.Equal("Download 11.2 MB", title);
                 Assert.True(Count(pixels, new Rectangle(683, 315, 300, 32), c => c.R > 200 && c.G > 200 && c.B > 200) > 20,
                     "Download line ink missing in the NX comment band");
+                Assert.True(Count(pixels, new Rectangle(683, 331, 180, 1), c => c.R > 200 && c.G > 200 && c.B > 200) > 0,
+                    "Download line ink should draw above the selected bar at y=331");
                 Assert.True(Count(pixels, new Rectangle(683, 336, 250, 18), c => c.R > 110 && c.G > 110 && c.B > 110) > 5,
                     "author and date line ink missing in the NX comment band");
 

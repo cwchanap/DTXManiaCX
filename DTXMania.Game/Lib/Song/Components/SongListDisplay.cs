@@ -767,6 +767,10 @@ namespace DTXMania.Game.Lib.Song.Components
             // Draw song items
             DrawSongItems(spriteBatch, bounds);
 
+            // The Latest download facts share the selected row's band, so they draw above its bar.
+            if (SongGroupBuilder.IsOnlineListRow(_restSong))
+                DrawLatestComment(spriteBatch, _restSong!);
+
             // NX CActSelectSongList ends its bar pass with the list header/footer art.
             _listHeaderTexture?.Draw(spriteBatch, Vector2.Zero);
             if (_listFooterTexture != null)
@@ -1836,10 +1840,9 @@ namespace DTXMania.Game.Lib.Song.Components
                 }
             }
 
-            // Draw comment text (using original DTXManiaNX coordinates)
-            if (isAway)
-                DrawLatestComment(spriteBatch, song);
-            else if (!string.IsNullOrEmpty(commentText))
+            // Draw comment text (using original DTXManiaNX coordinates). A Latest row's
+            // download facts wait until after the song bars so the selected bar cannot cover them.
+            if (!string.IsNullOrEmpty(commentText))
             {
                 DrawCommentBarCommentText(spriteBatch, commentText);
             }
