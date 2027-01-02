@@ -832,7 +832,7 @@ namespace DTXMania.Game.Lib.UI.Layout
             public const float ValueScale = 0.76f;
             public const float ValueHintsScale = 0.70f;
             public const float UnitScale = 0.72f;
-            public const float AuthorScale = 0.87f;
+            public const float AuthorScale = 0.90f;
             public const float AuthorHintsScale = 0.80f;
             public const float CaptionScale = 0.72f;
 
