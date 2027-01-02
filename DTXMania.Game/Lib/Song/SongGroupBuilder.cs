@@ -119,22 +119,22 @@ namespace DTXMania.Game.Lib.Song
         /// <summary>The charts song select offers for the song, in slot order.</summary>
         internal static IReadOnlyList<SongChart> SlotCharts(SongListNode song)
         {
-            // A not-downloaded list row keeps every list chart, in list order.
-            if (IsOnlineListRow(song))
-            {
-                return song.ExistingCharts
-                    ?? song.DatabaseSong?.Charts?.ToArray()
-                    ?? Array.Empty<SongChart>();
-            }
+            // A not-downloaded list row keeps every list chart; a level folder's entry was
+            // made from slot charts.
+            if (IsOnlineListRow(song) || song is { ViewSource: not null, ExistingCharts: not null })
+                return AllSlotCharts(song);
 
-            // A level folder's entry was made from slot charts.
-            if (song is { ViewSource: not null, ExistingCharts: { } slotCharts })
-                return slotCharts;
+            return AllSlotCharts(song).Take(song.Scores?.Length ?? 5).ToList();
+        }
 
-            return ((IEnumerable<SongChart>?)song.ExistingCharts ?? song.DatabaseSong?.Charts ?? Enumerable.Empty<SongChart>())
-                .GetDifficultySlotCharts()
-                .Take(song.Scores?.Length ?? 5)
-                .ToList();
+        /// <summary>
+        /// The song's charts in slot order, also those beyond its last slot. The online
+        /// list's charts stay in list order.
+        /// </summary>
+        internal static IReadOnlyList<SongChart> AllSlotCharts(SongListNode song)
+        {
+            var charts = (IEnumerable<SongChart>?)song.ExistingCharts ?? song.DatabaseSong?.Charts ?? [];
+            return IsOnlineListRow(song) ? charts.ToList() : charts.GetDifficultySlotCharts();
         }
 
         internal static string FormatRange(int min, int max) =>

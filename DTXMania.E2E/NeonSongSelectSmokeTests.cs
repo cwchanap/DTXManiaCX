@@ -276,32 +276,6 @@ public sealed class NeonSongSelectSmokeTests
             token);
     }
 
-    /// <summary>
-    /// Enter leaves Result, but while the entrance plays it only finishes that, so it is pressed
-    /// again if the game is still there.
-    /// </summary>
-    private static async Task LeaveResultAsync(JsonRpcGameClient client, CancellationToken token)
-    {
-        for (var attempt = 1; ; attempt++)
-        {
-            await client.SendKeyAsync("Enter", TimeSpan.FromMilliseconds(50), token);
-            try
-            {
-                await Eventually.UntilAsync(
-                    t => client.GetGameStateAsync(t),
-                    s => s.StageType != "Result" || s.IsTransitioning,
-                    TimeSpan.FromSeconds(5),
-                    TimeSpan.FromMilliseconds(50),
-                    "Enter to leave Result",
-                    token);
-                return;
-            }
-            catch (TimeoutException) when (attempt < 5)
-            {
-            }
-        }
-    }
-
     [Fact(Timeout = 240_000)]
     public async Task SkinWithoutThemeIni_ShouldIgnoreTheNeonTabClick()
     {
@@ -389,29 +363,6 @@ public sealed class NeonSongSelectSmokeTests
         }
     }
 
-    private static Task<GameStateSnapshot> WaitSongSelectAsync(
-        JsonRpcGameClient client,
-        Func<GameStateSnapshot, bool> predicate,
-        TimeSpan timeout,
-        string description,
-        CancellationToken cancellationToken) =>
-        Eventually.UntilAsync(
-            t => client.GetGameStateAsync(t),
-            s => s.StageType == "SongSelect" && !s.IsTransitioning && predicate(s),
-            timeout,
-            TimeSpan.FromMilliseconds(50),
-            description,
-            cancellationToken);
-
-    private static Task<GameStateSnapshot> WaitTabAsync(
-        JsonRpcGameClient client, SongSelectionTab tab, CancellationToken cancellationToken) =>
-        WaitSongSelectAsync(
-            client,
-            s => s.SongSelectTab == tab.ToString(),
-            TimeSpan.FromSeconds(20),
-            $"the {tab} tab",
-            cancellationToken);
-
     private static Task<GameStateSnapshot> WaitSongAsync(
         JsonRpcGameClient client, string title, CancellationToken cancellationToken) =>
         WaitSongSelectAsync(
@@ -420,15 +371,6 @@ public sealed class NeonSongSelectSmokeTests
             TimeSpan.FromSeconds(20),
             $"'{title}' selected",
             cancellationToken);
-
-    /// <summary>Clicks the middle of a tab's CX Neon icon, with the tab count on screen.</summary>
-    private static Task ClickNeonTabAsync(
-        JsonRpcGameClient client, SongSelectionTab tab, int tabCount, CancellationToken cancellationToken)
-    {
-        var index = SongSelectionNeonLayout.Tabs.Cells.Select(cell => cell.Tab).ToList().IndexOf(tab);
-        var centre = SongSelectionNeonLayout.Tabs.Slot(index, tabCount).Center;
-        return client.ClickAsync(centre.X, centre.Y, cancellationToken);
-    }
 
     /// <summary>
     /// The solid part of the CX Neon lane frame, both sides, above the pads. The classic
@@ -497,20 +439,5 @@ public sealed class NeonSongSelectSmokeTests
             {
             }
         }
-    }
-
-    /// <summary>
-    /// Two completed screenshots, so that every input sent before has been processed. Returns
-    /// the state after them.
-    /// </summary>
-    private static async Task<GameStateSnapshot> DrawTwiceAsync(
-        JsonRpcGameClient client,
-        E2EFixture fixture,
-        string name,
-        CancellationToken cancellationToken)
-    {
-        await CaptureCompletedFrameAsync(client, fixture, $"{name}-a.png", cancellationToken);
-        await CaptureCompletedFrameAsync(client, fixture, $"{name}-b.png", cancellationToken);
-        return await client.GetGameStateAsync(cancellationToken);
     }
 }

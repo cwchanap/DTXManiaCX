@@ -5,13 +5,23 @@ using DTXMania.Game.Lib.Song;
 
 namespace DTXMania.Game.Lib.Stage.SongSelection
 {
-    /// <summary>One list level with the rows it holds. <see cref="FolderKey"/> is the key
-    /// of the folder this list sits in, or null at the top level.</summary>
+    /// <summary>
+    /// One list level with the identities of the rows it holds. It keeps no nodes: a level can
+    /// wait for its tab to be listed again and must not hold on to a replaced library.
+    /// </summary>
     internal sealed class CursorListLevel
     {
-        public string? FolderKey { get; init; }
+        public CursorListLevel(string? folderKey, IEnumerable<SongListNode> rows)
+        {
+            FolderKey = folderKey;
+            Rows = rows.Select(SongSelectionCursorRule.StableIdentity).ToArray();
+        }
 
-        public IReadOnlyList<SongListNode> Rows { get; init; } = Array.Empty<SongListNode>();
+        /// <summary>The key of the folder this list sits in, or null at the top level.</summary>
+        public string? FolderKey { get; }
+
+        /// <summary>The rows' <see cref="SongSelectionCursorRule.StableIdentity"/>.</summary>
+        public IReadOnlyList<string?> Rows { get; }
     }
 
     /// <summary>
@@ -63,7 +73,7 @@ namespace DTXMania.Game.Lib.Stage.SongSelection
                 start = $"box:{goneFolder}";
 
             var newRows = newLists[depth].Rows;
-            if (newRows.Any(row => StringComparer.Ordinal.Equals(StableIdentity(row), start)))
+            if (newRows.Contains(start))
                 return start;
 
             return RemainingRow(start, oldLists[depth].Rows, newRows);
@@ -75,15 +85,14 @@ namespace DTXMania.Game.Lib.Stage.SongSelection
         /// there on screen and have a null identity, so they never count.
         /// </summary>
         public static string? RemainingRow(
-            string? row, IReadOnlyList<SongListNode> oldRows, IReadOnlyList<SongListNode> newRows)
+            string? row, IReadOnlyList<string?> oldRows, IReadOnlyList<string?> newRows)
         {
-            int index = oldRows.ToList().FindIndex(node => StringComparer.Ordinal.Equals(StableIdentity(node), row));
+            int index = oldRows.ToList().IndexOf(row);
             if (row == null || index < 0)
                 return row;
 
-            var remaining = newRows.Select(StableIdentity).OfType<string>().ToHashSet(StringComparer.Ordinal);
+            var remaining = newRows.OfType<string>().ToHashSet(StringComparer.Ordinal);
             return oldRows.Skip(index).Concat(oldRows.Take(index).Reverse())
-                .Select(StableIdentity)
                 .OfType<string>()
                 .FirstOrDefault(remaining.Contains);
         }
@@ -94,23 +103,10 @@ namespace DTXMania.Game.Lib.Stage.SongSelection
         /// Random rows and for rows without one. Two list songs for one local song therefore
         /// stay two rows.
         /// </summary>
-        public static string? StableIdentity(SongListNode? node)
-        {
-            if (node?.Type == NodeType.Box)
-            {
-                return SongBrowseState.GetFolderKey(node) is { } folderKey
-                    ? $"box:{folderKey}"
-                    : null;
-            }
-
-            if (node?.Type != NodeType.Score)
-                return null;
-
-            if (node.OnlineSong is { } online)
-                return $"online:{online.Id}";
-
-            return LocalScoreIdentity(node);
-        }
+        public static string? StableIdentity(SongListNode? node) =>
+            node is { Type: NodeType.Score, OnlineSong: { } online }
+                ? $"online:{online.Id}"
+                : LocalSongIdentity(node);
 
         /// <summary>
         /// The identity of the local song a row stands for, ignoring the list song it shows:
@@ -129,11 +125,6 @@ namespace DTXMania.Game.Lib.Stage.SongSelection
             if (node?.Type != NodeType.Score)
                 return null;
 
-            return LocalScoreIdentity(node);
-        }
-
-        private static string? LocalScoreIdentity(SongListNode node)
-        {
             int songId = node.DatabaseSongId ?? node.DatabaseSong?.Id ?? 0;
             if (songId > 0)
                 return $"song:{songId}";

@@ -551,7 +551,7 @@ public sealed class NeonLatestLookTests
     public void NxFooter_SevenNamesAndPlaybackCaption_ShouldFitTheFooterBand()
     {
         var tabs = SongSelectionTabs.AllTabs;
-        Assert.Equal(7, tabs.Count);
+        Assert.Equal(7, tabs.Length);
         float labelWidth(string label) => label.Length * 8f;
         float endX = SongSelectionStage.MeasureTabStripEndX(
             tabs, SongSelectionUILayout.Tabs.X, labelWidth, iconStrip: false);
@@ -572,7 +572,7 @@ public sealed class NeonLatestLookTests
         float iconEnd = SongSelectionStage.MeasureTabStripEndX(tabs, strip.X, _ => 0f, iconStrip: true);
         Assert.True(iconEnd < caption.X);
         Assert.Equal(
-            strip.X + tabs.Count * SongSelectionUILayout.Tabs.IconPitch - SongSelectionUILayout.Tabs.Spacing,
+            strip.X + tabs.Length * SongSelectionUILayout.Tabs.IconPitch - SongSelectionUILayout.Tabs.Spacing,
             iconEnd);
     }
 }

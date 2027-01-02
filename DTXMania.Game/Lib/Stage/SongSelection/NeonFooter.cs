@@ -152,9 +152,7 @@ namespace DTXMania.Game.Lib.Stage.SongSelection
             canvas.Image(TexturePath.NeonFooterPads, SongSelectionNeonLayout.PadFooter.ArtPosition);
             canvas.Image(
                 TexturePath.NeonConfirmPads,
-                new Rectangle(
-                    SongSelectionNeonLayout.PadFooter.ConfirmArtPosition,
-                    SongSelectionNeonLayout.PadFooter.ConfirmBounds.Size),
+                SongSelectionNeonLayout.PadFooter.ConfirmBounds,
                 confirmAlpha);
             foreach (var (lane, bounds) in SongSelectionNeonLayout.PadFooter.Pads)
             {
@@ -176,9 +174,7 @@ namespace DTXMania.Game.Lib.Stage.SongSelection
             canvas.Image(TexturePath.NeonFooterKeys, SongSelectionNeonLayout.KeyFooter.ArtPosition);
             canvas.Image(
                 TexturePath.NeonConfirmKeys,
-                new Rectangle(
-                    SongSelectionNeonLayout.KeyFooter.ConfirmArtPosition,
-                    SongSelectionNeonLayout.KeyFooter.ConfirmBounds.Size),
+                SongSelectionNeonLayout.KeyFooter.ConfirmBounds,
                 confirmAlpha);
             canvas.Text(_song, SongSelectionNeonLayout.KeyFooter.SongLeft, NeonPalette.FooterText);
             canvas.Text(_difficulty, SongSelectionNeonLayout.KeyFooter.DifficultyLeft, NeonPalette.FooterText);

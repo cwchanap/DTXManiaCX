@@ -5,6 +5,8 @@ using DTXMania.Automation.Support;
 using DTXMania.Automation.Telemetry;
 using DTXMania.E2E.Fixtures;
 using DTXMania.Game.Lib.Resources;
+using DTXMania.Game.Lib.Song;
+using DTXMania.Game.Lib.UI.Layout;
 
 namespace DTXMania.E2E.Support;
 
@@ -14,6 +16,80 @@ namespace DTXMania.E2E.Support;
 /// </summary>
 internal static class E2EStageHelpers
 {
+    /// <summary>Waits until song select rests in a state that matches.</summary>
+    internal static Task<GameStateSnapshot> WaitSongSelectAsync(
+        JsonRpcGameClient client,
+        Func<GameStateSnapshot, bool> predicate,
+        TimeSpan timeout,
+        string description,
+        CancellationToken cancellationToken) =>
+        Eventually.UntilAsync(
+            t => client.GetGameStateAsync(t),
+            s => s.StageType == "SongSelect" && !s.IsTransitioning && predicate(s),
+            timeout,
+            TimeSpan.FromMilliseconds(50),
+            description,
+            cancellationToken);
+
+    internal static Task<GameStateSnapshot> WaitTabAsync(
+        JsonRpcGameClient client, SongSelectionTab tab, CancellationToken cancellationToken) =>
+        WaitSongSelectAsync(
+            client,
+            s => s.SongSelectTab == tab.ToString(),
+            TimeSpan.FromSeconds(20),
+            $"the {tab} tab",
+            cancellationToken);
+
+    /// <summary>Clicks the middle of a tab's CX Neon icon, with the tab count on screen.</summary>
+    internal static Task ClickNeonTabAsync(
+        JsonRpcGameClient client, SongSelectionTab tab, int tabCount, CancellationToken cancellationToken)
+    {
+        var index = SongSelectionNeonLayout.Tabs.Cells.Select(cell => cell.Tab).ToList().IndexOf(tab);
+        var centre = SongSelectionNeonLayout.Tabs.Slot(index, tabCount).Center;
+        return client.ClickAsync(centre.X, centre.Y, cancellationToken);
+    }
+
+    /// <summary>
+    /// Two completed screenshots, so that every input sent before has been processed. Returns
+    /// the state after them.
+    /// </summary>
+    internal static async Task<GameStateSnapshot> DrawTwiceAsync(
+        JsonRpcGameClient client,
+        E2EFixture fixture,
+        string name,
+        CancellationToken cancellationToken)
+    {
+        await CaptureCompletedFrameAsync(client, fixture, $"{name}-a.png", cancellationToken);
+        await CaptureCompletedFrameAsync(client, fixture, $"{name}-b.png", cancellationToken);
+        return await client.GetGameStateAsync(cancellationToken);
+    }
+
+    /// <summary>
+    /// Enter leaves Result, but while the entrance plays it only finishes that, so it is pressed
+    /// again if the game is still there.
+    /// </summary>
+    internal static async Task LeaveResultAsync(JsonRpcGameClient client, CancellationToken token)
+    {
+        for (var attempt = 1; ; attempt++)
+        {
+            await client.SendKeyAsync("Enter", TimeSpan.FromMilliseconds(50), token);
+            try
+            {
+                await Eventually.UntilAsync(
+                    t => client.GetGameStateAsync(t),
+                    s => s.StageType != "Result" || s.IsTransitioning,
+                    TimeSpan.FromSeconds(5),
+                    TimeSpan.FromMilliseconds(50),
+                    "Enter to leave Result",
+                    token);
+                return;
+            }
+            catch (TimeoutException) when (attempt < 5)
+            {
+            }
+        }
+    }
+
     private const string TourArtifactFolderName = "hpa-797-tour";
 
     private const int VirtualWidth = 1280;

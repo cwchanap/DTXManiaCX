@@ -33,7 +33,7 @@ namespace DTXMania.Game.Lib.Stage.SongSelection
         private const int RecentPlaysLimit = 20;        // Max rows shown on the Recent tab.
 
         /// <summary>Every tab, in cycle and header order.</summary>
-        internal static readonly IReadOnlyList<SongSelectionTab> AllTabs = new[]
+        internal static readonly SongSelectionTab[] AllTabs =
         {
             SongSelectionTab.AllSongs,
             SongSelectionTab.RecentPlays,
@@ -45,15 +45,8 @@ namespace DTXMania.Game.Lib.Stage.SongSelection
         };
 
         /// <summary>The tabs that are there without an online library list.</summary>
-        internal static readonly IReadOnlyList<SongSelectionTab> TabsWithoutLatestSongs = new[]
-        {
-            SongSelectionTab.AllSongs,
-            SongSelectionTab.RecentPlays,
-            SongSelectionTab.Bookmarks,
-            SongSelectionTab.ByLevel,
-            SongSelectionTab.ByArtist,
-            SongSelectionTab.ByAuthor
-        };
+        internal static readonly SongSelectionTab[] TabsWithoutLatestSongs =
+            AllTabs.Where(tab => tab != SongSelectionTab.LatestSongs).ToArray();
 
         private readonly Func<SongLibrary> _getLibrary;
         private readonly SongSelectionLibraryIntake _intake;
@@ -94,8 +87,7 @@ namespace DTXMania.Game.Lib.Stage.SongSelection
 
         // The tabs that are there now: All tabs while the online library answered,
         // otherwise the six local tabs. Update-thread owned.
-        private IReadOnlyList<SongSelectionTab> _availableTabs = TabsWithoutLatestSongs;
-        private bool _latestSongsAvailable;
+        private SongSelectionTab[] _availableTabs = TabsWithoutLatestSongs;
 
         // Cached recent-plays nodes (flat Score nodes), refreshed on activation and on
         // switching into the Recent tab. Null until first load. Worker completions only
@@ -213,7 +205,7 @@ namespace DTXMania.Game.Lib.Stage.SongSelection
         public IReadOnlyList<SongSelectionTab> AvailableTabs => _availableTabs;
 
         /// <summary>True while the online library's list makes Latest songs available.</summary>
-        public bool LatestSongsAvailable => _latestSongsAvailable;
+        public bool LatestSongsAvailable => IsAvailable(SongSelectionTab.LatestSongs);
 
         /// <summary>
         /// Shows or removes the Latest songs tab as the library's answer changes. Removing
@@ -222,10 +214,9 @@ namespace DTXMania.Game.Lib.Stage.SongSelection
         /// </summary>
         public void SetLatestSongsAvailable(bool available)
         {
-            if (_latestSongsAvailable == available)
+            if (LatestSongsAvailable == available)
                 return;
 
-            _latestSongsAvailable = available;
             _availableTabs = available ? AllTabs : TabsWithoutLatestSongs;
             if (!available && _activeTab == SongSelectionTab.LatestSongs)
             {
@@ -237,21 +228,11 @@ namespace DTXMania.Game.Lib.Stage.SongSelection
         /// <summary>The tab after the active one in the tabs that are there now, wrapping.</summary>
         public SongSelectionTab NextTab()
         {
-            int index = IndexOf(_availableTabs, _activeTab);
-            return _availableTabs[(index + 1) % _availableTabs.Count];
+            int index = Array.IndexOf(_availableTabs, _activeTab);
+            return _availableTabs[(index + 1) % _availableTabs.Length];
         }
 
-        private static int IndexOf(IReadOnlyList<SongSelectionTab> tabs, SongSelectionTab tab)
-        {
-            for (int index = 0; index < tabs.Count; index++)
-            {
-                if (tabs[index] == tab)
-                    return index;
-            }
-            return -1;
-        }
-
-        private bool IsAvailable(SongSelectionTab tab) => IndexOf(_availableTabs, tab) >= 0;
+        private bool IsAvailable(SongSelectionTab tab) => Array.IndexOf(_availableTabs, tab) >= 0;
 
         /// <summary>True when the active tab's list must be repopulated on the next update.</summary>
         public bool TabListNeedsRefresh => _tabListNeedsRefresh;

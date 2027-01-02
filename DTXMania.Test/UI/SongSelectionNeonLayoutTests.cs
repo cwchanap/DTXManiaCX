@@ -340,8 +340,8 @@ namespace DTXMania.Test.UI
         public void TabSlots_ShouldHoldEveryTabAndEndAtTheRightEdge()
         {
             var tabs = SongSelectionTabs.TabsWithoutLatestSongs;
-            var slots = Enumerable.Range(0, tabs.Count)
-                .Select(index => Layout.Tabs.Slot(index, tabs.Count))
+            var slots = Enumerable.Range(0, tabs.Length)
+                .Select(index => Layout.Tabs.Slot(index, tabs.Length))
                 .ToList();
 
             Assert.Equal(Enum.GetValues<SongSelectionTab>(), Layout.Tabs.Cells.Select(cell => cell.Tab));
@@ -430,7 +430,7 @@ namespace DTXMania.Test.UI
             var tabTargets = targets.Where(target => target.Kind == NeonTargetKind.Tab).ToList();
             Assert.Equal(tabs, tabTargets.Select(target => target.Tab));
             Assert.Equal(
-                Enumerable.Range(0, tabTargets.Count).Select(index => Layout.Tabs.Slot(index, tabs.Count)),
+                Enumerable.Range(0, tabTargets.Count).Select(index => Layout.Tabs.Slot(index, tabs.Length)),
                 tabTargets.Select(target => target.Bounds));
             Assert.Equal(
                 new[] { NeonTargetKind.DrumHints, NeonTargetKind.KeyboardHints, NeonTargetKind.Search, NeonTargetKind.Confirm, NeonTargetKind.Help },
@@ -921,8 +921,6 @@ namespace DTXMania.Test.UI
         {
             Assert.Equal(Layout.PadFooter.ConfirmBounds, Layout.ConfirmBounds(keyboardHints: false));
             Assert.Equal(Layout.KeyFooter.ConfirmBounds, Layout.ConfirmBounds(keyboardHints: true));
-            Assert.Equal(Layout.PadFooter.ConfirmBounds.Location, Layout.PadFooter.ConfirmArtPosition);
-            Assert.Equal(Layout.KeyFooter.ConfirmBounds.Location, Layout.KeyFooter.ConfirmArtPosition);
             Assert.True(Layout.PadFooter.ConfirmBounds.Contains(
                 Layout.PadFooter.Icons.Single(icon => icon.Icon == NeonIcon.Confirm).Bounds));
             Assert.True(Layout.PadFooter.ConfirmBounds.Contains(1191, 700));

@@ -36,8 +36,6 @@ namespace DTXMania.Game.Lib.Stage.SongSelection
             public int Difficulty;
             public bool Captions;
             public bool Bookmarked;
-            public bool IsLatest;
-            public bool IsDownloaded;
             public NeonLabel? Title;
             public NeonLabel? Artist;
             public NeonLabel? SecondLine;
@@ -132,10 +130,8 @@ namespace DTXMania.Game.Lib.Stage.SongSelection
             int difficulty = _list.CurrentDifficulty;
             bool bookmarked = SongBookmarkIndicator.ShouldShow(node);
             bool isLatest = node.OnlineSong != null;
-            bool isDownloaded = isLatest && !SongGroupBuilder.IsOnlineListRow(node);
             if (_texts.TryGetValue((node, selected), out var text)
-                && text.Difficulty == difficulty && text.Captions == _captions && text.Bookmarked == bookmarked
-                && text.IsLatest == isLatest && text.IsDownloaded == isDownloaded)
+                && text.Difficulty == difficulty && text.Captions == _captions && text.Bookmarked == bookmarked)
                 return text;
 
             var model = NeonRowModel.From(node, difficulty, brushTitle: selected);
@@ -152,8 +148,6 @@ namespace DTXMania.Game.Lib.Stage.SongSelection
                 Difficulty = difficulty,
                 Captions = _captions,
                 Bookmarked = bookmarked,
-                IsLatest = isLatest,
-                IsDownloaded = isDownloaded,
                 Title = _fonts.Label(
                     selected ? NeonFace.Marker23 : NeonFace.Bold18, model.Title, titleWidth,
                     selected ? SelectedTitleSpacing : 0f),
@@ -172,7 +166,7 @@ namespace DTXMania.Game.Lib.Stage.SongSelection
                 Level = _fonts.Label(selected ? NeonFace.Oxanium23 : NeonFace.Oxanium18, model.Level),
                 Tag = _captions ? _fonts.Label(NeonFace.Bold11, model.Tag) : null,
                 TitleColor = isLatest
-                    ? LatestTitleColor(selected, isDownloaded)
+                    ? LatestTitleColor(selected, model.IsDownloaded)
                     : TitleColor(node, selected, theme)
             };
             if (node.Group is { } group)
@@ -232,7 +226,7 @@ namespace DTXMania.Game.Lib.Stage.SongSelection
         private void DrawRow(NeonCanvas canvas, NeonRow row, SongListNode node, RowText text)
         {
             var model = text.Model;
-            bool latest = text.IsLatest;
+            bool latest = text.Model.IsLatest;
             var parts = SongSelectionNeonLayout.Rows.Parts(row, _captions, model.IsBookmarked && !latest);
             var latestParts = latest
                 ? SongSelectionNeonLayout.Rows.LatestParts(row, _captions, model.IsBookmarked)
@@ -245,13 +239,13 @@ namespace DTXMania.Game.Lib.Stage.SongSelection
             if (row.Selected)
             {
                 canvas.Image(
-                    latest && !text.IsDownloaded ? TexturePath.NeonRowSelectedOnline : TexturePath.NeonRowSelected,
+                    latest && !text.Model.IsDownloaded ? TexturePath.NeonRowSelectedOnline : TexturePath.NeonRowSelected,
                     SongSelectionNeonLayout.Rows.SelectedArtPosition);
             }
             else if (latest)
             {
                 canvas.Sliced(
-                    text.IsDownloaded ? TexturePath.NeonRowDownloaded : TexturePath.NeonRowOnline,
+                    text.Model.IsDownloaded ? TexturePath.NeonRowDownloaded : TexturePath.NeonRowOnline,
                     row.Bounds, 70, 160, alpha);
             }
             else
@@ -259,7 +253,7 @@ namespace DTXMania.Game.Lib.Stage.SongSelection
                 canvas.Sliced(TexturePath.NeonRow, row.Bounds, 70, 160, alpha);
             }
 
-            float pictureBrightness = latest && !row.Selected && !text.IsDownloaded ? 0.56f : 1f;
+            float pictureBrightness = latest && !row.Selected && !text.Model.IsDownloaded ? 0.56f : 1f;
             if (folder is { } folderParts)
                 DrawFolder(canvas, node, folderParts, parts.Jacket, row.Selected, text, alpha);
             else
@@ -300,7 +294,7 @@ namespace DTXMania.Game.Lib.Stage.SongSelection
         private static void DrawLatestText(
             NeonCanvas canvas, NeonRow row, RowText text, Vector2 titleLeft, NeonLatestRowParts parts, float alpha)
         {
-            bool downloaded = text.IsDownloaded;
+            bool downloaded = text.Model.IsDownloaded;
             if (row.Selected)
             {
                 float degrees = SongSelectionNeonLayout.Rows.SelectedTitleRotationDegrees;
@@ -432,7 +426,7 @@ namespace DTXMania.Game.Lib.Stage.SongSelection
             }
             else if (text.Level != null && text.Model.Level.Length > 0)
             {
-                float marksAlpha = alpha * (text.IsLatest && !row.Selected && !text.IsDownloaded
+                float marksAlpha = alpha * (text.Model.IsLatest && !row.Selected && !text.Model.IsDownloaded
                     ? NeonPalette.LatestSoftMarks
                     : 1f);
                 foreach (var mark in SongSelectionNeonLayout.Rows.TierMarks(row, text.Model.Tier))
@@ -449,20 +443,20 @@ namespace DTXMania.Game.Lib.Stage.SongSelection
 
             var color = row.Selected
                 ? Color.White
-                : text.IsLatest
-                    ? (text.IsDownloaded ? NeonPalette.RowLevel : NeonPalette.LatestSoftLevel)
+                : text.Model.IsLatest
+                    ? (text.Model.IsDownloaded ? NeonPalette.RowLevel : NeonPalette.LatestSoftLevel)
                     : NeonPalette.RowLevel;
             canvas.SlantedText(text.Level, parts.LevelRight, color * alpha, NeonAlign.Right);
 
             if (latestParts is not { } state)
                 return;
 
-            canvas.Icon(text.IsDownloaded ? NeonIcon.Confirm : NeonIcon.Cloud, state.StateIcon, Color.White * alpha);
+            canvas.Icon(text.Model.IsDownloaded ? NeonIcon.Confirm : NeonIcon.Cloud, state.StateIcon, Color.White * alpha);
             if (_captions && text.StateLabel != null)
             {
                 canvas.Text(
                     text.StateLabel, state.StateLabelCenter,
-                    LatestStateLabelColor(row.Selected, text.IsDownloaded) * alpha, NeonAlign.Center);
+                    LatestStateLabelColor(row.Selected, text.Model.IsDownloaded) * alpha, NeonAlign.Center);
             }
         }
 

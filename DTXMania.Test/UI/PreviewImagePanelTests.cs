@@ -583,7 +583,7 @@ public class PreviewImagePanelTests
             File.WriteAllText(Path.Combine(dir, "jacket.jpg"), "x");
             File.WriteAllText(Path.Combine(dir, "preview.bmp"), "x");
 
-            var found = InvokeStatic<string>("FindPreviewImageFile", dir);
+            var found = PreviewImagePanel.FindPreviewImagePath(dir, Array.Empty<string>());
 
             Assert.EndsWith(Path.Combine("preview.bmp"), found);
         }
@@ -607,7 +607,7 @@ public class PreviewImagePanelTests
         {
             File.WriteAllText(Path.Combine(dir, "notes.txt"), "x");
 
-            var found = InvokeStatic<string?>("FindPreviewImageFile", dir);
+            var found = PreviewImagePanel.FindPreviewImagePath(dir, Array.Empty<string>());
 
             Assert.Null(found);
         }
@@ -877,7 +877,7 @@ public class PreviewImagePanelTests
             File.WriteAllText(Path.Combine(dir, "jacket.png"), "jacket");
             File.WriteAllText(Path.Combine(dir, "banner.jpg"), "banner");
 
-            var found = InvokeStatic<string>("FindPreviewImageFile", dir);
+            var found = PreviewImagePanel.FindPreviewImagePath(dir, Array.Empty<string>());
 
             Assert.EndsWith(Path.Combine(dir, "jacket.png"), found);
         }
@@ -902,7 +902,7 @@ public class PreviewImagePanelTests
             File.WriteAllText(Path.Combine(dir, "preview.png"), "preview");
             File.WriteAllText(Path.Combine(dir, "jacket.jpg"), "jacket");
 
-            var found = InvokeStatic<string>("FindPreviewImageFile", dir);
+            var found = PreviewImagePanel.FindPreviewImagePath(dir, Array.Empty<string>());
 
             Assert.EndsWith(Path.Combine(dir, "preview.png"), found);
         }
@@ -932,7 +932,7 @@ public class PreviewImagePanelTests
         {
             File.WriteAllText(Path.Combine(dir, "JACKET.PNG"), "jacket");
 
-            var found = InvokeStatic<string?>("FindPreviewImageFile", dir);
+            var found = PreviewImagePanel.FindPreviewImagePath(dir, Array.Empty<string>());
 
             Assert.NotNull(found);
             Assert.True(File.Exists(found));
@@ -963,7 +963,7 @@ public class PreviewImagePanelTests
             File.WriteAllText(Path.Combine(dir, "preview.jpg"), "preview");
             File.WriteAllText(Path.Combine(dir, "JACKET.PNG"), "jacket");
 
-            var found = InvokeStatic<string?>("FindPreviewImageFile", dir);
+            var found = PreviewImagePanel.FindPreviewImagePath(dir, Array.Empty<string>());
 
             Assert.NotNull(found);
             Assert.EndsWith(Path.Combine(dir, "preview.jpg"), found!);
@@ -1080,8 +1080,14 @@ public class PreviewImagePanelTests
     }
 
 
+    private static string? ResolveWithChartPicture(string dir, string previewImage) =>
+        PreviewImagePanel.ResolveLocalPreviewImage(
+            new SongChart { FilePath = Path.Combine(dir, "song.dtx"), PreviewImage = previewImage },
+            dir,
+            Array.Empty<string>());
+
     [Fact]
-    public void FindPreviewImagePath_ShouldPreferChartPictureOverConventionalPreview()
+    public void ResolveLocalPreviewImage_ShouldPreferChartPictureOverConventionalPreview()
     {
         var dir = Path.Combine(Path.GetTempPath(), "dtx-chart-picture-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(dir);
@@ -1091,7 +1097,7 @@ public class PreviewImagePanelTests
             File.WriteAllBytes(chartPicture, Array.Empty<byte>());
             File.WriteAllBytes(Path.Combine(dir, "preview.jpg"), Array.Empty<byte>());
 
-            var found = PreviewImagePanel.FindPreviewImagePath(dir, "cover.png", Array.Empty<string>());
+            var found = ResolveWithChartPicture(dir, "cover.png");
 
             Assert.Equal(chartPicture, found);
         }
@@ -1102,7 +1108,7 @@ public class PreviewImagePanelTests
     }
 
     [Fact]
-    public void FindPreviewImagePath_WhenNamedChartPictureIsMissing_ShouldFallThroughToPreview()
+    public void ResolveLocalPreviewImage_WhenNamedChartPictureIsMissing_ShouldFallThroughToPreview()
     {
         var dir = Path.Combine(Path.GetTempPath(), "dtx-chart-picture-missing-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(dir);
@@ -1111,7 +1117,7 @@ public class PreviewImagePanelTests
             var preview = Path.Combine(dir, "preview.jpg");
             File.WriteAllBytes(preview, Array.Empty<byte>());
 
-            var found = PreviewImagePanel.FindPreviewImagePath(dir, "absent.png", Array.Empty<string>());
+            var found = ResolveWithChartPicture(dir, "absent.png");
 
             Assert.Equal(preview, found);
         }
@@ -1123,7 +1129,7 @@ public class PreviewImagePanelTests
 
     [Trait("Category", "LinuxCase")]
     [Fact]
-    public void FindPreviewImagePath_WhenChartPictureDiffersInCase_ShouldFindIt()
+    public void ResolveLocalPreviewImage_WhenChartPictureDiffersInCase_ShouldFindIt()
     {
         var dir = Path.Combine(Path.GetTempPath(), "dtx-chart-picture-case-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(dir);
@@ -1132,7 +1138,7 @@ public class PreviewImagePanelTests
             var onDisk = Path.Combine(dir, "COVER.PNG");
             File.WriteAllBytes(onDisk, Array.Empty<byte>());
 
-            var found = PreviewImagePanel.FindPreviewImagePath(dir, "cover.png", Array.Empty<string>());
+            var found = ResolveWithChartPicture(dir, "cover.png");
 
             Assert.NotNull(found);
             Assert.True(File.Exists(found));

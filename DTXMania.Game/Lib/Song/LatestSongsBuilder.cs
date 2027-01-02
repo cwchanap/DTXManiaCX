@@ -49,7 +49,7 @@ internal static class LatestSongsBuilder
 
     private readonly record struct LocalKey(long Size, int Level);
 
-    private readonly record struct LocalChart(SongListNode Song, SongChart Chart, int Order);
+    private readonly record struct LocalChart(SongListNode Song, double Bpm);
 
     /// <summary>
     /// Finds the local song of each list song by any chart of the same file size, drum
@@ -59,23 +59,10 @@ internal static class LatestSongsBuilder
     /// </summary>
     internal static LatestSongsMatching Match(
         OnlineSongList list,
-        IEnumerable<SongListNode> rootNodes) =>
-        Match(list, rootNodes, out _);
-
-    /// <summary>
-    /// Same as <see cref="Match(OnlineSongList, IEnumerable{SongListNode})"/> and reports
-    /// how many candidate comparisons and range-tree visits the BPM-range lookups made
-    /// (binary search steps and tree nodes included); tests use it to guard against a
-    /// linear scan through a same-size bucket.
-    /// </summary>
-    internal static LatestSongsMatching Match(
-        OnlineSongList list,
-        IEnumerable<SongListNode> rootNodes,
-        out int candidatesChecked)
+        IEnumerable<SongListNode> rootNodes)
     {
         ArgumentNullException.ThrowIfNull(list);
         ArgumentNullException.ThrowIfNull(rootNodes);
-        candidatesChecked = 0;
 
         // Only these file sizes can ever match.
         var wantedSizes = new HashSet<long>();
@@ -85,10 +72,11 @@ internal static class LatestSongsBuilder
                 wantedSizes.Add(chart.Bytes);
         }
 
-        var bySlot = new Dictionary<LocalKey, Bucket>();
+        // ponytail: a lookup is linear in the charts of one exact size and level, normally
+        // one; sort each list by BPM if a library ever shares sizes widely.
+        var bySlot = new Dictionary<LocalKey, List<LocalChart>>();
         var seenSongs = new HashSet<SongListNode>();
         var seenSongIds = new HashSet<int>();
-        int chartOrder = 0;
         void Visit(IEnumerable<SongListNode> nodes)
         {
             foreach (var node in nodes)
@@ -112,7 +100,7 @@ internal static class LatestSongsBuilder
                     continue;
                 }
 
-                foreach (var chart in RawChartsOf(node))
+                foreach (var chart in SongAuthors.RawChartsOf(node))
                 {
                     if (!wantedSizes.Contains(chart.FileSize)
                         || !SongPathIdentity.TryNormalize(chart.FilePath, out _))
@@ -120,20 +108,14 @@ internal static class LatestSongsBuilder
                         continue;
                     }
                     var key = new LocalKey(chart.FileSize, chart.DrumLevel);
-                    if (!bySlot.TryGetValue(key, out var bucket))
-                    {
-                        bucket = new Bucket();
-                        bySlot[key] = bucket;
-                    }
-                    bucket.Add(new LocalChart(node, chart, chartOrder++));
+                    if (!bySlot.TryGetValue(key, out var sameSlot))
+                        bySlot[key] = sameSlot = new List<LocalChart>();
+                    sameSlot.Add(new LocalChart(node, chart.Bpm));
                 }
             }
         }
         Visit(rootNodes);
-        foreach (var bucket in bySlot.Values)
-            bucket.Build();
 
-        int checks = 0;
         var localSongs = new Dictionary<OnlineSong, SongListNode>();
         var onlineAuthors = new Dictionary<string, string>(SongPathIdentity.LegacyAliasComparer);
         var filesBySong = new Dictionary<SongListNode, IReadOnlyList<string>>();
@@ -143,16 +125,17 @@ internal static class LatestSongsBuilder
             foreach (var onlineChart in onlineSong.Charts)
             {
                 if (!bySlot.TryGetValue(
-                        new LocalKey(onlineChart.Bytes, onlineChart.Level), out var bucket))
+                        new LocalKey(onlineChart.Bytes, onlineChart.Level), out var sameSlot))
                 {
                     continue;
                 }
 
-                if (bucket.Find(onlineSong.Bpm, ref checks) is { } candidate)
-                {
-                    matched = candidate.Song;
+                // In library order, so the earliest local song wins.
+                matched = sameSlot
+                    .Find(local => Math.Abs(local.Bpm - onlineSong.Bpm) <= BpmTolerance)
+                    .Song;
+                if (matched != null)
                     break;
-                }
             }
 
             if (matched == null)
@@ -166,145 +149,7 @@ internal static class LatestSongsBuilder
                 onlineAuthors.TryAdd(file, author);
         }
 
-        candidatesChecked = checks;
         return new LatestSongsMatching(list, localSongs, onlineAuthors);
-    }
-
-    private static int CompareByBpm(LocalChart first, LocalChart second)
-    {
-        int order = first.Chart.Bpm.CompareTo(second.Chart.Bpm);
-        return order != 0 ? order : first.Order.CompareTo(second.Order);
-    }
-
-    private static bool IsWithinBpmTolerance(double candidateBpm, double bpm) =>
-        Math.Abs(candidateBpm - bpm) <= BpmTolerance;
-
-    /// <summary>
-    /// All local charts of one size and drum level, sorted by BPM, with a range-min tree
-    /// over their traversal order: a BPM-range lookup returns the earliest chart in
-    /// logarithmic time instead of scanning every chart in the range.
-    /// </summary>
-    private sealed class Bucket
-    {
-        private readonly List<LocalChart> _charts = new();
-        private int[] _tree = Array.Empty<int>();
-        private int _leafCount;
-
-        internal void Add(LocalChart chart) => _charts.Add(chart);
-
-        internal void Build()
-        {
-            if (_charts.Count > 1)
-                _charts.Sort(CompareByBpm);
-            if (_charts.Count == 1)
-                return;
-
-            _leafCount = 1;
-            while (_leafCount < _charts.Count)
-                _leafCount <<= 1;
-            _tree = new int[_leafCount * 2];
-            Array.Fill(_tree, -1);
-            for (int index = 0; index < _charts.Count; index++)
-                _tree[_leafCount + index] = index;
-            for (int index = _leafCount - 1; index > 0; index--)
-                _tree[index] = EarliestIndex(_tree[index * 2], _tree[index * 2 + 1]);
-        }
-
-        /// <summary>
-        /// Finds the earliest local chart whose BPM is within the tolerance. Because the
-        /// bucket is sorted by BPM, the exact matching range is found by two binary
-        /// searches and its minimum traversal order by the tree.
-        /// </summary>
-        internal LocalChart? Find(double bpm, ref int checks)
-        {
-            if (_charts.Count == 1)
-            {
-                var only = _charts[0];
-                checks++;
-                return IsWithinBpmTolerance(only.Chart.Bpm, bpm) ? only : null;
-            }
-
-            int split = LowerBound(bpm, ref checks);
-            int left = FirstWithin(0, split, bpm, ref checks);
-            int right = FirstOutsideWithin(split, _charts.Count, bpm, ref checks);
-            if (left >= right)
-                return null;
-
-            int best = -1;
-            int start = left + _leafCount;
-            int end = right + _leafCount;
-            while (start < end)
-            {
-                if ((start & 1) == 1)
-                {
-                    checks++;
-                    best = EarliestIndex(best, _tree[start++]);
-                }
-                if ((end & 1) == 1)
-                {
-                    checks++;
-                    best = EarliestIndex(best, _tree[--end]);
-                }
-                start >>= 1;
-                end >>= 1;
-            }
-            return best < 0 ? null : _charts[best];
-        }
-
-        private int LowerBound(double bpm, ref int checks)
-        {
-            int start = 0;
-            int end = _charts.Count;
-            while (start < end)
-            {
-                checks++;
-                int middle = start + (end - start) / 2;
-                if (_charts[middle].Chart.Bpm.CompareTo(bpm) < 0)
-                    start = middle + 1;
-                else
-                    end = middle;
-            }
-            return start;
-        }
-
-        // On the left of bpm, IsWithinBpmTolerance is false then true.
-        private int FirstWithin(int start, int end, double bpm, ref int checks)
-        {
-            while (start < end)
-            {
-                checks++;
-                int middle = start + (end - start) / 2;
-                if (IsWithinBpmTolerance(_charts[middle].Chart.Bpm, bpm))
-                    end = middle;
-                else
-                    start = middle + 1;
-            }
-            return start;
-        }
-
-        // On the right of bpm, IsWithinBpmTolerance is true then false.
-        private int FirstOutsideWithin(int start, int end, double bpm, ref int checks)
-        {
-            while (start < end)
-            {
-                checks++;
-                int middle = start + (end - start) / 2;
-                if (IsWithinBpmTolerance(_charts[middle].Chart.Bpm, bpm))
-                    start = middle + 1;
-                else
-                    end = middle;
-            }
-            return start;
-        }
-
-        private int EarliestIndex(int first, int second)
-        {
-            if (first < 0)
-                return second;
-            if (second < 0)
-                return first;
-            return _charts[first].Order <= _charts[second].Order ? first : second;
-        }
     }
 
     /// <summary>
@@ -326,27 +171,6 @@ internal static class LatestSongsBuilder
         return rows;
     }
 
-    /// <summary>
-    /// The chart entities a song offers, before path cleaning and sorting: the warm
-    /// rebuild's existing charts, else the song's charts, else its primary chart. Same
-    /// choice as <see cref="SongAuthors.ChartEntitiesOf"/>.
-    /// </summary>
-    private static IEnumerable<SongChart> RawChartsOf(SongListNode song)
-    {
-        IEnumerable<SongChart>? charts = song.ExistingCharts ?? song.DatabaseSong?.Charts;
-        bool any = false;
-        if (charts != null)
-        {
-            foreach (var chart in charts)
-            {
-                any = true;
-                yield return chart;
-            }
-        }
-        if (!any && song.DatabaseChart is { } only)
-            yield return only;
-    }
-
     private static SongListNode CreateDownloadedRow(SongListNode local, OnlineSong onlineSong)
     {
         var charts = SongGroupBuilder.SlotCharts(local);
@@ -362,14 +186,10 @@ internal static class LatestSongsBuilder
         for (int index = 0; index < onlineSong.Charts.Count && index < MaxCharts; index++)
         {
             var onlineChart = onlineSong.Charts[index];
-            var laneCounts = new int[10];
+            // Not Sum(): that throws when the list's numbers overflow.
             int totalNotes = 0;
-            for (int lane = 0; lane < laneCounts.Length; lane++)
-            {
-                int count = lane < onlineChart.Notes.Count ? onlineChart.Notes[lane] : 0;
-                laneCounts[lane] = count;
+            foreach (int count in onlineChart.Notes)
                 totalNotes += count;
-            }
 
             charts.Add(new SongChart
             {
@@ -383,7 +203,7 @@ internal static class LatestSongsBuilder
                 DrumLevelDec = 0,
                 HasDrumChart = true,
                 DrumNoteCount = totalNotes,
-                DrumLaneNoteCounts = laneCounts
+                DrumLaneNoteCounts = onlineChart.Notes.ToArray()
             });
         }
 

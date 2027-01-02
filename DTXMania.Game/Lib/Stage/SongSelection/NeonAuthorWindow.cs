@@ -3,7 +3,6 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 using System.Threading;
-using System.Threading.Tasks;
 using DTXMania.Game.Lib.Resources;
 using DTXMania.Game.Lib.Song;
 using DTXMania.Game.Lib.Song.Components;
@@ -135,8 +134,8 @@ namespace DTXMania.Game.Lib.Stage.SongSelection
                 var listEntries = PreviewImageDirectoryEntries;
                 var directoryExists = PreviewImageDirectoryExists;
                 _loader?.LoadTexture(
-                    _ => Task.FromResult(SongBarRenderer.GetResolvedPreviewImagePath(
-                        song, fileExists, listEntries, directoryExists)),
+                    () => SongBarRenderer.GetResolvedPreviewImagePath(
+                        song, fileExists, listEntries, directoryExists),
                     () => !pictures.Released,
                     result => pictures.Jackets[index] = result.Texture,
                     isFolder ? FolderPictureSize : SongPictureSize,

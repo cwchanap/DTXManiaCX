@@ -12,13 +12,13 @@ using DTXMania.Game.Lib.Song.Online;
 using DTXMania.Test.Helpers;
 using Microsoft.Extensions.Logging;
 using Xunit;
+using static DTXMania.Test.Helpers.OnlinePreviewFixture;
 
 namespace DTXMania.Test.Song;
 
 [Trait("Category", "Unit")]
 public sealed class OnlineLibraryTests : IDisposable
 {
-    private const string BaseAddress = "http://library.test";
     private readonly string _root =
         Path.Combine(Path.GetTempPath(), "online-library-tests-" + Guid.NewGuid().ToString("N"));
     private readonly List<IDisposable> _disposables = new();
@@ -68,43 +68,6 @@ public sealed class OnlineLibraryTests : IDisposable
         _disposables.Add(library);
         return (library, handler, folder);
     }
-
-    private static HttpResponseMessage JsonResponse(
-        string json,
-        string? etag = null,
-        HttpStatusCode status = HttpStatusCode.OK)
-    {
-        var response = new HttpResponseMessage(status)
-        {
-            Content = new StringContent(json, Encoding.UTF8, "application/json")
-        };
-        if (etag != null)
-            response.Headers.TryAddWithoutValidation("ETag", etag);
-        return response;
-    }
-
-    private static HttpResponseMessage BytesResponse(
-        byte[] bytes,
-        string contentType,
-        HttpStatusCode status = HttpStatusCode.OK)
-    {
-        var content = new ByteArrayContent(bytes);
-        content.Headers.ContentType = new MediaTypeHeaderValue(contentType);
-        return new HttpResponseMessage(status) { Content = content };
-    }
-
-    private static string SongJson(string id, bool image = true, bool preview = true) =>
-        $$"""
-        {"id":"{{id}}","title":"Song {{id}}","artist":"Artist","author":"approvedtx","published":"2026-12-16",
-         "bpm":134,"seconds":242,"bytes":100,"image":{{(image ? "true" : "false")}},"preview":{{(preview ? "true" : "false")}},
-         "charts":[{"label":"MASTER","level":100,"bytes":10,"notes":[1,2,3,4,5,6,7,8,9,10]}]}
-        """;
-
-    private static string ListJson(params string[] songs) =>
-        "{\"songs\":[" + string.Join(",", songs) + "]}";
-
-    private static bool IsListRequest(HttpRequestMessage request) =>
-        request.RequestUri!.AbsolutePath.EndsWith("/library/songs", StringComparison.Ordinal);
 
     private static async Task WaitUntilAsync(Func<bool> condition, int timeoutMs = 3000)
     {

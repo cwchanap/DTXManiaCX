@@ -387,8 +387,9 @@ def row() -> Image.Image:
     return art.finish()
 
 
-def row_selected() -> Image.Image:
-    """The selected row with its arrow cursor, in screen position."""
+def _selected_row(fill, streak: str, glow: str, glow_sigma: float,
+                  scan_lines: bool) -> Image.Image:
+    """The selected row's plate and arrow cursor, in screen position."""
     art = Art(659, 311, 610, 140)
     x, y, w, h = 705, 338, 537, 86
     plate = art.layer()
@@ -397,13 +398,13 @@ def row_selected() -> Image.Image:
               art.polygon(chamfered(x, y, w, h, 10, 12)), plate)
     box = (x + 3, y + 3, w - 6, h - 6)
     inner = art.polygon(chamfered(*box, 10, 12))
-    art.paint(art.gradient(box, 156, [(0, "#10ccff"), (.42, "#edffff"), (.67, "#40f7ff"),
-                                      (1, "#1ac7ff")]), inner, plate)
+    art.paint(art.gradient(box, 156, fill), inner, plate)
     art.paint(art.gradient(box, 110, [
-        (.67, "#ffffff00"), (.672, "#fff4"), (.71, "#fff4"), (.712, "transparent"),
+        (.67, "#ffffff00"), (.672, streak), (.71, streak), (.712, "transparent"),
         (.80, "transparent"), (.802, "#040b34"), (1.02, "#003484")]), inner, plate)
-    art.paint(art.stripes(box, 0, [("transparent", 2), ("#fff2", 1)]), inner, plate)
-    art.paint(inset_shadow(art.rect(*box), "#00ceff", sigma=5), inner, plate)
+    if scan_lines:
+        art.paint(art.stripes(box, 0, [("transparent", 2), ("#fff2", 1)]), inner, plate)
+    art.paint(inset_shadow(art.rect(*box), glow, sigma=glow_sigma), inner, plate)
     art.paint("#073682", art.ring(x + 10, y + 8, 70, 70, 0, 1), plate)
 
     cursor = art.layer()
@@ -412,6 +413,12 @@ def row_selected() -> Image.Image:
     plate.alpha_composite(drop_shadow(cursor, "#00beff", sigma=7))
     art.add(drop_shadow(plate, "#009bffbb", sigma=10))
     return art.finish()
+
+
+def row_selected() -> Image.Image:
+    """The selected row with its arrow cursor, in screen position."""
+    return _selected_row([(0, "#10ccff"), (.42, "#edffff"), (.67, "#40f7ff"), (1, "#1ac7ff")],
+                         streak="#fff4", glow="#00ceff", glow_sigma=5, scan_lines=True)
 
 
 def row_downloaded() -> Image.Image:
@@ -445,28 +452,8 @@ def row_online() -> Image.Image:
 
 def row_selected_online() -> Image.Image:
     """The selected Latest row of a song not downloaded: dark blue glass (DTXCX-85)."""
-    art = Art(659, 311, 610, 140)
-    x, y, w, h = 705, 338, 537, 86
-    plate = art.layer()
-    art.paint(art.gradient((x, y, w, h), 120, [(0, "#a5ffff"), (.22, "white"), (.68, "#28dfff"),
-                                               (1, "white")]),
-              art.polygon(chamfered(x, y, w, h, 10, 12)), plate)
-    box = (x + 3, y + 3, w - 6, h - 6)
-    inner = art.polygon(chamfered(*box, 10, 12))
-    art.paint(art.gradient(box, 156, [(0, "#0c3f8c"), (.42, "#0b2260"), (.67, "#0d3f8a"),
-                                      (1, "#0b3179")]), inner, plate)
-    art.paint(art.gradient(box, 110, [
-        (.67, "#ffffff00"), (.672, "#fff1"), (.71, "#fff1"), (.712, "transparent"),
-        (.80, "transparent"), (.802, "#040b34"), (1.02, "#003484")]), inner, plate)
-    art.paint(inset_shadow(art.rect(*box), "#19d4ff99", sigma=7), inner, plate)
-    art.paint("#073682", art.ring(x + 10, y + 8, 70, 70, 0, 1), plate)
-
-    cursor = art.layer()
-    art.paint("white", art.polygon([(689, 364), (711, 381.5), (689, 399), (694.5, 381.5)]),
-              cursor)
-    plate.alpha_composite(drop_shadow(cursor, "#00beff", sigma=7))
-    art.add(drop_shadow(plate, "#009bffbb", sigma=10))
-    return art.finish()
+    return _selected_row([(0, "#0c3f8c"), (.42, "#0b2260"), (.67, "#0d3f8a"), (1, "#0b3179")],
+                         streak="#fff1", glow="#19d4ff99", glow_sigma=7, scan_lines=False)
 
 
 # --- left side -------------------------------------------------------------
@@ -666,19 +653,23 @@ def card_pointer() -> Image.Image:
     return art.finish()
 
 
+def _record_strip(art: Art, start: str, end: str, dividers) -> None:
+    """The 650x79 strip between its two lines, with dividers and a hatched end."""
+    box = (31, 567, 650, 79)
+    art.paint(art.gradient(box, 100, [(0, start), (.24, "#0c1747"), (.78, "#07112fe6"),
+                                      (1, end)]), art.rect(*box))
+    art.paint("#6183db", art.rect(31, 567, 650, 1))
+    art.paint("#5767c2", art.rect(31, 645, 650, 1))
+    for x, color in dividers:
+        art.paint(color, art.rect(x, 587, 1, 39))
+    hatch = (664, 567, 17, 79)
+    art.paint(art.stripes(hatch, 126, [("transparent", 6), ("#758af186", 4)]), art.rect(*hatch))
+
+
 def record() -> Image.Image:
     """The personal-best strip with its three dividers and hatched end."""
     art = Art(31, 567, 650, 79)
-    box = (31, 567, 650, 79)
-    strip = art.rect(*box)
-    art.paint(art.gradient(box, 100, [(0, "#293b73"), (.24, "#0c1747"), (.78, "#07112fe6"),
-                                      (1, "#2b215a")]), strip)
-    art.paint("#6183db", art.rect(31, 567, 650, 1))
-    art.paint("#5767c2", art.rect(31, 645, 650, 1))
-    for x in (294, 440, 564):
-        art.paint("#334679", art.rect(x, 587, 1, 39))
-    hatch = (664, 567, 17, 79)
-    art.paint(art.stripes(hatch, 126, [("transparent", 6), ("#758af186", 4)]), art.rect(*hatch))
+    _record_strip(art, "#293b73", "#2b215a", [(x, "#334679") for x in (294, 440, 564)])
     return art.finish()
 
 
@@ -686,16 +677,7 @@ def record_latest() -> Image.Image:
     """The record strip of a Latest song that is not downloaded: cloud hexagon, size,
     chart author and date. Its hexagon spans beyond the 650x79 strip box (DTXCX-85)."""
     art = Art(31, 540, 650, 130)
-    box = (31, 567, 650, 79)
-    strip = art.rect(*box)
-    art.paint(art.gradient(box, 100, [(0, "#1f3b86"), (.24, "#0c1747"), (.78, "#07112fe6"),
-                                      (1, "#23306f")]), strip)
-    art.paint("#6183db", art.rect(31, 567, 650, 1))
-    art.paint("#5767c2", art.rect(31, 645, 650, 1))
-    for x in (275, 466):
-        art.paint("#35498a", art.rect(x, 587, 1, 39))
-    hatch = (664, 567, 17, 79)
-    art.paint(art.stripes(hatch, 126, [("transparent", 6), ("#758af186", 4)]), art.rect(*hatch))
+    _record_strip(art, "#1f3b86", "#23306f", [(x, "#35498a") for x in (275, 466)])
 
     # The cloud hexagon (#dl .badge), whose 92x94 box is centred on the strip.
     badge_outer = (41, 562.5, 80, 88)

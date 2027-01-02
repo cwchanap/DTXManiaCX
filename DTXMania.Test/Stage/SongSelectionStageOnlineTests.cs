@@ -7,7 +7,6 @@ using System.Linq;
 using System.Net;
 using System.Net.Http;
 using System.Runtime.CompilerServices;
-using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 using DTXMania.Game.Lib;
@@ -68,10 +67,7 @@ public sealed class SongSelectionStageOnlineTests : IDisposable
         {
             Respond = (_, _, _) => queue.Dequeue().Task
         };
-        var online = new OnlineLibrary(
-            new OnlineLibraryClient(new HttpClient(handler)),
-            () => "http://library.test",
-            Path.Combine(_root, "previews"));
+        var online = OnlinePreviewFixture.CreateLibrary(handler, Path.Combine(_root, "previews"));
         _disposables.Add(online);
         var stage = CreateHeadlessStage(online);
 
@@ -86,7 +82,7 @@ public sealed class SongSelectionStageOnlineTests : IDisposable
         stage.Activate();
         Assert.Equal(1, handler.RequestCount);
 
-        first.SetResult(JsonResponse("{\"songs\":[]}"));
+        first.SetResult(OnlinePreviewFixture.JsonResponse("{\"songs\":[]}"));
         await firstTask.WaitAsync(TimeSpan.FromSeconds(5));
         Assert.NotNull(online.Current);
         stage.Deactivate();
@@ -96,7 +92,7 @@ public sealed class SongSelectionStageOnlineTests : IDisposable
         Assert.True(SpinWait.SpinUntil(() => handler.RequestCount >= 2, TimeSpan.FromSeconds(5)));
         var secondTask = GetPrivateField<Task?>(online, "_listRequest");
         Assert.NotNull(secondTask);
-        second.SetResult(JsonResponse("{\"songs\":[]}"));
+        second.SetResult(OnlinePreviewFixture.JsonResponse("{\"songs\":[]}"));
         await secondTask!.WaitAsync(TimeSpan.FromSeconds(5));
         Assert.NotNull(online.Current);
         stage.Deactivate();
@@ -133,12 +129,9 @@ public sealed class SongSelectionStageOnlineTests : IDisposable
     {
         var handler = new FakeHttpHandler
         {
-            Respond = (_, _, _) => Task.FromResult(JsonResponse("{\"songs\":[]}"))
+            Respond = (_, _, _) => Task.FromResult(OnlinePreviewFixture.JsonResponse("{\"songs\":[]}"))
         };
-        var online = new OnlineLibrary(
-            new OnlineLibraryClient(new HttpClient(handler)),
-            () => "http://library.test",
-            Path.Combine(_root, "previews"));
+        var online = OnlinePreviewFixture.CreateLibrary(handler, Path.Combine(_root, "previews"));
         _disposables.Add(online);
         var stage = CreateHeadlessStage(online);
 
@@ -171,12 +164,6 @@ public sealed class SongSelectionStageOnlineTests : IDisposable
         SetPrivateField(stage, "_resourceManager", resources.Object);
         return stage;
     }
-
-    private static HttpResponseMessage JsonResponse(string json) =>
-        new(HttpStatusCode.OK)
-        {
-            Content = new StringContent(json, Encoding.UTF8, "application/json")
-        };
 
     private sealed class HeadlessStage : SongSelectionStage
     {

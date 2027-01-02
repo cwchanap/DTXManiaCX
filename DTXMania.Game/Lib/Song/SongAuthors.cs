@@ -39,6 +39,17 @@ namespace DTXMania.Game.Lib.Song
             _online = Clean(online ?? Enumerable.Empty<KeyValuePair<string, string>>());
         }
 
+        // Takes the clean maps as they are: one that is changed afterwards must be a copy.
+        private SongAuthors(
+            Dictionary<string, string> songs,
+            Dictionary<string, string> folders,
+            Dictionary<string, string> online)
+        {
+            _songs = songs;
+            _folders = folders;
+            _online = online;
+        }
+
         /// <summary>The settings by chart file.</summary>
         internal IReadOnlyDictionary<string, string> Songs => _songs;
 
@@ -92,7 +103,7 @@ namespace DTXMania.Game.Lib.Song
             if (files.Count == 0)
                 return this;
 
-            var changed = new SongAuthors(_songs, _folders, _online);
+            var changed = new SongAuthors(Copy(_songs), _folders, _online);
             foreach (var file in files)
                 changed._songs.Remove(file);
             if (!IsSameName(changed.Of(song), name))
@@ -111,7 +122,7 @@ namespace DTXMania.Game.Lib.Song
         internal SongAuthors WithFolder(string folder, string name)
         {
             var path = SongPathIdentity.Normalize(folder);
-            var changed = new SongAuthors(_songs, _folders, _online);
+            var changed = new SongAuthors(_songs, Copy(_folders), _online);
             changed._folders.Remove(path);
             if (!IsSameName(changed.NearestFolderSetting(path) ?? "", name))
                 changed._folders[path] = CleanName(name);
@@ -120,62 +131,46 @@ namespace DTXMania.Game.Lib.Song
 
         /// <summary>Replaces the online list's authors by chart file as a whole.</summary>
         internal SongAuthors WithOnline(IEnumerable<KeyValuePair<string, string>> online) =>
-            new(_songs, _folders, online);
+            new(_songs, _folders, Clean(online));
 
-        /// <summary>Whether another instance holds the same online map.</summary>
-        internal bool HasSameOnline(SongAuthors other) => SameSettings(_online, other._online);
+        /// <summary>Whether this is the online map held now; its paths and names must be clean.</summary>
+        internal bool HasSameOnline(IReadOnlyDictionary<string, string> online) => SameSettings(_online, online);
 
         /// <summary>
         /// The charts of a song with usable paths, in cleaned-path order. The song counts
         /// as being in the folder of the first one.
         /// </summary>
-        internal static IReadOnlyList<Entities.SongChart> ChartEntitiesOf(SongListNode song)
-        {
-            var valid = NormalizedChartsOf(song);
-            var charts = new Entities.SongChart[valid.Count];
-            for (int index = 0; index < valid.Count; index++)
-                charts[index] = valid[index].Chart;
-            return charts;
-        }
+        internal static IReadOnlyList<Entities.SongChart> ChartEntitiesOf(SongListNode song) =>
+            NormalizedChartsOf(song).Select(entry => entry.Chart).ToArray();
 
         /// <summary>
         /// The cleaned paths of a song's chart files, in path order.
         /// </summary>
-        internal static IReadOnlyList<string> ChartFilesOf(SongListNode song)
+        internal static IReadOnlyList<string> ChartFilesOf(SongListNode song) =>
+            NormalizedChartsOf(song).Select(entry => entry.Path).ToArray();
+
+        /// <summary>
+        /// The chart entities a song offers, before path cleaning and sorting: the warm
+        /// rebuild's existing charts, else the song's charts, else its primary chart.
+        /// </summary>
+        internal static IEnumerable<Entities.SongChart> RawChartsOf(SongListNode song)
         {
-            var valid = NormalizedChartsOf(song);
-            var files = new string[valid.Count];
-            for (int index = 0; index < valid.Count; index++)
-                files[index] = valid[index].Path;
-            return files;
+            IEnumerable<Entities.SongChart>? charts = song.ExistingCharts ?? song.DatabaseSong?.Charts;
+            if (charts?.Any() == true)
+                return charts;
+            return song.DatabaseChart is { } only ? [only] : [];
         }
 
-        private readonly record struct NormalizedChart(Entities.SongChart Chart, string Path, int Index);
-
-        private static List<NormalizedChart> NormalizedChartsOf(SongListNode song)
+        private static IEnumerable<(Entities.SongChart Chart, string Path)> NormalizedChartsOf(SongListNode song)
         {
-            var valid = new List<NormalizedChart>();
-            IEnumerable<Entities.SongChart>? source = song.ExistingCharts ?? song.DatabaseSong?.Charts;
-            bool any = false;
-            if (source != null)
+            var valid = new List<(Entities.SongChart Chart, string Path)>();
+            foreach (var chart in RawChartsOf(song))
             {
-                foreach (var chart in source)
-                {
-                    any = true;
-                    if (SongPathIdentity.TryNormalize(chart.FilePath, out var path))
-                        valid.Add(new NormalizedChart(chart, path, valid.Count));
-                }
+                if (SongPathIdentity.TryNormalize(chart.FilePath, out var path))
+                    valid.Add((chart, path));
             }
-            if (!any && song.DatabaseChart is { } only && SongPathIdentity.TryNormalize(only.FilePath, out var onlyPath))
-                valid.Add(new NormalizedChart(only, onlyPath, 0));
 
-            // OrderBy is stable; keep the original order for equal paths.
-            valid.Sort((first, second) =>
-            {
-                int order = SongPathIdentity.CanonicalComparer.Compare(first.Path, second.Path);
-                return order != 0 ? order : first.Index.CompareTo(second.Index);
-            });
-            return valid;
+            return valid.OrderBy(entry => entry.Path, SongPathIdentity.CanonicalComparer);
         }
 
         /// <summary>A name without outer spaces and not longer than the limit.</summary>
@@ -224,6 +219,9 @@ namespace DTXMania.Game.Lib.Song
 
             return true;
         }
+
+        private static Dictionary<string, string> Copy(Dictionary<string, string> settings) =>
+            new(settings, settings.Comparer);
 
         private static Dictionary<string, string> Clean(IEnumerable<KeyValuePair<string, string>> settings)
         {
